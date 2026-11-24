@@ -107,18 +107,18 @@ export function TranslationScene() {
       }
       return r
     }
-    const largeOpts = { detail: 14, scale: [1.75, 1.05, 1.45] as [number, number, number], amp: 0.12, freq: 1.9, seed: 21, shape: largeShape }
+    const largeOpts = { detail: 14, scale: [1.75, 1.05, 1.45] as [number, number, number], amp: 0.12, freq: 1.9, seed: 21, shape: largeShape, cavity: 1.8 }
     const a1 = armTransform(ARM1[0], ARM1[1])
     const a2 = armTransform(ARM2[0], ARM2[1])
     const a3 = armTransform(ARM2[1], ACC)
     return {
       large: blobGeometry(largeOpts),
       // Distinct lobes: central protuberance + stalks on the large subunit; head + platform on the small.
-      cp: blobGeometry({ detail: 10, scale: [0.5, 0.45, 0.45], amp: 0.14, freq: 2.2, seed: 23 }),
-      stalkL: blobGeometry({ detail: 8, scale: [0.32, 0.55, 0.3], amp: 0.15, freq: 2.4, seed: 24 }),
-      stalkP: blobGeometry({ detail: 8, scale: [0.28, 0.45, 0.28], amp: 0.15, freq: 2.4, seed: 25 }),
-      head: blobGeometry({ detail: 10, scale: [0.58, 0.46, 0.62], amp: 0.13, freq: 2.2, seed: 26 }),
-      platform: blobGeometry({ detail: 8, scale: [0.48, 0.34, 0.5], amp: 0.14, freq: 2.3, seed: 27 }),
+      cp: blobGeometry({ detail: 10, scale: [0.5, 0.45, 0.45], amp: 0.14, freq: 2.2, seed: 23, cavity: 1.6 }),
+      stalkL: blobGeometry({ detail: 8, scale: [0.32, 0.55, 0.3], amp: 0.15, freq: 2.4, seed: 24, cavity: 1.6 }),
+      stalkP: blobGeometry({ detail: 8, scale: [0.28, 0.45, 0.28], amp: 0.15, freq: 2.4, seed: 25, cavity: 1.6 }),
+      head: blobGeometry({ detail: 10, scale: [0.58, 0.46, 0.62], amp: 0.13, freq: 2.2, seed: 26, cavity: 1.6 }),
+      platform: blobGeometry({ detail: 8, scale: [0.48, 0.34, 0.5], amp: 0.14, freq: 2.3, seed: 27, cavity: 1.6 }),
       factor: blobGeometry({ detail: 8, scale: [0.24, 0.72, 0.24], amp: 0.12, freq: 2.2, seed: 28 }),
       small: blobGeometry({
         detail: 12,
@@ -126,6 +126,7 @@ export function TranslationScene() {
         amp: 0.13,
         freq: 2.1,
         seed: 22,
+        cavity: 1.8,
         shape: (n) => 1 - 0.12 * smooth(clamp01((n.y - 0.5) / 0.3)) * smooth(clamp01((0.35 - Math.abs(n.z)) / 0.2)),
       }),
       bead: new THREE.SphereGeometry(1, 24, 18),
@@ -140,11 +141,12 @@ export function TranslationScene() {
 
   const m = useMemo(
     () => ({
-      small: mat(C.machinery, { roughness: 0.62 }),
-      largeBack: mat(C.machineryAlt, { roughness: 0.58, clippingPlanes: BACK_CLIP }),
+      // Ribosome subunits: baked cavity shading defines the tRNA groove, lobes and tunnel mouth.
+      small: mat(C.machinery, { roughness: 0.54, vertexColors: true }),
+      largeBack: mat(C.machineryAlt, { roughness: 0.5, clippingPlanes: BACK_CLIP, vertexColors: true }),
       // Interior seen through the cut: a slightly deeper tone so the section reads as a clean face.
-      largeInner: mat("#77749E", { roughness: 0.75, side: THREE.BackSide, clippingPlanes: BACK_CLIP }),
-      largeFront: mat(C.machineryAlt, { roughness: 0.58, transparent: true, opacity: 1, clippingPlanes: FRONT_CLIP }),
+      largeInner: mat("#77749E", { roughness: 0.75, side: THREE.BackSide, clippingPlanes: BACK_CLIP, vertexColors: true }),
+      largeFront: mat(C.machineryAlt, { roughness: 0.5, transparent: true, opacity: 1, clippingPlanes: FRONT_CLIP, vertexColors: true }),
       coding: mat(C.rna, { roughness: 0.42, emissiveIntensity: 0.06 }),
       utr: mat("#B98E5C", { roughness: 0.52, emissiveIntensity: 0.03 }),
       trna: mat(C.trna, { roughness: 0.52 }),

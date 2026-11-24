@@ -39,22 +39,33 @@ export interface BlobOptions {
   shape?: (n: THREE.Vector3) => number
   /** Keep triangle if its centroid passes (used for split halves). */
   keep?: (c: THREE.Vector3) => boolean
+  /**
+   * Baked cavity shading: grooves and clefts (below the mean surface) are darkened through a
+   * vertex colour, ridges slightly lifted. Gives form without shadows. Requires vertexColors.
+   */
+  cavity?: number
 }
 
+/** Vertex-colour multiplier for a radial deviation from the mean surface. */
+export const cavityShade = (dev: number, k: number) => Math.min(1.08, Math.max(0.42, 1 + dev * k))
+
 export function blobGeometry(o: BlobOptions = {}) {
-  const { detail = 4, scale = [1, 1, 1], amp = 0.12, freq = 1.6, seed = 1, shape, keep } = o
+  const { detail = 4, scale = [1, 1, 1], amp = 0.12, freq = 1.6, seed = 1, shape, keep, cavity = 0 } = o
   let g: THREE.BufferGeometry = new THREE.IcosahedronGeometry(1, detail)
   g.deleteAttribute("normal")
   g.deleteAttribute("uv")
   g = mergeVertices(g)
   const pos = g.attributes.position as THREE.BufferAttribute
   const n = new THREE.Vector3()
+  const col = cavity ? new Float32Array(pos.count * 3) : null
   for (let i = 0; i < pos.count; i++) {
     n.fromBufferAttribute(pos, i).normalize()
     let r = 1 + amp * noise3(n.x * freq, n.y * freq, n.z * freq, seed)
     if (shape) r *= shape(n)
     pos.setXYZ(i, n.x * r * scale[0], n.y * r * scale[1], n.z * r * scale[2])
+    if (col) col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = cavityShade(r - 1, cavity)
   }
+  if (col) g.setAttribute("color", new THREE.BufferAttribute(col, 3))
   if (keep && g.index) {
     const idx = g.index
     const out: number[] = []
@@ -118,17 +129,22 @@ function gridIndex(segU: number, segV: number, flip: boolean) {
 }
 
 /** One leaflet of a cut shell (outer if flip=false; inner faces inward if flip=true). */
-export function shellGeometry(o: ShellOptions, k = 1, flip = false) {
-  const { gapStart = 0, gapLength = 0, segU = 96, segV = 64 } = o
+export function shellGeometry(o: ShellOptions, k = 1, flip = false, cavity = 0) {
+  const { gapStart = 0, gapLength = 0, segU = 96, segV = 64, scale } = o
   const t0 = gapStart + gapLength
   const tl = Math.PI * 2 - gapLength
   const pos = new Float32Array((segU + 1) * (segV + 1) * 3)
+  const col = cavity ? new Float32Array((segU + 1) * (segV + 1) * 3) : null
   const p = new THREE.Vector3()
   let i = 0
   for (let u = 0; u <= segU; u++) {
     const th = t0 + (tl * u) / segU
     for (let v = 0; v <= segV; v++) {
       shellPoint(o, th, (Math.PI * v) / segV, k, p)
+      if (col) {
+        const base = k * Math.hypot(_sn.x * scale[0], _sn.y * scale[1], _sn.z * scale[2])
+        col[i] = col[i + 1] = col[i + 2] = cavityShade(p.length() / base - 1, cavity)
+      }
       pos[i++] = p.x
       pos[i++] = p.y
       pos[i++] = p.z
@@ -136,6 +152,7 @@ export function shellGeometry(o: ShellOptions, k = 1, flip = false) {
   }
   let g: THREE.BufferGeometry = new THREE.BufferGeometry()
   g.setAttribute("position", new THREE.BufferAttribute(pos, 3))
+  if (col) g.setAttribute("color", new THREE.BufferAttribute(col, 3))
   g.setIndex(gridIndex(segU, segV, flip))
   if (gapLength === 0) g = mergeVertices(g, 1e-5) // close the seam on whole shells
   g.computeVertexNormals()
@@ -271,20 +288,20 @@ export function sphereMatrix(p: THREE.Vector3, s: number, out: THREE.Matrix4) {
 
 /* ---------- materials + highlight ---------- */
 /**
- * Satin biological surface: zero metalness, soft clearcoat for a readable specular highlight and a
- * light sheen that brightens grazing angles so curved forms read as volumes, not flat fills.
+ * Satin biological surface: zero metalness, a tight clearcoat highlight that traces curvature and
+ * a light sheen tinted with the base colour (white sheen washed out silhouettes).
  * Emissive is reserved for highlight cues.
  */
 export function mat(color: string, o: THREE.MeshPhysicalMaterialParameters = {}): THREE.MeshStandardMaterial {
   return new THREE.MeshPhysicalMaterial({
     color,
-    roughness: 0.55,
+    roughness: 0.5,
     metalness: 0,
-    clearcoat: 0.35,
-    clearcoatRoughness: 0.35,
-    sheen: 0.35,
-    sheenRoughness: 0.55,
-    sheenColor: new THREE.Color("#ffffff"),
+    clearcoat: 0.28,
+    clearcoatRoughness: 0.28,
+    sheen: 0.2,
+    sheenRoughness: 0.5,
+    sheenColor: new THREE.Color(color),
     emissive: color,
     emissiveIntensity: 0,
     ...o,

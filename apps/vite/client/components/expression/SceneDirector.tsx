@@ -115,7 +115,8 @@ export function SceneDirector() {
       return
     }
     if (cameraKind === "chapter") {
-      camera.position.copy(target).addScaledVector(dir, d * 1.3)
+      // Starts slightly wide while the stage is still covered; the dolly-in outlasts the fade-in a little.
+      camera.position.copy(target).addScaledVector(dir, d * 1.15)
       c.target.copy(target)
     }
     tween.current = {
@@ -124,7 +125,7 @@ export function SceneDirector() {
       ft: c.target.clone(),
       tt: target,
       t0: performance.now(),
-      dur: cameraKind === "chapter" ? 1300 : 700,
+      dur: cameraKind === "chapter" ? 1150 : 700,
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chapter, token])

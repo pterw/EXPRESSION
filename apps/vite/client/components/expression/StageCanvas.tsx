@@ -61,7 +61,7 @@ function LocalEnvironment() {
  * light-to-shadow gradient (~4:1 key:fill) instead of reading as flat colour; a stronger rim
  * separates silhouettes from the background. Exposure compensates for the removed fill.
  */
-const SHAPE = { key: 1.4, fill: 0.55, rim: 1.9, hemi: 0.45, ambient: 0.4, env: 0.7, exposure: 1.1 }
+const SHAPE = { key: 1.5, fill: 0.5, rim: 1.9, hemi: 0.42, ambient: 0.35, env: 0.65, exposure: 1.04 }
 
 /** One shared key / fill / rim / hemisphere rig; values switch per chapter look. */
 function Rig() {

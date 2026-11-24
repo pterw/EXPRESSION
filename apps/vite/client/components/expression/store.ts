@@ -51,7 +51,7 @@ let progress = 0
  * Guided tour has no pause at chapter boundaries: the stage fades out over the last
  * FADE_OUT_SECONDS of a chapter, and the playhead carries its overflow into the next chapter.
  */
-export const FADE_OUT_SECONDS = 0.7
+export const FADE_OUT_SECONDS = 0.6
 const LAST = CHAPTERS.length - 1
 
 const listeners = new Set<() => void>()

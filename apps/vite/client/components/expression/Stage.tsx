@@ -129,6 +129,8 @@ export function Stage() {
   const [mode, setMode] = useState<"loading" | "ready" | "fallback">(() => (hasWebGL() ? "loading" : "fallback"))
   const ch = CHAPTERS[chapter]
   const look = SCENE_LOOKS[chapter]
+  // The exit fade paints the NEXT chapter's exact stage background, so the cut is invisible.
+  const nextLook = SCENE_LOOKS[Math.min(chapter + 1, SCENE_LOOKS.length - 1)]
   const live = mode !== "fallback"
 
   useEffect(() => {
@@ -171,9 +173,9 @@ export function Stage() {
       )}
       {!live && <IllustratedView chapter={chapter} />}
 
-      <div key={chapter} className="xp-fade pointer-events-none absolute inset-0" style={{ backgroundColor: look.backgroundEdge }} />
+      <div key={chapter} className="xp-fade pointer-events-none absolute inset-0" style={{ backgroundImage: stageGradient(look) }} />
       {/* Journey crossfade: the stage dims out before the next chapter fades in. */}
-      <div className="xp-exit pointer-events-none absolute inset-0" data-on={exiting} style={{ backgroundColor: look.backgroundEdge }} />
+      <div className="xp-exit pointer-events-none absolute inset-0" data-on={exiting} style={{ backgroundImage: stageGradient(exiting ? nextLook : look) }} />
 
       {mode === "ready" && <StageLabels chapter={chapter} />}
       {mode === "loading" && (

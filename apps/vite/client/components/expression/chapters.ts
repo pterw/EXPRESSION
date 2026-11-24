@@ -96,7 +96,13 @@ export const CHAPTERS: Chapter[] = [
       {
         id: "cell.er",
         name: "Rough ER",
-        description: "A network of flattened membrane sacs joined to the nuclear envelope. The ribosomes studding its surface feed new proteins straight into it, where they are folded and checked before being sent on.",
+        description: "Stacks of flattened, interconnected membrane sacs (cisternae) that continue directly from the outer nuclear membrane. Ribosomes stud their surface, giving the 'rough' look, and feed new proteins straight inside to be folded and checked.",
+        primary: true,
+      },
+      {
+        id: "cell.ser",
+        name: "Smooth ER",
+        description: "A network of branching tubes that continues on from the rough ER but has no ribosomes. It makes lipids for the cell's membranes, stores calcium and helps break down some toxins.",
         primary: true,
       },
       {
@@ -129,7 +135,7 @@ export const CHAPTERS: Chapter[] = [
       {
         id: "cell.vesicle",
         name: "Vesicle",
-        description: "A small bubble of membrane that carries cargo, such as newly made proteins, from one compartment to another or to the cell surface.",
+        description: "A small bubble of membrane, much larger than a ribosome, with cargo inside. Vesicles bud off the ER and the Golgi and carry newly made proteins along the route to the cell surface, where some fuse with the membrane to release their contents.",
       },
       {
         id: "cell.cytoplasm",

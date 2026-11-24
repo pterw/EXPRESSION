@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react"
-import { useFrame } from "@react-three/fiber"
+import { useFrame, type ThreeEvent } from "@react-three/fiber"
 import * as THREE from "three"
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js"
-import { anchorRef, occluderRef, registerResolver, type Target } from "../labels"
-import { store, useXState } from "../store"
+import { anchorRef, occluderRef, registerResolver, worldVisible, type Target } from "../labels"
+import { actions, store, useXState } from "../store"
 import { ease, seg } from "../timeline"
 import {
   blobGeometry,
@@ -73,8 +73,9 @@ const R_INNER = 1.31
  * channel wall has eightfold scallops (the spoke ring).
  */
 function poreRingGeometry() {
-  const yt = (r: number) => 0.5 - (r * r) / (2 * R_OUTER * ENV_T)
-  const yb = (r: number) => -0.5 - (r * r) / (2 * R_INNER * ENV_T)
+  // A hair (≈ 0.0007 units) proud of each membrane: visually flush, but never z-fights with it.
+  const yt = (r: number) => 0.506 - (r * r) / (2 * R_OUTER * ENV_T)
+  const yb = (r: number) => -0.506 - (r * r) / (2 * R_INNER * ENV_T)
   const e = 0.014
   const eY = 0.14
   const pts: THREE.Vector2[] = []
@@ -144,6 +145,22 @@ function carveHoles(geo: THREE.BufferGeometry, dirs: THREE.Vector3[], angle: num
   geo.setIndex(out)
 }
 
+/** Uniform vertex colour (sRGB hex → linear) so differently coloured parts can share one mesh. */
+function paint(geo: THREE.BufferGeometry, hex: string) {
+  const c = new THREE.Color(hex)
+  const n = geo.attributes.position.count
+  const a = new Float32Array(n * 3)
+  for (let i = 0; i < n; i++) {
+    a[i * 3] = c.r
+    a[i * 3 + 1] = c.g
+    a[i * 3 + 2] = c.b
+  }
+  geo.setAttribute("color", new THREE.BufferAttribute(a, 3))
+  if (geo.attributes.uv) geo.deleteAttribute("uv")
+  return geo
+}
+const triCount = (geo: THREE.BufferGeometry) => (geo.index ? geo.index.count : geo.attributes.position.count) / 3
+
 // Rough ER cisternae: curved, folded sheets concentric with the nucleus, flanking the cut.
 const ER = [
   { a0: 1.75, arc: 1.5, R: 1.72, y: 0.05, H: 0.8, attach: true },
@@ -184,8 +201,9 @@ export function CellScene() {
   const whole = useXState((s) => s.views[IDX] === "b")
 
   const g = useMemo(() => {
-    const memOuter = shellGeometry(MEM_SHELL, 1)
-    const memInner = shellGeometry(MEM_SHELL, MEM_IN, true)
+    // Baked cavity shading on the membrane traces its gentle undulations (form without shadows).
+    const memOuter = shellGeometry(MEM_SHELL, 1, false, 3.2)
+    const memInner = shellGeometry(MEM_SHELL, MEM_IN, true, 3.2)
     const memRim = shellRimGeometry(MEM_SHELL, MEM_IN)
     const memWhole = shellGeometry({ ...MEM_SHELL, gapStart: 0, gapLength: 0, segU: 96, segV: 64 }, 1)
 
@@ -230,6 +248,72 @@ export function CellScene() {
       )
     })
 
+    // Rough ER cisternae are interconnected: short bridges between neighbouring sheets.
+    const A = new THREE.Vector3()
+    const B = new THREE.Vector3()
+    const bridges: THREE.BufferGeometry[] = []
+    for (const [a, b] of [
+      [0, 1],
+      [2, 3],
+    ]) {
+      for (const u of [0.4, 0.62, 0.84]) {
+        const ang = ER[a].a0 + ER[a].arc * u
+        const ub = (ang - ER[b].a0) / ER[b].arc
+        if (ub < 0.05 || ub > 0.95) continue
+        erMid(a, u, 0.5, A)
+        erMid(b, ub, 0.5, B)
+        bridges.push(tube([A.clone(), A.clone().lerp(B, 0.5).add(new THREE.Vector3(0, 0.04, 0)), B.clone()], 0.03, 8, 8))
+      }
+    }
+    const erLinks = mergeGeometries(bridges)!
+
+    // Smooth ER: a ribosome-free network of branching tubules that continues from the rough ER
+    // sheets further into the cytoplasm (lipid synthesis, calcium storage). Built in nucleus space.
+    const rs = rng(91)
+    const serPieces: THREE.BufferGeometry[] = []
+    const nodes: THREE.Vector3[] = []
+    const W = new THREE.Vector3()
+    const W2 = new THREE.Vector3()
+    const okNode = (p: THREE.Vector3) => {
+      W.copy(p).add(N)
+      if (!inEllipsoid(W, 0.84) || p.length() < 1.85) return false
+      if (W.distanceTo(G) < 0.8 || W.distanceTo(F) < 0.45) return false
+      return !MITO.some((mi) => W.distanceTo(W2.set(mi.p[0], mi.p[1], mi.p[2])) < 0.62)
+    }
+    const grow = (from: THREE.Vector3, dir: THREE.Vector3, depth: number) => {
+      for (let c = 0; c < (depth === 0 ? 1 : 2); c++) {
+        const d = dir.clone().add(new THREE.Vector3(rs() - 0.5, (rs() - 0.5) * 0.6, rs() - 0.5).multiplyScalar(1.1)).normalize()
+        const to = from.clone().addScaledVector(d, 0.34 + rs() * 0.12)
+        if (!okNode(to)) continue
+        const mid = from.clone().lerp(to, 0.5).add(new THREE.Vector3(rs() - 0.5, rs() - 0.5, rs() - 0.5).multiplyScalar(0.08))
+        serPieces.push(tube([from.clone(), mid, to.clone()], 0.03, 10, 8))
+        nodes.push(to)
+        if (depth < 3) grow(to, d, depth + 1)
+      }
+    }
+    for (const [k, u] of [
+      [1, 0.98],
+      [3, 0.98],
+      [1, 0.02],
+    ]) {
+      erMid(k, u, 0.5, A)
+      grow(A.clone(), A.clone().setY(0).normalize(), 0)
+    }
+    // Close some loops between nearby tips: smooth ER is a connected meshwork, not a tree.
+    let loops = 0
+    for (let i = 0; i < nodes.length && loops < 10; i++) {
+      for (let j = i + 2; j < nodes.length && loops < 10; j++) {
+        const d = nodes[i].distanceTo(nodes[j])
+        if (d > 0.22 && d < 0.42) {
+          serPieces.push(tube([nodes[i].clone(), nodes[i].clone().lerp(nodes[j], 0.5), nodes[j].clone()], 0.028, 8, 8))
+          loops++
+        }
+      }
+    }
+    for (const n of nodes) serPieces.push(new THREE.SphereGeometry(0.042, 12, 10).translate(n.x, n.y, n.z))
+    const ser = mergeGeometries(serPieces)!
+    const serAnchor = (nodes[Math.min(4, nodes.length - 1)] ?? new THREE.Vector3(2.2, 0, 0)).clone()
+
     // Nuclear pores set into the envelope: a short ring spanning both membranes plus a dark channel.
     const pores: THREE.Matrix4[] = []
     const poreDirs: THREE.Vector3[] = []
@@ -262,6 +346,20 @@ export function CellScene() {
     carveHoles(nucOuter, poreDirs, PORE_HOLE / R_OUTER)
     carveHoles(nucInner, poreDirs, PORE_HOLE / R_INNER)
 
+    // One nucleus piece: both envelope leaflets, the cut lip and every pore merged into a single
+    // mesh (vertex colours keep the parts distinct). Triangle ranges let picking tell them apart.
+    const ringTpl = paint(poreRingGeometry(), "#B5CCDA")
+    const chanTpl = paint(poreChannelGeometry(), "#1F3445")
+    const nucParts = {
+      shellTris: triCount(nucOuter) + triCount(nucInner),
+      rimTris: triCount(nucRim),
+      perPore: triCount(ringTpl) + triCount(chanTpl),
+    }
+    const pieces: THREE.BufferGeometry[] = [paint(nucOuter, C.nucleus), paint(nucInner, "#3F5F78"), paint(nucRim, "#A7C3D4")]
+    for (const mx of pores) pieces.push(ringTpl.clone().applyMatrix4(mx), chanTpl.clone().applyMatrix4(mx))
+    const nucleus = mergeGeometries(pieces)!
+    nucleus.computeBoundingSphere()
+
     // Ribosomes: bound to the cytosolic faces of rough ER, plus free in the cytoplasm.
     const ribos: THREE.Vector3[] = []
     const P = new THREE.Vector3()
@@ -289,9 +387,25 @@ export function CellScene() {
       ribos.push(p)
     }
 
-    const vesicles = Array.from({ length: 7 }, () =>
-      G.clone().add(new THREE.Vector3((r() - 0.5) * 1.6, (r() - 0.5) * 1.2, (r() - 0.5) * 1.2 + 0.4)),
-    )
+    // Vesicles: membrane bubbles larger than ribosomes, concentrated along the secretory route —
+    // budding from the Golgi, travelling from the ER to the Golgi, and waiting at the cell surface.
+    const vesicles: { p: THREE.Vector3; s: number }[] = []
+    for (let i = 0; i < 5; i++) {
+      vesicles.push({ p: G.clone().add(new THREE.Vector3((r() - 0.5) * 1.3, 0.45 + r() * 0.45, (r() - 0.5) * 0.9 + 0.35)), s: 0.1 + r() * 0.035 })
+    }
+    const erExit = N.clone().add(new THREE.Vector3(1.9, 0, -0.7))
+    for (let i = 0; i < 3; i++) {
+      const q = G.clone().lerp(erExit, 0.3 + i * 0.2)
+      q.y += (r() - 0.5) * 0.4
+      vesicles.push({ p: q, s: 0.085 + r() * 0.02 })
+    }
+    for (const d of [
+      [-0.55, 0.6, -0.58],
+      [0.25, -0.72, -0.64],
+    ]) {
+      const v = new THREE.Vector3(d[0], d[1], d[2]).normalize()
+      vesicles.push({ p: new THREE.Vector3(v.x * MEM[0] * 0.84, v.y * MEM[1] * 0.84, v.z * MEM[2] * 0.84), s: 0.12 })
+    }
 
     // Illustrative message path: from the nuclear envelope to the featured ribosome.
     const dir = F.clone().sub(N).normalize()
@@ -334,41 +448,43 @@ export function CellScene() {
     })
 
     return {
-      memOuter, memInner, memRim, memWhole, nucOuter, nucInner, nucRim, nucleolus, chromatin, er, golgi,
+      memOuter, memInner, memRim, memWhole, nucleus, nucParts, nucleolus, chromatin, er, erLinks, ser, serAnchor, golgi,
       pores, porePick, ribos, nBound, vesicles, curve, thread, mito, cristae,
       sphere: new THREE.SphereGeometry(1, 28, 20),
-      riboGeo: new THREE.IcosahedronGeometry(1, 2),
-      poreTorus: poreRingGeometry(),
-      poreChannel: poreChannelGeometry(),
-      featuredLarge: blobGeometry({ detail: 5, scale: [0.2, 0.15, 0.18], amp: 0.12, freq: 2.4, seed: 61 }),
-      featuredSmall: blobGeometry({ detail: 5, scale: [0.16, 0.09, 0.13], amp: 0.12, freq: 2.6, seed: 62 }),
+      // Ribosome: two subunits (large over small) with cavity shading — compact, dense, violet-grey,
+      // clearly unlike the larger, glassy vesicles.
+      riboGeo: mergeGeometries([
+        blobGeometry({ detail: 2, scale: [1, 0.7, 0.9], amp: 0.16, freq: 2.4, seed: 71, cavity: 1.6 }).translate(0, 0.24, 0),
+        blobGeometry({ detail: 2, scale: [0.8, 0.44, 0.66], amp: 0.16, freq: 2.6, seed: 72, cavity: 1.6 }).translate(0.05, -0.5, 0.04),
+      ])!,
+      featuredLarge: blobGeometry({ detail: 6, scale: [0.2, 0.15, 0.18], amp: 0.12, freq: 2.4, seed: 61, cavity: 1.7 }),
+      featuredSmall: blobGeometry({ detail: 6, scale: [0.16, 0.09, 0.13], amp: 0.12, freq: 2.6, seed: 62, cavity: 1.7 }),
     }
   }, [])
 
   const m = useMemo(
     () => ({
-      memOuter: mat(C.membrane, { roughness: 0.5 }),
-      memRim: mat("#B7D7C9", { roughness: 0.55, side: THREE.DoubleSide }),
-      memInner: mat("#CFE2DA", { roughness: 0.85 }),
+      memOuter: mat(C.membrane, { roughness: 0.42, clearcoat: 0.45, vertexColors: true }),
+      memRim: mat("#B7D7C9", { roughness: 0.5, side: THREE.DoubleSide }),
+      memInner: mat("#CFE2DA", { roughness: 0.7, vertexColors: true }),
       memWhole: mat(C.membrane, { roughness: 0.45, transparent: true, opacity: 0.34, depthWrite: false }),
-      nucOuter: mat(C.nucleus, { roughness: 0.5 }),
-      nucInner: mat("#3F5F78", { roughness: 0.85 }),
-      nucRim: mat("#A7C3D4", { roughness: 0.55, side: THREE.DoubleSide }),
-      nucleolus: mat("#5B6788", { roughness: 0.75 }),
-      chromatin: mat(C.dnaAlt, { roughness: 0.6 }),
-      // polygonOffset keeps the flush faces cleanly on top of the coplanar membrane around each hole.
-      pore: mat("#B5CCDA", { roughness: 0.55, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }),
-      poreChannel: mat("#1F3445", { roughness: 0.9 }),
-      er: mat(C.er, { roughness: 0.6 }),
-      ribo: mat(C.machinery, { roughness: 0.6 }),
-      golgi: mat(C.golgi, { roughness: 0.6 }),
-      vesicle: mat("#B89DB6", { roughness: 0.5 }),
+      // Whole nucleus (envelope, lip and pores) in one material; part colours come from vertex colours.
+      nucleus: mat("#ffffff", { roughness: 0.5, side: THREE.DoubleSide, vertexColors: true, emissive: C.nucleus }),
+      nucleolus: mat("#5B6788", { roughness: 0.7 }),
+      chromatin: mat(C.dnaAlt, { roughness: 0.55 }),
+      er: mat(C.er, { roughness: 0.55 }),
+      ser: mat(C.er, { roughness: 0.5 }),
+      ribo: mat(C.machinery, { roughness: 0.55, vertexColors: true }),
+      golgi: mat(C.golgi, { roughness: 0.55 }),
+      // Vesicles: thin, glassy membrane bubbles with visible cargo inside.
+      vesicle: mat("#B89DB6", { roughness: 0.15, clearcoat: 1, clearcoatRoughness: 0.08, transparent: true, opacity: 0.5, depthWrite: false }),
+      cargo: mat("#D7C2D4", { roughness: 0.6 }),
       mitoOuter: MITO.map(() => mat(C.mitochondria, { roughness: 0.52 })),
       mitoInner: mat("#8E5E4A", { roughness: 0.8 }),
       mitoRim: mat("#D9AE92", { roughness: 0.55, side: THREE.DoubleSide }),
       crista: MITO.map(() => mat("#E0B79B", { roughness: 0.6 })),
-      featured: mat(C.machineryAlt, { roughness: 0.5 }),
-      featuredSmall: mat(C.machinery, { roughness: 0.55 }),
+      featured: mat(C.machineryAlt, { roughness: 0.5, vertexColors: true }),
+      featuredSmall: mat(C.machinery, { roughness: 0.52, vertexColors: true }),
       hit: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
       rna: mat(C.rna, { roughness: 0.42, emissiveIntensity: 0.08 }),
       // Selection halo for small instanced structures (design-system primary teal).
@@ -377,8 +493,6 @@ export function CellScene() {
     [],
   )
 
-  const poreRef = useRef<THREE.InstancedMesh>(null)
-  const poreChannelRef = useRef<THREE.InstancedMesh>(null)
   const riboRef = useRef<THREE.InstancedMesh>(null)
   const threadRef = useRef<THREE.Mesh>(null)
   const headRef = useRef<THREE.Mesh>(null)
@@ -388,7 +502,8 @@ export function CellScene() {
   const golgiRef = useRef<THREE.Group>(null)
   const featuredRef = useRef<THREE.Group>(null)
   const mitoRefs = useRef<(THREE.Group | null)[]>([])
-  const vesicleRefs = useRef<(THREE.Mesh | null)[]>([])
+  const vesicleRefs = useRef<(THREE.Object3D | null)[]>([])
+  const serAnchorRef = useRef<THREE.Object3D>(null)
   const chromatinAnchor = useRef<THREE.Object3D>(null)
   const envelopeAnchor = useRef<THREE.Object3D>(null)
   const erAnchor = useRef<THREE.Object3D>(null)
@@ -398,25 +513,16 @@ export function CellScene() {
   const occNucleus = useMemo(() => occluderRef("cell.nucleus|cell.envelope|cell.pore|cell.chromatin|cell.nucleolus"), [])
 
   useLayoutEffect(() => {
-    const pm = poreRef.current
-    if (pm) {
-      g.pores.forEach((mx, i) => pm.setMatrixAt(i, mx))
-      pm.instanceMatrix.needsUpdate = true
-      pm.computeBoundingSphere()
-    }
-    const pc = poreChannelRef.current
-    if (pc) {
-      g.pores.forEach((mx, i) => pc.setMatrixAt(i, mx))
-      pc.instanceMatrix.needsUpdate = true
-      pc.computeBoundingSphere()
-    }
     const rm = riboRef.current
     if (rm) {
       const mx = new THREE.Matrix4()
+      const q = new THREE.Quaternion()
+      const e = new THREE.Euler()
       const r = rng(7)
       g.ribos.forEach((p, i) => {
-        const s = 0.045 + r() * 0.018
-        rm.setMatrixAt(i, mx.compose(p, new THREE.Quaternion(), new THREE.Vector3(s, s * 0.85, s)))
+        const s = 0.036 + r() * 0.01
+        q.setFromEuler(e.set(r() * 6.28, r() * 6.28, r() * 6.28))
+        rm.setMatrixAt(i, mx.compose(p, q, new THREE.Vector3(s, s, s)))
       })
       rm.instanceMatrix.needsUpdate = true
       rm.computeBoundingSphere()
@@ -449,7 +555,17 @@ export function CellScene() {
         (k) => {
           const i = Number(k ?? g.porePick)
           if (!(i >= 0 && i < g.pores.length)) return undefined
-          return cached(`pore:${i}`, () => instancedTarget(() => poreRef.current, i, 0.12))
+          return cached(`pore:${i}`, () => {
+            // Pores are part of the nucleus mesh: resolve from the pore's matrix in nucleus space.
+            const local = new THREE.Vector3().setFromMatrixPosition(g.pores[i])
+            const out1 = local.clone().multiplyScalar(1.12)
+            return {
+              focusRadius: 0.14,
+              getWorldPosition: (out) => (nucRef.current ? nucRef.current.localToWorld(out.copy(local)) : out.copy(local).add(N)),
+              getLabelPosition: (out) => (nucRef.current ? nucRef.current.localToWorld(out.copy(out1)) : out.copy(out1).add(N)),
+              isVisible: () => !!nucRef.current && worldVisible(nucRef.current),
+            }
+          })
         },
         String(g.porePick),
       ),
@@ -463,13 +579,14 @@ export function CellScene() {
         "2",
       ),
       registerResolver("cell.er", () => cached("er", () => objectTarget(() => erAnchor.current, 1.0, 0.25))),
+      registerResolver("cell.ser", () => cached("ser", () => objectTarget(() => serAnchorRef.current, 0.7, 0.15))),
       registerResolver("cell.golgi", () => cached("golgi", () => objectTarget(() => golgiRef.current, 0.75, 0.75))),
       registerResolver(
         "cell.vesicle",
         (k) => {
           const i = Number(k ?? 0)
           if (!(i >= 0 && i < g.vesicles.length)) return undefined
-          return cached(`ves:${i}`, () => objectTarget(() => vesicleRefs.current[i], 0.12, 0.16))
+          return cached(`ves:${i}`, () => objectTarget(() => vesicleRefs.current[i], 0.16, 0.2))
         },
         "0",
       ),
@@ -523,11 +640,11 @@ export function CellScene() {
     const pulseRibo = 0.35 * bell(p, 0.78, 1.0) + (p >= 0.9 ? 0.12 : 0)
     lift([m.memOuter, m.memRim, m.memWhole], 0.22 * on("cell.membrane"))
     lift([m.memInner], 0.18 * on("cell.cytoplasm"))
-    lift([m.nucOuter, m.nucInner, m.pore, m.poreChannel], 0.32 * on("cell.nucleus") + pulseNuc)
-    lift([m.nucRim], 0.45 * on("cell.envelope") + 0.2 * on("cell.nucleus"))
+    lift([m.nucleus], 0.32 * on("cell.nucleus") + 0.24 * on("cell.envelope") + pulseNuc)
     lift([m.nucleolus], 0.5 * on("cell.nucleolus"))
     lift([m.chromatin], 0.45 * on("cell.chromatin"))
     lift([m.er], 0.4 * on("cell.er"))
+    lift([m.ser], 0.4 * on("cell.ser"))
     lift([m.golgi], 0.4 * on("cell.golgi"))
     lift([m.featured, m.featuredSmall], 0.55 * on("cell.ribosome", "featured") + pulseRibo)
     MITO.forEach((_, i) => lift([m.mitoOuter[i], m.crista[i]], 0.4 * on("cell.mitochondria", String(i))))
@@ -546,8 +663,8 @@ export function CellScene() {
           sel.scale.setScalar(0.17)
           show = true
         } else if (id === "cell.vesicle" && i < g.vesicles.length) {
-          sel.position.copy(g.vesicles[i])
-          sel.scale.setScalar(0.15)
+          sel.position.copy(g.vesicles[i].p)
+          sel.scale.setScalar(g.vesicles[i].s * 1.3)
           show = true
         } else if (id === "cell.ribosome") {
           const idx = inst.startsWith("er-") ? i : g.nBound + i
@@ -563,12 +680,40 @@ export function CellScene() {
   })
 
   const h = (id: string, inst?: string | null | ((e: PickEvent) => string | null)) => (visible ? hotspotHandlers(id, inst) : {})
-  const poreKey = (e: PickEvent) => (e.instanceId === undefined ? null : String(e.instanceId))
   const riboKey = (e: PickEvent) => {
     const i = e.instanceId
     if (i === undefined) return null
     return i < g.nBound ? `er-${i}` : `free-${i - g.nBound}`
   }
+  // The nucleus is one mesh; its triangle ranges map to nucleus / envelope lip / a specific pore.
+  const nucPart = (e: PickEvent): [string, string | null] => {
+    const f = e.faceIndex ?? 0
+    const { shellTris, rimTris, perPore } = g.nucParts
+    if (f < shellTris) return ["cell.nucleus", null]
+    if (f < shellTris + rimTris) return ["cell.envelope", null]
+    const i = Math.floor((f - shellTris - rimTris) / perPore)
+    return ["cell.pore", String(Math.min(Math.max(0, i), g.pores.length - 1))]
+  }
+  const nucHandlers = visible
+    ? {
+        onPointerMove: (e: ThreeEvent<PointerEvent>) => {
+          e.stopPropagation()
+          const [id, inst] = nucPart(e)
+          actions.hover(id, inst)
+          document.body.style.cursor = "pointer"
+        },
+        onPointerOut: () => {
+          actions.hover(null)
+          document.body.style.cursor = ""
+        },
+        onClick: (e: ThreeEvent<MouseEvent>) => {
+          e.stopPropagation()
+          if (e.delta > 5) return
+          const [id, inst] = nucPart(e)
+          actions.toggleSelect(id, inst)
+        },
+      }
+    : {}
   const cut = visible && !whole
 
   return (
@@ -582,11 +727,9 @@ export function CellScene() {
       </group>
       <mesh visible={whole} geometry={g.memWhole} material={m.memWhole} renderOrder={2} raycast={noRaycast} />
 
-      {/* Nucleus: double envelope joined at a continuous cut lip; chromatin and nucleolus inside */}
+      {/* Nucleus: one continuous piece — double envelope, cut lip and pores set through both membranes */}
       <group ref={nucRef} position={N}>
-        <mesh ref={occNucleus} userData={{ noCast: true }} geometry={g.nucOuter} material={m.nucOuter} {...h("cell.nucleus")} />
-        <mesh userData={{ noCast: true }} geometry={g.nucInner} material={m.nucInner} {...h("cell.nucleus")} />
-        <mesh geometry={g.nucRim} material={m.nucRim} {...h("cell.envelope")} />
+        <mesh ref={occNucleus} geometry={g.nucleus} material={m.nucleus} {...nucHandlers} />
         <mesh ref={nucleolusRef} geometry={g.nucleolus} material={m.nucleolus} position={[-0.15, 0.12, -0.15]} {...h("cell.nucleolus")} />
         <group {...h("cell.chromatin")}>
           {g.chromatin.map((geo, i) => (
@@ -595,17 +738,21 @@ export function CellScene() {
         </group>
         <object3D ref={chromatinAnchor} position={[0.55, 0.35, 0.55]} />
         <object3D ref={envelopeAnchor} position={[1.32, 0.55, 0.12]} />
-        {/* Nuclear pores: part of the nucleus, set through both envelope membranes */}
-        <instancedMesh ref={poreRef} args={[g.poreTorus, m.pore, g.pores.length]} {...h("cell.pore", poreKey)} />
-        <instancedMesh ref={poreChannelRef} args={[g.poreChannel, m.poreChannel, g.pores.length]} {...h("cell.pore", poreKey)} />
       </group>
 
-      {/* Rough endoplasmic reticulum: connected cisternae continuous with the outer nuclear membrane */}
+      {/* Rough ER: flattened, interconnected cisternae continuous with the outer nuclear membrane, studded with ribosomes */}
       <group position={N} {...h("cell.er")}>
         {g.er.map((geo, i) => (
           <mesh key={i} geometry={geo} material={m.er} />
         ))}
+        <mesh geometry={g.erLinks} material={m.er} />
         <object3D ref={erAnchor} position={[-1.5, 0.45, 1.25]} />
+      </group>
+
+      {/* Smooth ER: ribosome-free tubular network continuous with the rough ER */}
+      <group position={N} {...h("cell.ser")}>
+        <mesh geometry={g.ser} material={m.ser} />
+        <object3D ref={serAnchorRef} position={g.serAnchor} />
       </group>
 
       {/* Golgi apparatus: separated stacked sacs + nearby vesicles */}
@@ -614,18 +761,18 @@ export function CellScene() {
           <mesh key={i} geometry={geo} material={m.golgi} position={[0, -0.26, 0]} />
         ))}
       </group>
-      {g.vesicles.map((p, i) => (
-        <mesh
+      {g.vesicles.map((v, i) => (
+        <group
           key={i}
           ref={(el) => {
             vesicleRefs.current[i] = el
           }}
-          geometry={g.sphere}
-          material={m.vesicle}
-          position={p}
-          scale={0.06 + (i % 3) * 0.015}
+          position={v.p}
           {...h("cell.vesicle", String(i))}
-        />
+        >
+          <mesh geometry={g.sphere} material={m.vesicle} scale={v.s} renderOrder={2} />
+          <mesh geometry={g.sphere} material={m.cargo} scale={v.s * 0.45} position={[v.s * 0.15, -v.s * 0.1, 0]} />
+        </group>
       ))}
 
       {/* Mitochondria: double membrane with a local cut and folded cristae */}
