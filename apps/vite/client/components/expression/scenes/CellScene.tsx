@@ -155,11 +155,13 @@ export function CellScene() {
     for (let i = 0; i < 60; i++) {
       const th = t0 + r() * span
       const phi = Math.acos(THREE.MathUtils.clamp(1 - 2 * r(), -0.92, 0.92))
-      shellPoint(NUC_SHELL, th, phi, 0.985, tmp)
+      // Ring spans both leaflets (inner k=0.914 → outer k=1.006): its faces sit flush with each
+      // membrane surface. Matrices are in nucleus space so pores belong to the nucleus group.
+      shellPoint(NUC_SHELL, th, phi, 0.96, tmp)
       const nrm = tmp.clone().normalize()
       const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), nrm)
-      pores.push(new THREE.Matrix4().compose(tmp.clone().add(N), q, new THREE.Vector3(1, 1, 1.9)))
-      const ch = shellPoint(NUC_SHELL, th, phi, 1.003, new THREE.Vector3()).add(N)
+      pores.push(new THREE.Matrix4().compose(tmp.clone(), q, new THREE.Vector3(1, 1, 2.2)))
+      const ch = shellPoint(NUC_SHELL, th, phi, 1.004, new THREE.Vector3())
       poreChannels.push(new THREE.Matrix4().compose(ch, q, new THREE.Vector3(1, 1, 1)))
       const score = nrm.dot(camDir)
       if (score > poreBest) {
@@ -428,7 +430,7 @@ export function CellScene() {
     const pulseRibo = 0.35 * bell(p, 0.78, 1.0) + (p >= 0.9 ? 0.12 : 0)
     lift([m.memOuter, m.memRim, m.memWhole], 0.22 * on("cell.membrane"))
     lift([m.memInner], 0.18 * on("cell.cytoplasm"))
-    lift([m.nucOuter, m.nucInner], 0.32 * on("cell.nucleus") + pulseNuc)
+    lift([m.nucOuter, m.nucInner, m.pore, m.poreChannel], 0.32 * on("cell.nucleus") + pulseNuc)
     lift([m.nucRim], 0.45 * on("cell.envelope") + 0.2 * on("cell.nucleus"))
     lift([m.nucleolus], 0.5 * on("cell.nucleolus"))
     lift([m.chromatin], 0.45 * on("cell.chromatin"))
@@ -447,6 +449,7 @@ export function CellScene() {
         const i = Number(inst.replace(/^(er-|free-)/, ""))
         if (id === "cell.pore" && i < g.pores.length) {
           g.pores[i].decompose(sel.position, sel.quaternion, t.V)
+          sel.position.add(N)
           sel.scale.setScalar(0.17)
           show = true
         } else if (id === "cell.vesicle" && i < g.vesicles.length) {
@@ -499,9 +502,10 @@ export function CellScene() {
         </group>
         <object3D ref={chromatinAnchor} position={[0.55, 0.35, 0.55]} />
         <object3D ref={envelopeAnchor} position={[1.32, 0.55, 0.12]} />
+        {/* Nuclear pores: part of the nucleus, set through both envelope membranes */}
+        <instancedMesh ref={poreRef} args={[g.poreTorus, m.pore, g.pores.length]} {...h("cell.pore", poreKey)} />
+        <instancedMesh ref={poreChannelRef} args={[g.poreChannel, m.poreChannel, g.poreChannels.length]} {...h("cell.pore", poreKey)} />
       </group>
-      <instancedMesh ref={poreRef} args={[g.poreTorus, m.pore, g.pores.length]} {...h("cell.pore", poreKey)} />
-      <instancedMesh ref={poreChannelRef} args={[g.poreChannel, m.poreChannel, g.poreChannels.length]} {...h("cell.pore", poreKey)} />
 
       {/* Rough endoplasmic reticulum: connected cisternae continuous with the outer nuclear membrane */}
       <group position={N} {...h("cell.er")}>

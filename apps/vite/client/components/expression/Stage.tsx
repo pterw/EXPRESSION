@@ -125,6 +125,7 @@ export function Stage() {
   const chapter = useXState((s) => s.chapter)
   const view = useXState((s) => s.views[s.chapter])
   const labelsOn = useXState((s) => s.labels)
+  const exiting = useXState((s) => s.fading && s.playing)
   const [mode, setMode] = useState<"loading" | "ready" | "fallback">(() => (hasWebGL() ? "loading" : "fallback"))
   const ch = CHAPTERS[chapter]
   const look = SCENE_LOOKS[chapter]
@@ -171,6 +172,8 @@ export function Stage() {
       {!live && <IllustratedView chapter={chapter} />}
 
       <div key={chapter} className="xp-fade pointer-events-none absolute inset-0" style={{ backgroundColor: look.backgroundEdge }} />
+      {/* Journey crossfade: the stage dims out before the next chapter fades in. */}
+      <div className="xp-exit pointer-events-none absolute inset-0" data-on={exiting} style={{ backgroundColor: look.backgroundEdge }} />
 
       {mode === "ready" && <StageLabels chapter={chapter} />}
       {mode === "loading" && (

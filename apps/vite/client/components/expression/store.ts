@@ -18,6 +18,8 @@ export interface XState {
   hoveredInstance: string | null
   cameraToken: number
   cameraKind: CameraKind
+  /** True during the last moments of the between-chapter pause, while the stage fades out. */
+  fading: boolean
   reducedMotion: boolean
   /** True once the WebGL stage is rendering (false in the illustrated fallback). */
   live3d: boolean
@@ -38,6 +40,7 @@ let state: XState = {
   hoveredInstance: null,
   cameraToken: 0,
   cameraKind: "init",
+  fading: false,
   reducedMotion: prefersReduced,
   live3d: false,
 }
@@ -46,6 +49,8 @@ let state: XState = {
 let progress = 0
 let dwell = 0
 export const DWELL_SECONDS = 1.5
+/** Stage fade-out length at the end of a dwell, before the next chapter fades in. */
+export const FADE_OUT_SECONDS = 0.5
 const LAST = CHAPTERS.length - 1
 
 const listeners = new Set<() => void>()
@@ -88,6 +93,7 @@ function enterChapter(i: number, patch: Partial<XState>) {
     hoveredInstance: null,
     cameraToken: state.cameraToken + 1,
     cameraKind: "chapter",
+    fading: false,
     ...patch,
   })
 }
@@ -109,26 +115,26 @@ export const actions = {
   next() {
     actions.goTo(state.chapter + 1)
   },
+  /** Play always runs the journey through to the final chapter; at the very end it restarts. */
   togglePlay() {
     if (state.playing) {
-      set({ playing: false })
+      set({ playing: false, fading: false })
       return
     }
-    const guidedContinues = state.guided && state.chapter < LAST
-    if (progress >= 1 && !guidedContinues) {
-      dwell = 0
-      setProgress(0)
+    if (state.chapter === LAST && progress >= 1) {
+      actions.startJourney()
+      return
     }
-    set({ playing: true })
+    set({ playing: true, guided: true })
   },
   scrub(v: number) {
     dwell = 0
     setProgress(v)
-    if (state.playing) set({ playing: false })
+    if (state.playing) set({ playing: false, fading: false })
   },
-  /** User grabbed the scene / picked a structure during the guided tour. */
+  /** User picked a structure during the tour (orbiting does not pause the journey). */
   interrupt() {
-    if (state.guided && state.playing) set({ playing: false })
+    if (state.guided && state.playing) set({ playing: false, fading: false })
   },
   setView(v: ViewMode) {
     const views = [...state.views]
@@ -184,6 +190,7 @@ export function startEngine() {
     if (!state.playing) return
     if (dwell > 0) {
       dwell -= dt
+      if (dwell <= FADE_OUT_SECONDS && !state.fading) set({ fading: true })
       if (dwell <= 0) enterChapter(state.chapter + 1, {})
       return
     }
@@ -199,7 +206,7 @@ export function startEngine() {
   raf = requestAnimationFrame(tick)
 
   const onVisibility = () => {
-    if (document.hidden && state.playing) set({ playing: false })
+    if (document.hidden && state.playing) set({ playing: false, fading: false })
     last = performance.now()
   }
   document.addEventListener("visibilitychange", onVisibility)

@@ -46,8 +46,11 @@ const SEQ = (() => {
 })()
 const PAIR: Record<string, string> = { A: "T", T: "A", G: "C", C: "G" }
 const PURINE = (b: string) => b === "A" || b === "G"
-/** Distinct cool tints per base (all within the DNA family) so individual pairs read clearly. */
-const BASE_TINT: Record<string, string> = { A: "#E4F6F2", T: "#9FD6E0", G: "#F3EEDC", C: "#B9CFEA" }
+/**
+ * Deep, saturated base tints: clearly darker than the pale-blue backbones so every rung stands out,
+ * and distinct from each other (A teal, T steel blue, G indigo, C deep cyan).
+ */
+const BASE_TINT: Record<string, string> = { A: "#1E6E73", T: "#2D5F93", G: "#3C3F86", C: "#145A6E" }
 
 function bubble(dx: number) {
   const s = clamp01(1 - Math.abs(dx) / 1.15)
@@ -112,8 +115,8 @@ export function TranscriptionScene() {
     () => ({
       strandA: mat(C.dnaAlt, { roughness: 0.48 }),
       strandB: mat(C.dna, { roughness: 0.48 }),
-      rungA: mat("#ffffff", { roughness: 0.5, emissive: "#7FBFCC" }),
-      rungB: mat("#ffffff", { roughness: 0.5, emissive: "#7FBFCC" }),
+      rungA: mat("#ffffff", { roughness: 0.45, clearcoat: 0.5, emissive: "#5FB3C4" }),
+      rungB: mat("#ffffff", { roughness: 0.45, clearcoat: 0.5, emissive: "#5FB3C4" }),
       core: mat(C.machinery, { roughness: 0.6 }),
       jaw: mat("#767C9E", { roughness: 0.64 }),
       clamp: mat(C.machineryAlt, { roughness: 0.58, transparent: true, opacity: 1 }),

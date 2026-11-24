@@ -3,7 +3,7 @@ import { useFrame, useThree } from "@react-three/fiber"
 import { OrbitControls } from "@react-three/drei"
 import * as THREE from "three"
 import { resolveTarget } from "./labels"
-import { actions, store, useXState } from "./store"
+import { store, useXState } from "./store"
 import { ease } from "./timeline"
 
 type V3 = [number, number, number]
@@ -200,10 +200,8 @@ export function SceneDirector() {
         tween.current = null
       }}
       onChange={() => {
-        if (dragging.current && !moved.current) {
-          moved.current = true
-          actions.interrupt()
-        }
+        // Orbiting is free exploration; it never pauses the journey.
+        if (dragging.current && !moved.current) moved.current = true
       }}
       onEnd={() => {
         dragging.current = false
