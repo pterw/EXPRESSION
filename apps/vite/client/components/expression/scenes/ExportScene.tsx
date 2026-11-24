@@ -1,4 +1,4 @@
-import { useMemo, useRef } from "react"
+import { useLayoutEffect, useMemo, useRef } from "react"
 import { useFrame } from "@react-three/fiber"
 import * as THREE from "three"
 import { anchorRef } from "../labels"
@@ -26,11 +26,8 @@ const PHI_LEN = CUT_LEN
 
 const curv = (r: number) => (-r * r) / (2 * RC)
 
-/**
- * Closed (r, y) cross-section of the whole envelope: outer membrane → fused lip around the pore →
- * inner membrane, each with real bilayer thickness. Revolved for the envelope, filled for cut faces.
- */
-function envelopeProfile() {
+/** Mid-line (r, y) of the envelope: outer membrane → fused lip around the pore → inner membrane. */
+function envelopeMid() {
   const mid: THREE.Vector2[] = []
   const rc = PORE_R + MEM_Y
   for (let i = 0; i <= 40; i++) {
@@ -45,6 +42,14 @@ function envelopeProfile() {
     const r = lerp(rc, R_MAX, i / 40)
     mid.push(new THREE.Vector2(r, -MEM_Y + curv(r)))
   }
+  return mid
+}
+
+/**
+ * Closed (r, y) cross-section of the whole envelope with real bilayer thickness.
+ * Revolved for the envelope, filled for cut faces.
+ */
+function envelopeProfile(mid: THREE.Vector2[]) {
   const outer: THREE.Vector2[] = []
   const inner: THREE.Vector2[] = []
   const tan = new THREE.Vector2()
@@ -55,6 +60,56 @@ function envelopeProfile() {
     inner.push(mid[i].clone().addScaledVector(n, -BIL))
   }
   return [...outer, ...inner.reverse(), outer[0].clone()]
+}
+
+/* ---------- phospholipids on the cut faces: one row of molecules per leaflet ---------- */
+const HEAD_R = 0.019
+const TAIL_LEN = 0.026
+const LIPID_SP = 0.05
+const LIPID_MAX_R = 6.4
+const UP = new THREE.Vector3(0, 1, 0)
+
+/**
+ * Each membrane in the cut face is drawn as a bilayer: heads line both faces, pairs of fatty tails
+ * point inward and meet in the middle. Matrices for both cut planes (rotated about the pore axis).
+ */
+function lipidMatrices(mid: THREE.Vector2[], angles: number[]) {
+  const heads: THREE.Matrix4[] = []
+  const tails: THREE.Matrix4[] = []
+  const cum = [0]
+  for (let i = 1; i < mid.length; i++) cum.push(cum[i - 1] + mid[i].distanceTo(mid[i - 1]))
+  const total = cum[cum.length - 1]
+  const rots = angles.map((a) => new THREE.Matrix4().makeRotationY(a))
+  const local = new THREE.Matrix4()
+  const one = new THREE.Vector3(1, 1, 1)
+  const hs = new THREE.Vector3(HEAD_R, HEAD_R * 0.9, HEAD_R)
+  let j = 0
+  for (let s = LIPID_SP / 2; s < total; s += LIPID_SP) {
+    while (j < cum.length - 2 && cum[j + 1] < s) j++
+    const t = (s - cum[j]) / Math.max(1e-6, cum[j + 1] - cum[j])
+    const M = mid[j].clone().lerp(mid[j + 1], t)
+    if (M.x > LIPID_MAX_R) continue
+    const tan = mid[j + 1].clone().sub(mid[j]).normalize()
+    const nx = -tan.y
+    const ny = tan.x
+    for (const sg of [1, -1]) {
+      const head = new THREE.Vector3(M.x + nx * sg * (BIL - HEAD_R), M.y + ny * sg * (BIL - HEAD_R), 0)
+      const inward = new THREE.Vector3(-nx * sg, -ny * sg, 0)
+      const q = new THREE.Quaternion().setFromUnitVectors(UP, inward)
+      const hq = new THREE.Quaternion().setFromUnitVectors(UP, inward.clone().negate())
+      for (const rot of rots) {
+        heads.push(rot.clone().multiply(local.compose(head, hq, hs)))
+        for (const off of [-1, 1]) {
+          const c = head
+            .clone()
+            .addScaledVector(inward, HEAD_R * 0.6 + (TAIL_LEN + 0.011) / 2)
+            .add(new THREE.Vector3(tan.x * off * 0.0075, tan.y * off * 0.0075, 0))
+          tails.push(rot.clone().multiply(local.compose(c, q, one)))
+        }
+      }
+    }
+  }
+  return { heads, tails }
 }
 
 export function ExportScene() {
@@ -87,7 +142,9 @@ export function ExportScene() {
     }
     const sPore = best * L
 
-    const profile = envelopeProfile()
+    const mid = envelopeMid()
+    const profile = envelopeProfile(mid)
+    const lipids = lipidMatrices(mid, [PHI_START - Math.PI / 2, PHI_START + PHI_LEN - Math.PI / 2])
     const envelope = new THREE.LatheGeometry(profile, 160, PHI_START, PHI_LEN)
     envelope.computeVertexNormals()
     const capShape = new THREE.Shape(profile)
@@ -115,6 +172,11 @@ export function ExportScene() {
       envelope,
       cap,
       fg,
+      lipids,
+      lipidHead: new THREE.IcosahedronGeometry(1, 1),
+      lipidTail: new THREE.CapsuleGeometry(0.0055, TAIL_LEN, 1, 4),
+      // 5′ cap: a smooth dome leading the message (flattened where it meets the RNA).
+      capDome: blobGeometry({ detail: 5, scale: [0.13, 0.14, 0.14], amp: 0.04, freq: 2, seed: 44, shape: (n) => (n.x < 0 ? 1 - 0.45 * -n.x : 1) }),
       cytoRing: blobGeometry({ detail: 8, scale: [0.3, 0.16, 0.36], amp: 0.14, freq: 2.4, seed: 31 }),
       nucRing: blobGeometry({ detail: 8, scale: [0.28, 0.15, 0.34], amp: 0.14, freq: 2.4, seed: 32 }),
       spoke: blobGeometry({ detail: 8, scale: [0.15, 0.34, 0.3], amp: 0.12, freq: 2.6, seed: 33 }),
@@ -138,7 +200,6 @@ export function ExportScene() {
       ),
       basketRing: new THREE.TorusGeometry(0.45, 0.05, 12, 64),
       bead: new THREE.SphereGeometry(1, 22, 16),
-      capRing: new THREE.TorusGeometry(0.14, 0.04, 12, 36),
       carrier: blobGeometry({ detail: 8, scale: [0.25, 0.19, 0.22], amp: 0.16, freq: 2.6, seed: 41 }),
     }
   }, [])
@@ -146,19 +207,22 @@ export function ExportScene() {
   const m = useMemo(
     () => ({
       membrane: mat(C.nucleus, { roughness: 0.55, side: THREE.DoubleSide }),
-      cut: mat("#8FB0C4", { roughness: 0.7, side: THREE.DoubleSide }),
+      // Cut face: a deeper tone so the phospholipid heads and tails read clearly on it.
+      cut: mat("#56788A", { roughness: 0.75, side: THREE.DoubleSide }),
+      lipidHead: mat("#E2ECF0", { roughness: 0.5 }),
+      lipidTail: mat("#A6BDC9", { roughness: 0.6 }),
       ring: mat(C.machineryAlt, { roughness: 0.55 }),
       strand: mat(C.machinery, { roughness: 0.6 }),
       fg: mat(C.machinery, { roughness: 0.7, transparent: true, opacity: 0.45, depthWrite: false }),
       rna: mat(C.rna, { roughness: 0.42, emissiveIntensity: 0.06 }),
       tail: mat("#F1C88A", { roughness: 0.45, emissiveIntensity: 0.04 }),
       capM: mat("#E8F0EC", { roughness: 0.4 }),
-      carrier: mat("#7F7A99", { roughness: 0.62, transparent: true, opacity: 1 }),
+      carrier: mat(C.receptor, { roughness: 0.5, clearcoat: 0.4 }),
     }),
     [],
   )
 
-  useHighlight("ex.envelope", [m.membrane, m.cut], 0.35)
+  useHighlight("ex.envelope", [m.membrane, m.cut, m.lipidHead, m.lipidTail], 0.35)
   useHighlight("ex.pore", [m.ring, m.strand, m.fg], 0.4)
   useHighlight("ex.mrna", [m.rna, m.tail, m.capM], 0.5, 0.06)
   useHighlight("ex.receptor", [m.carrier], 0.5)
@@ -170,6 +234,21 @@ export function ExportScene() {
   const filamentRefs = useRef<(THREE.Mesh | null)[]>([])
   const rnaAnchor = useRef<THREE.Object3D>(null)
   const recAnchor = useRef<THREE.Object3D>(null)
+  const capAnchor = useRef<THREE.Object3D>(null)
+  const headsRef = useRef<THREE.InstancedMesh>(null)
+  const tailsRef = useRef<THREE.InstancedMesh>(null)
+
+  useLayoutEffect(() => {
+    const hm = headsRef.current
+    const tm = tailsRef.current
+    if (!hm || !tm) return
+    g.lipids.heads.forEach((mx, i) => hm.setMatrixAt(i, mx))
+    g.lipids.tails.forEach((mx, i) => tm.setMatrixAt(i, mx))
+    hm.instanceMatrix.needsUpdate = true
+    tm.instanceMatrix.needsUpdate = true
+    hm.computeBoundingSphere()
+    tm.computeBoundingSphere()
+  }, [g])
   const t = useMemo(
     () => ({
       P: new THREE.Vector3(),
@@ -221,6 +300,11 @@ export function ExportScene() {
         g.curve.getPointAt(sCap / g.L, cap.position)
         g.curve.getTangentAt(sCap / g.L, Q)
         cap.quaternion.setFromUnitVectors(P.set(1, 0, 0), Q)
+      }
+      const ca = capAnchor.current
+      if (ca) {
+        ca.visible = cap.visible
+        ca.position.copy(cap.position).add(P.set(0, 0.26, 0))
       }
     }
 
@@ -279,6 +363,9 @@ export function ExportScene() {
         <mesh geometry={g.envelope} material={m.membrane} />
         <mesh geometry={g.cap} material={m.cut} rotation={[0, capAngle0, 0]} />
         <mesh geometry={g.cap} material={m.cut} rotation={[0, capAngle1, 0]} />
+        {/* Phospholipid bilayers drawn on both cut faces */}
+        <instancedMesh ref={headsRef} args={[g.lipidHead, m.lipidHead, g.lipids.heads.length]} />
+        <instancedMesh ref={tailsRef} args={[g.lipidTail, m.lipidTail, g.lipids.tails.length]} />
       </group>
 
       {/* Nuclear pore complex: eightfold rings on both faces, spoke ring lining the channel, filaments and basket */}
@@ -311,8 +398,7 @@ export function ExportScene() {
         <instancedMesh ref={rnaRef} args={[g.bead, m.rna, NB - TAIL]} frustumCulled={false} />
         <instancedMesh ref={tailRef} args={[g.bead, m.tail, TAIL]} frustumCulled={false} />
         <group ref={capRef}>
-          <mesh geometry={g.bead} material={m.capM} scale={0.12} />
-          <mesh geometry={g.capRing} material={m.capM} rotation={[0, Math.PI / 2, 0]} />
+          <mesh geometry={g.capDome} material={m.capM} />
         </group>
       </group>
       <group {...h("ex.receptor")}>
@@ -332,6 +418,7 @@ export function ExportScene() {
       <object3D ref={anchorRef("ex.pore")} position={[-0.8, 0.8, -0.75]} />
       <object3D ref={(o: THREE.Object3D | null) => { rnaAnchor.current = o; anchorRef("ex.mrna")(o) }} />
       <object3D ref={(o: THREE.Object3D | null) => { recAnchor.current = o; anchorRef("ex.receptor")(o) }} />
+      <object3D ref={(o: THREE.Object3D | null) => { capAnchor.current = o; anchorRef("ex.cap")(o) }} />
     </group>
   )
 }

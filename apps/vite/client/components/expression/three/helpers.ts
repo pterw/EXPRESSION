@@ -255,8 +255,105 @@ export function pillowGeometry(
   return g
 }
 
+/**
+ * Swept tube with a variable radius and (optionally) rounded, closed ends: no open rims anywhere.
+ * Rings are parallel-transported (no twisting) and normals are analytic, so thin filaments stay smooth.
+ * color(t, out) writes an optional per-ring vertex colour (t = 0 → 1 along the curve).
+ */
+export function sweep(
+  curve: THREE.Curve<THREE.Vector3>,
+  radius: (t: number) => number,
+  segments = 64,
+  radial = 8,
+  capped = true,
+  color?: (t: number, out: THREE.Color) => void,
+) {
+  const L = Math.max(1e-4, curve.getLength())
+  const r0 = radius(0)
+  const r1 = radius(1)
+  const c0 = capped ? Math.min(0.45, r0 / L) : 0
+  const c1 = capped ? Math.min(0.45, r1 / L) : 0
+  const CAP = 6
+  const ts: number[] = []
+  if (capped) for (let i = 0; i < CAP; i++) ts.push(c0 * (1 - Math.cos(((i / CAP) * Math.PI) / 2)))
+  for (let i = 0; i <= segments; i++) ts.push(c0 + (1 - c0 - c1) * (i / segments))
+  if (capped) for (let i = CAP - 1; i >= 0; i--) ts.push(1 - c1 * (1 - Math.cos(((i / CAP) * Math.PI) / 2)))
+  const rad = (t: number) => {
+    if (capped && t < c0) return r0 * Math.sqrt(Math.max(0, 1 - (1 - t / c0) ** 2))
+    if (capped && t > 1 - c1) return r1 * Math.sqrt(Math.max(0, 1 - (1 - (1 - t) / c1) ** 2))
+    return radius(t)
+  }
+  const radii = ts.map(rad)
+  const rings = ts.length
+  const pos = new Float32Array(rings * radial * 3)
+  const nor = new Float32Array(rings * radial * 3)
+  const col = color ? new Float32Array(rings * radial * 3) : null
+  const P = new THREE.Vector3()
+  const T = new THREE.Vector3()
+  const Nn = new THREE.Vector3()
+  const B = new THREE.Vector3()
+  const D = new THREE.Vector3()
+  const Q = new THREE.Vector3()
+  const cc = new THREE.Color()
+  curve.getTangentAt(0, T)
+  Nn.set(0, 1, 0)
+  if (Math.abs(T.y) > 0.9) Nn.set(1, 0, 0)
+  Nn.addScaledVector(T, -Nn.dot(T)).normalize()
+  let k = 0
+  for (let i = 0; i < rings; i++) {
+    const t = ts[i]
+    curve.getPointAt(t, P)
+    curve.getTangentAt(t, T)
+    Nn.addScaledVector(T, -Nn.dot(T))
+    if (Nn.lengthSq() < 1e-10) Nn.set(T.y, -T.x, 0)
+    Nn.normalize()
+    B.crossVectors(T, Nn)
+    const ia = Math.max(0, i - 1)
+    const ib = Math.min(rings - 1, i + 1)
+    const dr = radii[ib] - radii[ia]
+    const ds = (ts[ib] - ts[ia]) * L
+    if (col && color) color(t, cc)
+    for (let j = 0; j < radial; j++) {
+      const ang = (j / radial) * Math.PI * 2
+      D.copy(Nn).multiplyScalar(Math.cos(ang)).addScaledVector(B, Math.sin(ang))
+      Q.copy(P).addScaledVector(D, radii[i])
+      pos[k] = Q.x
+      pos[k + 1] = Q.y
+      pos[k + 2] = Q.z
+      Q.copy(D).multiplyScalar(ds).addScaledVector(T, -dr).normalize()
+      nor[k] = Q.x
+      nor[k + 1] = Q.y
+      nor[k + 2] = Q.z
+      if (col) {
+        col[k] = cc.r
+        col[k + 1] = cc.g
+        col[k + 2] = cc.b
+      }
+      k += 3
+    }
+  }
+  const idx: number[] = []
+  for (let i = 0; i < rings - 1; i++) {
+    for (let j = 0; j < radial; j++) {
+      const a = i * radial + j
+      const b = i * radial + ((j + 1) % radial)
+      const c = a + radial
+      const d = b + radial
+      idx.push(a, b, c, b, d, c)
+    }
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute("position", new THREE.BufferAttribute(pos, 3))
+  g.setAttribute("normal", new THREE.BufferAttribute(nor, 3))
+  if (col) g.setAttribute("color", new THREE.BufferAttribute(col, 3))
+  g.setIndex(idx)
+  g.computeBoundingSphere()
+  return g
+}
+
+/** Smooth tube through points with rounded, closed ends (never an open, hollow rim). */
 export function tube(points: THREE.Vector3[], radius: number, segments = 64, radial = 6) {
-  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), segments, radius, radial, false)
+  return sweep(new THREE.CatmullRomCurve3(points), () => radius, segments, radial, true)
 }
 
 /* ---------- instancing helpers ---------- */

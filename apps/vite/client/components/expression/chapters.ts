@@ -1,4 +1,4 @@
-export type SwatchKind = "dna" | "dnaAlt" | "rna" | "machinery" | "peptide" | "intron" | "trna"
+export type SwatchKind = "dna" | "dnaAlt" | "rna" | "machinery" | "peptide" | "intron" | "trna" | "receptor"
 export type FlowStep = "dna" | "rna" | "protein"
 
 export interface Hotspot {
@@ -96,7 +96,7 @@ export const CHAPTERS: Chapter[] = [
       {
         id: "cell.er",
         name: "Rough ER",
-        description: "Stacks of flattened, interconnected membrane sacs (cisternae) that continue directly from the outer nuclear membrane. Ribosomes stud their surface, giving the 'rough' look, and feed new proteins straight inside to be folded and checked.",
+        description: "Parallel stacks of flattened, interconnected membrane sacs (cisternae) right beside the nucleus. The innermost sac continues directly from the outer nuclear membrane, and the stack wraps part of the nucleus rather than enclosing it. Ribosomes stud the outer faces, giving the 'rough' look, and feed new proteins straight inside to be folded and checked.",
         primary: true,
       },
       {
@@ -150,7 +150,7 @@ export const CHAPTERS: Chapter[] = [
       {
         id: "cell.cytoskeleton",
         name: "Cytoskeleton",
-        description: "A network of protein filaments. Microtubules radiate from the centrosome and act as tracks for moving vesicles; thinner actin filaments under the membrane give the cell its shape.",
+        description: "A network of protein filaments. Microtubules radiate from the centrosome and act as tracks for moving vesicles; thinner actin filaments under the membrane give the cell its shape. Use the Cytoskeleton button to show or hide it.",
       },
       {
         id: "cell.cytoplasm",
@@ -215,7 +215,7 @@ export const CHAPTERS: Chapter[] = [
     location: "Nucleus",
     stageView: "RNA view",
     scale: "Schematic · nm",
-    copy: "The first RNA copy contains extra stretches, called introns, between the useful parts, called exons. A machine called the spliceosome finds short signal sequences at each end of an intron, cuts the intron out as a loop, and joins the exons together.",
+    copy: "The first RNA copy contains extra stretches, called introns, between the useful parts, called exons. A machine called the spliceosome finds short signal sequences at each end of an intron, cuts the intron out as a loop, and joins the exons together. Once the message is finished, export receptors bind it, ready for the trip out of the nucleus.",
     note: "Splicing takes two cuts. Cut 1 frees the intron's start and ties it to a branch point, forming a loop called a lariat. Cut 2 frees the intron's end as the exons are joined. The cap is shown from the start because cells add it early.",
     duration: 14,
     hotspots: [
@@ -243,6 +243,12 @@ export const CHAPTERS: Chapter[] = [
         description: "The finished message. A 5′ cap at the front and a poly(A) tail of many A letters at the back protect it from being broken down and help it leave the nucleus and be read by ribosomes.",
         defaultLabel: true,
       },
+      {
+        id: "pr.receptor",
+        name: "Export receptor",
+        description: "Escort proteins that bind the finished mRNA only after processing is complete. They mark it as ready to leave and will carry it through a nuclear pore in the next step.",
+        defaultLabel: true,
+      },
     ],
     extraLabels: [
       { id: "pr.site5", text: "5′ splice site · GU", priority: -0.3 },
@@ -253,6 +259,7 @@ export const CHAPTERS: Chapter[] = [
       { label: "Exon", kind: "rna" },
       { label: "Intron", kind: "intron", dashed: true },
       { label: "Spliceosome", kind: "machinery" },
+      { label: "Export receptor", kind: "receptor" },
     ],
   },
   {
@@ -285,22 +292,25 @@ export const CHAPTERS: Chapter[] = [
       {
         id: "ex.envelope",
         name: "Nuclear envelope",
-        description: "The cut face shows two separate membranes with a narrow space between them. At each pore they curve towards each other and fuse into a single smooth wall, so the channel connects nucleus and cytoplasm directly.",
+        description: "The cut face shows two separate membranes with a narrow space between them. Each membrane is a lipid bilayer: two rows of phospholipids with water-loving heads facing out and fatty tails meeting in the middle. At each pore the membranes curve towards each other and fuse into a single smooth wall.",
         defaultLabel: true,
       },
       {
         id: "ex.receptor",
         name: "Export receptor",
-        description: "A carrier protein that binds the mRNA and slides it through the pore's mesh. On the cytoplasmic side the RNA is remodelled and the receptor releases it, then returns to the nucleus to be used again.",
+        description: "A carrier protein (rose) that bound the mRNA at the end of processing and now slides it through the pore's mesh. On the cytoplasmic side the RNA is remodelled and the receptor releases it, then returns to the nucleus to be used again.",
+        defaultLabel: true,
       },
     ],
     extraLabels: [
       { id: "ex.cyto", text: "Cytoplasm · filaments", priority: 0.5 },
       { id: "ex.nuc", text: "Nucleus · basket", priority: 0.6 },
+      { id: "ex.cap", text: "5′ cap", priority: 0.7 },
     ],
     legend: [
       { label: "mRNA", kind: "rna" },
       { label: "Pore proteins", kind: "machinery" },
+      { label: "Export receptor", kind: "receptor" },
     ],
   },
   {

@@ -10,6 +10,8 @@ export interface XState {
   guided: boolean
   views: ViewMode[]
   labels: boolean
+  /** Cell chapter: show the cytoskeleton filaments (off by default to keep the view uncluttered). */
+  cytoskeleton: boolean
   /** Structure type id (metadata lookup). */
   selected: string | null
   /** Specific instance of that type, e.g. "2" for the third mitochondrion; null for single structures. */
@@ -34,6 +36,7 @@ let state: XState = {
   guided: false,
   views: CHAPTERS.map((c): ViewMode => (c.id === "transcription" ? "b" : "a")),
   labels: true,
+  cytoskeleton: false,
   selected: null,
   selectedInstance: null,
   hovered: null,
@@ -51,7 +54,7 @@ let progress = 0
  * Guided tour has no pause at chapter boundaries: the stage fades out over the last
  * FADE_OUT_SECONDS of a chapter, and the playhead carries its overflow into the next chapter.
  */
-export const FADE_OUT_SECONDS = 0.6
+export const FADE_OUT_SECONDS = 1.5
 const LAST = CHAPTERS.length - 1
 
 const listeners = new Set<() => void>()
@@ -143,10 +146,15 @@ export const actions = {
   toggleLabels() {
     set({ labels: !state.labels })
   },
+  toggleCytoskeleton() {
+    set({ cytoskeleton: !state.cytoskeleton })
+  },
   /** Selection never changes progress or chapter. */
   select(id: string | null, instanceKey: string | null = null) {
     if (id) actions.interrupt()
-    set({ selected: id, selectedInstance: id ? instanceKey : null })
+    // Picking the cytoskeleton from the catalog reveals it.
+    const reveal = id === "cell.cytoskeleton" && !state.cytoskeleton ? { cytoskeleton: true } : {}
+    set({ selected: id, selectedInstance: id ? instanceKey : null, ...reveal })
   },
   /** Same specific instance toggles off; another instance of the same type moves the selection. */
   toggleSelect(id: string, instanceKey: string | null = null) {

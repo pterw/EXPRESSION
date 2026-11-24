@@ -11,6 +11,8 @@ export const MOLECULAR_COLORS = {
   peptide: "#E9D6AC",
   intron: "#AC91C9",
   trna: "#87B5A0",
+  /** Export receptor: a rose unique to the escort proteins, distinct from pore / machinery violet. */
+  receptor: "#D9768E",
   membrane: "#86B7A4",
   nucleus: "#678DA8",
   mitochondria: "#BC896D",

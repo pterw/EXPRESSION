@@ -20,7 +20,8 @@ export function eventCaption(chapter: number, p: number): string {
       if (p < 0.53) return "Cut 2: the intron's end is cut and the exons are joined"
       if (p < 0.69) return "The looped intron (lariat) is released and recycled"
       if (p < 0.86) return "A poly(A) tail is added at the 3′ end"
-      return "Mature mRNA: one continuous, protected message"
+      if (p < 0.95) return "Export receptors bind the finished message"
+      return "Mature mRNA, escorted and ready to leave the nucleus"
     case 3:
       if (p < 0.08) return "Export receptors bring the mRNA to the pore's basket"
       if (p < 0.42) return "Cap first, the mRNA slips into the central channel"

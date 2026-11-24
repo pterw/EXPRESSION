@@ -83,7 +83,7 @@ export function SceneDirector() {
     const d = fitDistance(p, camera.fov, size.width / Math.max(1, size.height))
     fit.current = d
     applyLimits(d, p)
-    const { cameraKind, reducedMotion, selected, selectedInstance } = store.get()
+    const { cameraKind, reducedMotion, selected, selectedInstance, guided, playing } = store.get()
 
     if (cameraKind === "focus") {
       const t = selected ? resolveTarget(selected, selectedInstance) : undefined
@@ -125,7 +125,8 @@ export function SceneDirector() {
       ft: c.target.clone(),
       tt: target,
       t0: performance.now(),
-      dur: cameraKind === "chapter" ? 1150 : 700,
+      // Autoplay gets a slower, calmer dolly between scenes.
+      dur: cameraKind === "chapter" ? (guided && playing ? 2600 : 1150) : 700,
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chapter, token])

@@ -32,7 +32,10 @@ const isMarker = (j: number) => MARKERS.includes(j)
  * 0.38–0.52  cut 2: the 3′ site is cut and the two exons are joined
  * 0.54–0.68  lariat intron and spliceosome are released
  * 0.70–0.86  poly(A) tail is added at the 3′ end → mature mRNA
+ * 0.86–0.95  export receptors bind the finished message (they escort it through the pore next)
  */
+const REC_BEADS = [3, 10, E1 + NI + 4]
+const recBind = (p: number, k: number) => easeOut(seg(p, 0.86 + k * 0.025, 0.92 + k * 0.025))
 const T = {
   signals: (p: number) => easeOut(seg(p, 0.06, 0.12)),
   u1: (p: number) => easeOut(seg(p, 0.07, 0.13)),
@@ -50,7 +53,9 @@ export function ProcessingScene() {
   const g = useMemo(
     () => ({
       bead: new THREE.SphereGeometry(1, 24, 18),
-      capRing: new THREE.TorusGeometry(0.14, 0.04, 14, 40),
+      // 5′ cap: a smooth dome at the front of the message.
+      capDome: blobGeometry({ detail: 5, scale: [0.13, 0.14, 0.14], amp: 0.04, freq: 2, seed: 44, shape: (n) => (n.x < 0 ? 1 - 0.45 * -n.x : 1) }),
+      receptor: blobGeometry({ detail: 6, scale: [0.25, 0.19, 0.22], amp: 0.16, freq: 2.6, seed: 41 }),
       u1: blobGeometry({ detail: 8, scale: [0.3, 0.26, 0.28], amp: 0.14, freq: 2.4, seed: 51 }),
       u2: blobGeometry({ detail: 8, scale: [0.34, 0.28, 0.3], amp: 0.14, freq: 2.4, seed: 52 }),
       body: blobGeometry({ detail: 10, scale: [0.95, 0.7, 0.45], amp: 0.13, freq: 2, seed: 53 }),
@@ -66,6 +71,7 @@ export function ProcessingScene() {
       marker: mat("#EFE6FA", { roughness: 0.4, transparent: true, opacity: 1, emissive: "#C9B2E6" }),
       tail: mat("#F1C88A", { roughness: 0.45, emissiveIntensity: 0.05 }),
       cap: mat("#E8F0EC", { roughness: 0.4 }),
+      receptor: mat(C.receptor, { roughness: 0.5, clearcoat: 0.4 }),
       spl: mat(C.machinery, { roughness: 0.6, transparent: true, opacity: 0 }),
       splBody: mat(C.machineryAlt, { roughness: 0.6, transparent: true, opacity: 0 }),
       flash: new THREE.MeshBasicMaterial({ color: "#FFF1C9", transparent: true, opacity: 0, depthWrite: false }),
@@ -77,6 +83,10 @@ export function ProcessingScene() {
   useHighlight("pr.intron", [m.intron, m.intronAlt], 0.5)
   useHighlight("pr.mature", [m.cap, m.tail], 0.5)
   useHighlight("pr.spliceosome", [m.spl, m.splBody], 0.4)
+  useHighlight("pr.receptor", [m.receptor], 0.5)
+
+  const recRefs = useRef<(THREE.Mesh | null)[]>([])
+  const recAnchor = useRef<THREE.Object3D>(null)
 
   const exonRef = useRef<THREE.InstancedMesh>(null)
   const intronRef = useRef<THREE.InstancedMesh>(null)
@@ -109,6 +119,7 @@ export function ProcessingScene() {
       first: new THREE.Vector3(),
       last: new THREE.Vector3(),
       beads: Array.from({ length: NI }, () => new THREE.Vector3()),
+      rp: REC_BEADS.map(() => new THREE.Vector3()),
       M: new THREE.Matrix4(),
     }),
     [],
@@ -119,7 +130,7 @@ export function ProcessingScene() {
     if (s.chapter !== IDX) return
     const ex = exonRef.current, it = intronRef.current, it2 = intronAltRef.current, tl = tailRef.current, mk = markerRef.current
     if (!ex || !it || !it2 || !tl || !mk) return
-    const { P, A, B, S, L, C: Cc, K, first, last, beads, M } = t
+    const { P, A, B, S, L, C: Cc, K, first, last, beads, M, rp } = t
     const p = store.getProgress()
     // One coherent low-amplitude waveform shared by every strand component (ambient only).
     const amb = s.reducedMotion ? 0 : state.clock.elapsedTime * 0.6
@@ -137,6 +148,7 @@ export function ProcessingScene() {
       P.set(x, wave(x), 0)
       if (i === 0) first.copy(P)
       if (i === E1 - 1) A.copy(P)
+      REC_BEADS.forEach((b, n) => b === i && rp[n].copy(P))
       ex.setMatrixAt(k++, sphereMatrix(P, 0.1, M))
     }
     for (let i = E1 + NI; i < N; i++) {
@@ -144,6 +156,7 @@ export function ProcessingScene() {
       P.set(x, wave(x), 0)
       if (i === E1 + NI) B.copy(P)
       if (i === N - 1) last.copy(P)
+      REC_BEADS.forEach((b, n) => b === i && rp[n].copy(P))
       ex.setMatrixAt(k++, sphereMatrix(P, 0.1, M))
     }
     ex.instanceMatrix.needsUpdate = true
@@ -236,6 +249,22 @@ export function ProcessingScene() {
     }
     tl.instanceMatrix.needsUpdate = true
 
+    // Export receptors (rose) arrive and clamp onto the finished message.
+    REC_BEADS.forEach((_, n) => {
+      const rm = recRefs.current[n]
+      if (!rm) return
+      const b = recBind(p, n)
+      rm.visible = b > 0.01
+      rm.position.copy(rp[n]).add(L.set(0.02, 0.06, 0.2)).add(P.set((n - 1) * 0.5 * (1 - b), 1.3 * (1 - b), 0.9 * (1 - b)))
+      rm.scale.setScalar(Math.max(0.001, 0.45 + 0.55 * b))
+      rm.rotation.set(n * 1.3 + amb * 0.15, n * 0.7, 0)
+    })
+    const ra = recAnchor.current
+    if (ra) {
+      ra.visible = recBind(p, 1) > 0.6
+      ra.position.copy(rp[1]).add(L.set(0, 0.42, 0.2))
+    }
+
     // Labels: splice signals while they are recognised, spliceosome while it works, then the result.
     exonAnchor.current?.position.set(base(5) + shift, wave(base(5) + shift) + 0.3, 0)
     const sigOn = p > 0.05 && p < 0.2
@@ -279,8 +308,20 @@ export function ProcessingScene() {
       </group>
       <instancedMesh ref={tailRef} args={[g.bead, m.tail, NT]} frustumCulled={false} {...h("pr.mature")} />
       <group ref={capRef} {...h("pr.mature")}>
-        <mesh geometry={g.bead} material={m.cap} scale={0.12} />
-        <mesh geometry={g.capRing} material={m.cap} rotation={[0, Math.PI / 2, 0]} />
+        <mesh geometry={g.capDome} material={m.cap} rotation={[0, Math.PI, 0]} />
+      </group>
+      <group {...h("pr.receptor")}>
+        {REC_BEADS.map((_, n) => (
+          <mesh
+            key={n}
+            ref={(el) => {
+              recRefs.current[n] = el
+            }}
+            geometry={g.receptor}
+            material={m.receptor}
+            visible={false}
+          />
+        ))}
       </group>
 
       {/* Spliceosome (stylized): U1 and U2 parts, then the assembled machine behind the loop */}
@@ -295,6 +336,7 @@ export function ProcessingScene() {
       <object3D ref={(o: THREE.Object3D | null) => { exonAnchor.current = o; anchorRef("pr.exon")(o) }} />
       <object3D ref={(o: THREE.Object3D | null) => { intronAnchor.current = o; anchorRef("pr.intron")(o) }} />
       <object3D ref={(o: THREE.Object3D | null) => { matureAnchor.current = o; anchorRef("pr.mature")(o) }} />
+      <object3D ref={(o: THREE.Object3D | null) => { recAnchor.current = o; anchorRef("pr.receptor")(o) }} />
       <object3D ref={(o: THREE.Object3D | null) => { splAnchor.current = o; anchorRef("pr.spliceosome")(o) }} />
       <object3D ref={(o: THREE.Object3D | null) => { site5Anchor.current = o; anchorRef("pr.site5")(o) }} />
       <object3D ref={(o: THREE.Object3D | null) => { branchAnchor.current = o; anchorRef("pr.branch")(o) }} />

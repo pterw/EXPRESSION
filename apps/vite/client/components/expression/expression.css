@@ -29,7 +29,7 @@
   height: clamp(320px, 52vh, 620px);
 }
 /* Optical stage background crossfades between chapter looks (values come from three/visuals.ts). */
-.xp-optic { transition: background-image 600ms ease; }
+.xp-optic { transition: background-image 1200ms ease; }
 .xp-vignette {
   background: radial-gradient(ellipse 90% 85% at 50% 48%, transparent 55%, rgb(4 12 16 / 0.28) 100%);
 }
@@ -80,6 +80,7 @@
 .xp-swatch[data-kind="machinery"] { background: #8389AB; }
 .xp-swatch[data-kind="peptide"] { background: #E9D6AC; }
 .xp-swatch[data-kind="trna"] { background: #87B5A0; }
+.xp-swatch[data-kind="receptor"] { background: #D9768E; }
 .xp-swatch[data-kind="intron"] {
   background: repeating-linear-gradient(90deg, #AC91C9 0 4px, transparent 4px 7px);
 }
@@ -101,8 +102,8 @@
   from { opacity: 1; }
   to { opacity: 0; }
 }
-.xp-fade { animation: xp-fade 1000ms cubic-bezier(0.4, 0, 0.2, 1) forwards; }
-.xp-exit { opacity: 0; transition: opacity 600ms cubic-bezier(0.4, 0, 0.6, 1); }
+.xp-fade { animation: xp-fade 1800ms cubic-bezier(0.4, 0, 0.2, 1) forwards; }
+.xp-exit { opacity: 0; transition: opacity 1500ms cubic-bezier(0.4, 0, 0.6, 1); }
 .xp-exit[data-on="true"] { opacity: 1; }
 .xp-range { accent-color: var(--primary); }
 

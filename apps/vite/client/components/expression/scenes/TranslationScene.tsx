@@ -4,7 +4,8 @@ import * as THREE from "three"
 import { anchorRef } from "../labels"
 import { store, useXState } from "../store"
 import { clamp01, smooth, tlArrive, tlFactorIn, tlFactorOut, tlMove, tlRelease, tlShift, tlTerminalExit, tlTransfer } from "../timeline"
-import { blobGeometry, fadeMaterial, hotspotHandlers, mat, noRaycast, smoothstep, sphereMatrix, useHighlight } from "../three/helpers"
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js"
+import { blobGeometry, fadeMaterial, hotspotHandlers, mat, noRaycast, smoothstep, sphereMatrix, sweep, useHighlight } from "../three/helpers"
 import { MOLECULAR_COLORS as C } from "../three/visuals"
 
 const IDX = 4
@@ -30,14 +31,72 @@ const CUT_Z = -0.05
 const BACK_CLIP = [new THREE.Plane(new THREE.Vector3(0, 0, -1), CUT_Z)]
 const FRONT_CLIP = [new THREE.Plane(new THREE.Vector3(0, 0, 1), -CUT_Z)]
 
-const ARM1 = [new THREE.Vector3(0, 0.14, 0.1), new THREE.Vector3(-0.1, 0.85, 0.38)] as const
-const ARM2 = [new THREE.Vector3(-0.1, 0.85, 0.38), new THREE.Vector3(0.26, 1.38, -0.12)] as const
+const ELBOW = new THREE.Vector3(-0.1, 0.85, 0.38)
+const TRNA_BODY = "#87B5A0"
+const TRNA_ANTICODON = "#5F8A76"
 
-function armTransform(a: THREE.Vector3, b: THREE.Vector3) {
-  const d = b.clone().sub(a)
-  const len = d.length()
-  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())
-  return { position: a.clone().add(b).multiplyScalar(0.5), quaternion: q, len }
+function tint(geo: THREE.BufferGeometry, hex: string) {
+  const c = new THREE.Color(hex)
+  const a = new Float32Array(geo.attributes.position.count * 3)
+  for (let i = 0; i < a.length; i += 3) {
+    a[i] = c.r
+    a[i + 1] = c.g
+    a[i + 2] = c.b
+  }
+  geo.setAttribute("color", new THREE.BufferAttribute(a, 3))
+  if (geo.attributes.uv) geo.deleteAttribute("uv")
+  return geo
+}
+
+/**
+ * tRNA as one continuous, smoothly swept L: the anticodon arm rises from the mRNA, bends through a
+ * thickened elbow (the D/T loops) and runs on as the acceptor arm, tapering to the CCA end that holds
+ * the amino acid. The anticodon loop is a short rounded bar with three base "teeth" that pair with the
+ * codon — no balls on sticks.
+ */
+function trnaGeometry() {
+  const body = new THREE.CatmullRomCurve3(
+    [
+      new THREE.Vector3(0, 0.2, 0.08),
+      new THREE.Vector3(-0.05, 0.5, 0.24),
+      ELBOW,
+      new THREE.Vector3(0.08, 1.1, 0.16),
+      new THREE.Vector3(0.24, 1.36, -0.1),
+      ACC.clone(),
+    ],
+    false,
+    "centripetal",
+  )
+  const bodyCol = new THREE.Color(TRNA_BODY)
+  const antiCol = new THREE.Color(TRNA_ANTICODON)
+  const parts: THREE.BufferGeometry[] = [
+    sweep(
+      body,
+      (t) => 0.1 + 0.045 * Math.exp(-(((t - 0.42) / 0.12) ** 2)) - 0.045 * smoothstep(0.82, 1, t),
+      72,
+      14,
+      true,
+      (t, out) => out.copy(bodyCol).lerp(antiCol, 1 - smoothstep(0.04, 0.12, t)),
+    ),
+    // Anticodon loop: a rounded bar across the bottom of the arm.
+    sweep(
+      new THREE.CatmullRomCurve3([new THREE.Vector3(-0.25, 0.18, 0.06), new THREE.Vector3(0, 0.15, 0.08), new THREE.Vector3(0.25, 0.18, 0.06)]),
+      () => 0.062,
+      24,
+      12,
+      true,
+      (_, out) => out.copy(antiCol),
+    ),
+    // D/T loops packed at the elbow give it its compact 3D L shape.
+    tint(blobGeometry({ detail: 4, scale: [0.16, 0.13, 0.12], amp: 0.1, freq: 2.2, seed: 29 }).translate(ELBOW.x - 0.06, ELBOW.y + 0.03, ELBOW.z + 0.05), TRNA_BODY),
+  ]
+  // Three anticodon bases reaching down to pair with the codon.
+  for (const x of [-0.2, 0, 0.2]) {
+    parts.push(
+      sweep(new THREE.LineCurve3(new THREE.Vector3(x, 0.16, 0.07), new THREE.Vector3(x, 0.035, 0.1)), () => 0.032, 8, 10, true, (_, out) => out.copy(antiCol)),
+    )
+  }
+  return mergeGeometries(parts)!
 }
 
 function mrnaY(x: number) {
@@ -108,9 +167,6 @@ export function TranslationScene() {
       return r
     }
     const largeOpts = { detail: 14, scale: [1.75, 1.05, 1.45] as [number, number, number], amp: 0.12, freq: 1.9, seed: 21, shape: largeShape, cavity: 1.8 }
-    const a1 = armTransform(ARM1[0], ARM1[1])
-    const a2 = armTransform(ARM2[0], ARM2[1])
-    const a3 = armTransform(ARM2[1], ACC)
     return {
       large: blobGeometry(largeOpts),
       // Distinct lobes: central protuberance + stalks on the large subunit; head + platform on the small.
@@ -130,12 +186,7 @@ export function TranslationScene() {
         shape: (n) => 1 - 0.12 * smooth(clamp01((n.y - 0.5) / 0.3)) * smooth(clamp01((0.35 - Math.abs(n.z)) / 0.2)),
       }),
       bead: new THREE.SphereGeometry(1, 24, 18),
-      arm1: new THREE.CapsuleGeometry(0.11, Math.max(0.05, a1.len - 0.1), 8, 20),
-      arm2: new THREE.CapsuleGeometry(0.11, Math.max(0.05, a2.len - 0.1), 8, 20),
-      arm3: new THREE.CapsuleGeometry(0.055, Math.max(0.03, a3.len - 0.05), 6, 14),
-      a1,
-      a2,
-      a3,
+      trna: trnaGeometry(),
     }
   }, [])
 
@@ -149,8 +200,7 @@ export function TranslationScene() {
       largeFront: mat(C.machineryAlt, { roughness: 0.5, transparent: true, opacity: 1, clippingPlanes: FRONT_CLIP, vertexColors: true }),
       coding: mat(C.rna, { roughness: 0.42, emissiveIntensity: 0.06 }),
       utr: mat("#B98E5C", { roughness: 0.52, emissiveIntensity: 0.03 }),
-      trna: mat(C.trna, { roughness: 0.52 }),
-      anticodon: mat("#5F8A76", { roughness: 0.58 }),
+      trna: mat("#ffffff", { roughness: 0.48, clearcoat: 0.35, vertexColors: true, emissive: C.trna }),
       peptide: mat(C.peptide, { roughness: 0.42, emissiveIntensity: 0.04 }),
       factor: mat("#C9B6DD", { roughness: 0.55 }),
     }),
@@ -158,7 +208,7 @@ export function TranslationScene() {
   )
 
   useHighlight("tl.ribosome", [m.small, m.largeBack, m.largeInner, m.largeFront], 0.3)
-  useHighlight("tl.trna", [m.trna, m.anticodon], 0.45)
+  useHighlight("tl.trna", [m.trna], 0.45)
   useHighlight("tl.mrna", [m.coding, m.utr], 0.5, 0.05)
 
   const codingRef = useRef<THREE.InstancedMesh>(null)
@@ -303,13 +353,7 @@ export function TranslationScene() {
 
       {trnas.map((j) => (
         <group key={j} ref={(el) => (trnaRefs.current[j] = el)} visible={false} {...h("tl.trna")}>
-          <mesh geometry={g.arm1} material={m.trna} position={g.a1.position} quaternion={g.a1.quaternion} />
-          <mesh geometry={g.arm2} material={m.trna} position={g.a2.position} quaternion={g.a2.quaternion} />
-          <mesh geometry={g.arm3} material={m.anticodon} position={g.a3.position} quaternion={g.a3.quaternion} />
-          <mesh geometry={g.bead} material={m.trna} position={ARM1[1]} scale={0.13} />
-          <mesh geometry={g.bead} material={m.anticodon} position={[-0.2, 0.16, 0.05]} scale={0.065} />
-          <mesh geometry={g.bead} material={m.anticodon} position={[0, 0.16, 0.05]} scale={0.065} />
-          <mesh geometry={g.bead} material={m.anticodon} position={[0.2, 0.16, 0.05]} scale={0.065} />
+          <mesh geometry={g.trna} material={m.trna} />
         </group>
       ))}
 
