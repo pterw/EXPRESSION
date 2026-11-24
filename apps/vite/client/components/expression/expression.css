@@ -1,0 +1,83 @@
+/* EXPRESSION shell layout. CSS-first: grid on wide desktops, document flow elsewhere. */
+.xp-shell {
+  --xp-gutter: clamp(1rem, 1.6vw, 2.5rem);
+  --xp-gap: clamp(0.75rem, 1vw, 1.5rem);
+  display: flex;
+  flex-direction: column;
+  gap: var(--xp-gap);
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: var(--xp-gutter);
+  padding-left: max(var(--xp-gutter), env(safe-area-inset-left));
+  padding-right: max(var(--xp-gutter), env(safe-area-inset-right));
+  padding-bottom: max(var(--xp-gutter), env(safe-area-inset-bottom));
+  background-image: radial-gradient(
+    ellipse 80% 70% at 38% 42%,
+    color-mix(in srgb, var(--accent) 45%, transparent) 0%,
+    transparent 72%
+  );
+  overflow-x: clip;
+  color-scheme: dark;
+}
+.xp-header { grid-area: header; }
+.xp-mobile-select { grid-area: select; display: none; }
+.xp-stage {
+  grid-area: stage;
+  position: relative;
+  min-width: 0;
+  flex: none;
+  height: clamp(320px, 52vh, 620px);
+}
+.xp-dock { grid-area: dock; min-width: 0; }
+.xp-context { grid-area: context; min-width: 0; overflow-wrap: anywhere; }
+.xp-mobile-note { display: none; }
+.xp-stage canvas { touch-action: none; }
+
+@media (min-width: 1100px) and (min-height: 700px) {
+  .xp-shell {
+    display: grid;
+    height: 100vh;
+    height: 100dvh;
+    grid-template-columns: minmax(0, 1fr) clamp(16rem, 19vw, 23rem);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "header header"
+      "stage context"
+      "dock dock";
+    overflow: hidden;
+  }
+  .xp-stage { height: auto; min-height: 0; }
+  .xp-context { min-height: 0; overflow-y: auto; }
+}
+
+@media (max-width: 767px) {
+  .xp-mobile-select { display: flex; }
+  .xp-rail { display: none; }
+  .xp-mobile-note { display: block; }
+  .xp-stage { height: clamp(280px, 45svh, 460px); min-height: 280px; }
+}
+
+/* Projected stage labels: position is written by the 3D projector, visibility via data-on. */
+.xp-label {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 160ms ease-out, visibility 0s linear 160ms;
+  will-change: transform;
+}
+.xp-label[data-on="true"] {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 160ms ease-out;
+}
+
+@keyframes xp-fade {
+  from { opacity: 0.94; }
+  to { opacity: 0; }
+}
+.xp-fade { animation: xp-fade 760ms cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.xp-range { accent-color: var(--primary); }
+
+@media (prefers-reduced-motion: reduce) {
+  .xp-fade { animation-duration: 120ms; }
+  .xp-label { transition: none; }
+}

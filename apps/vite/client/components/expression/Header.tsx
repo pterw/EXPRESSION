@@ -1,0 +1,71 @@
+import { useEffect, useState } from "react"
+import { Info, X } from "lucide-react"
+
+export function Header() {
+  const [open, setOpen] = useState(false)
+
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false)
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [open])
+
+  return (
+    <header className="xp-header relative flex items-start justify-between gap-ds-md">
+      <div className="min-w-0">
+        <p className="font-caption text-caption tracking-[0.14em] text-muted-foreground">INTERACTIVE CELL ATLAS</p>
+        <div className="mt-ds-xs flex flex-wrap items-baseline gap-x-ds-md gap-y-ds-xs">
+          <h1 className="font-display text-[length:clamp(1.75rem,1.2rem+1.5vw,3.25rem)] font-bold leading-[1.02] tracking-[-0.045em] text-foreground">
+            EXPRESSION
+          </h1>
+          <p className="font-display text-[length:clamp(1rem,0.9rem+0.4vw,1.5rem)] font-medium tracking-[-0.02em] text-muted-foreground">
+            From gene to protein
+          </p>
+        </div>
+        <p className="xp-mobile-note mt-ds-xs font-body text-sm text-muted-foreground">Best explored on a larger screen.</p>
+      </div>
+
+      <div className="relative shrink-0">
+        <button
+          type="button"
+          className="ds-button ds-button-secondary min-h-11"
+          aria-expanded={open}
+          aria-controls="xp-about"
+          onClick={() => setOpen((o) => !o)}
+        >
+          <Info className="size-4" aria-hidden />
+          About
+        </button>
+        {open && (
+          <div
+            id="xp-about"
+            role="region"
+            aria-label="About this exhibit"
+            className="absolute right-0 top-[calc(100%+0.5rem)] z-30 flex w-[min(22rem,80vw)] flex-col gap-ds-sm rounded-lg border border-border bg-popover p-ds-md shadow-2xl"
+          >
+            <div className="flex items-center justify-between gap-ds-sm">
+              <h2 className="font-heading text-label font-semibold text-foreground">About this exhibit</h2>
+              <button
+                type="button"
+                className="ds-button min-h-10 px-ds-sm text-muted-foreground hover:bg-accent"
+                aria-label="Close about"
+                onClick={() => setOpen(false)}
+              >
+                <X className="size-4" aria-hidden />
+              </button>
+            </div>
+            <p className="font-body text-sm leading-normal text-muted-foreground">
+              EXPRESSION follows one illustrative message from a gene in the nucleus to a short chain of amino acids in the cytoplasm.
+            </p>
+            <p className="font-body text-sm leading-normal text-muted-foreground">
+              Shapes, sizes and timing are simplified for clarity. The sequence is an illustrative fragment, not a real gene.
+            </p>
+          </div>
+        )}
+      </div>
+    </header>
+  )
+}
