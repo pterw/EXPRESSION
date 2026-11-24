@@ -129,13 +129,28 @@ export const CHAPTERS: Chapter[] = [
       {
         id: "cell.pore",
         name: "Nuclear pore",
-        description: "A large protein channel set through both envelope membranes. Thousands of them stud the nucleus. Small molecules pass freely, but large ones such as messenger RNA need escort proteins to get through.",
+        description: "An opening where the nuclear envelope's two membranes curve towards each other and fuse, lined by a large protein ring. Thousands of them stud the nucleus. Small molecules pass freely, but large ones such as messenger RNA need escort proteins to get through.",
         cta: { chapter: 3, label: "Explore nuclear export" },
       },
       {
         id: "cell.vesicle",
         name: "Vesicle",
         description: "A small bubble of membrane, much larger than a ribosome, with cargo inside. Vesicles bud off the ER and the Golgi and carry newly made proteins along the route to the cell surface, where some fuse with the membrane to release their contents.",
+      },
+      {
+        id: "cell.lysosome",
+        name: "Lysosome",
+        description: "A small sac filled with digestive enzymes. It breaks down worn-out organelles, unneeded proteins and material taken in from outside so the parts can be reused.",
+      },
+      {
+        id: "cell.centrosome",
+        name: "Centrosome",
+        description: "Two centrioles at right angles, each a short cylinder of nine microtubule triplets. The centrosome organises the microtubules and helps pull chromosomes apart when the cell divides.",
+      },
+      {
+        id: "cell.cytoskeleton",
+        name: "Cytoskeleton",
+        description: "A network of protein filaments. Microtubules radiate from the centrosome and act as tracks for moving vesicles; thinner actin filaments under the membrane give the cell its shape.",
       },
       {
         id: "cell.cytoplasm",
