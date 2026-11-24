@@ -143,8 +143,9 @@ export function CellScene() {
       )
     })
 
-    // Nuclear pores on the envelope surface (outside the cut wedge).
+    // Nuclear pores set into the envelope: a short ring spanning both membranes plus a dark channel.
     const pores: THREE.Matrix4[] = []
+    const poreChannels: THREE.Matrix4[] = []
     const camDir = new THREE.Vector3(...PRESETS[0].dir).normalize()
     let porePick = 0
     let poreBest = -Infinity
@@ -154,10 +155,12 @@ export function CellScene() {
     for (let i = 0; i < 60; i++) {
       const th = t0 + r() * span
       const phi = Math.acos(THREE.MathUtils.clamp(1 - 2 * r(), -0.92, 0.92))
-      shellPoint(NUC_SHELL, th, phi, 1.004, tmp)
+      shellPoint(NUC_SHELL, th, phi, 0.985, tmp)
       const nrm = tmp.clone().normalize()
       const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), nrm)
-      pores.push(new THREE.Matrix4().compose(tmp.clone().add(N), q, new THREE.Vector3(1, 1, 1)))
+      pores.push(new THREE.Matrix4().compose(tmp.clone().add(N), q, new THREE.Vector3(1, 1, 1.9)))
+      const ch = shellPoint(NUC_SHELL, th, phi, 1.003, new THREE.Vector3()).add(N)
+      poreChannels.push(new THREE.Matrix4().compose(ch, q, new THREE.Vector3(1, 1, 1)))
       const score = nrm.dot(camDir)
       if (score > poreBest) {
         poreBest = score
@@ -172,7 +175,7 @@ export function CellScene() {
     const Pv = new THREE.Vector3()
     const Nn = new THREE.Vector3()
     ER.forEach((_, k) => {
-      for (let i = 0; i < 30; i++) {
+      for (let i = 0; i < 14; i++) {
         const u = 0.08 + r() * 0.84
         const v = 0.12 + r() * 0.76
         erMid(k, u, v, P)
@@ -185,7 +188,7 @@ export function CellScene() {
     })
     const nBound = ribos.length
     let guard = 0
-    while (ribos.length < 330 && guard++ < 5000) {
+    while (ribos.length < 170 && guard++ < 5000) {
       const p = new THREE.Vector3((r() * 2 - 1) * MEM[0], (r() * 2 - 1) * MEM[1], (r() * 2 - 1) * MEM[2])
       if (!inEllipsoid(p, 0.88) || p.distanceTo(N) < 2.25 || p.distanceTo(G) < 1.0 || p.distanceTo(F) < 0.5) continue
       if (MITO.some((mi) => p.distanceTo(tmp.set(mi.p[0], mi.p[1], mi.p[2])) < 0.85)) continue
@@ -238,10 +241,11 @@ export function CellScene() {
 
     return {
       memOuter, memInner, memRim, memWhole, nucOuter, nucInner, nucRim, nucleolus, chromatin, er, golgi,
-      pores, porePick, ribos, nBound, vesicles, curve, thread, mito, cristae,
+      pores, poreChannels, porePick, ribos, nBound, vesicles, curve, thread, mito, cristae,
       sphere: new THREE.SphereGeometry(1, 20, 14),
       riboGeo: new THREE.IcosahedronGeometry(1, 1),
-      poreTorus: new THREE.TorusGeometry(0.075, 0.03, 8, 18),
+      poreTorus: new THREE.TorusGeometry(0.072, 0.03, 8, 20),
+      poreChannel: new THREE.CircleGeometry(0.048, 18),
       featuredLarge: blobGeometry({ detail: 5, scale: [0.2, 0.15, 0.18], amp: 0.12, freq: 2.4, seed: 61 }),
       featuredSmall: blobGeometry({ detail: 5, scale: [0.16, 0.09, 0.13], amp: 0.12, freq: 2.6, seed: 62 }),
     }
@@ -258,7 +262,8 @@ export function CellScene() {
       nucRim: mat("#A7C3D4", { roughness: 0.55, side: THREE.DoubleSide }),
       nucleolus: mat("#5B6788", { roughness: 0.75 }),
       chromatin: mat(C.dnaAlt, { roughness: 0.6 }),
-      pore: mat("#C9DCE6", { roughness: 0.5 }),
+      pore: mat("#B5CCDA", { roughness: 0.55 }),
+      poreChannel: mat("#1F3445", { roughness: 0.9 }),
       er: mat(C.er, { roughness: 0.6 }),
       ribo: mat(C.machinery, { roughness: 0.6 }),
       golgi: mat(C.golgi, { roughness: 0.6 }),
@@ -278,6 +283,7 @@ export function CellScene() {
   )
 
   const poreRef = useRef<THREE.InstancedMesh>(null)
+  const poreChannelRef = useRef<THREE.InstancedMesh>(null)
   const riboRef = useRef<THREE.InstancedMesh>(null)
   const threadRef = useRef<THREE.Mesh>(null)
   const headRef = useRef<THREE.Mesh>(null)
@@ -302,6 +308,12 @@ export function CellScene() {
       g.pores.forEach((mx, i) => pm.setMatrixAt(i, mx))
       pm.instanceMatrix.needsUpdate = true
       pm.computeBoundingSphere()
+    }
+    const pc = poreChannelRef.current
+    if (pc) {
+      g.poreChannels.forEach((mx, i) => pc.setMatrixAt(i, mx))
+      pc.instanceMatrix.needsUpdate = true
+      pc.computeBoundingSphere()
     }
     const rm = riboRef.current
     if (rm) {
@@ -489,6 +501,7 @@ export function CellScene() {
         <object3D ref={envelopeAnchor} position={[1.32, 0.55, 0.12]} />
       </group>
       <instancedMesh ref={poreRef} args={[g.poreTorus, m.pore, g.pores.length]} {...h("cell.pore", poreKey)} />
+      <instancedMesh ref={poreChannelRef} args={[g.poreChannel, m.poreChannel, g.poreChannels.length]} {...h("cell.pore", poreKey)} />
 
       {/* Rough endoplasmic reticulum: connected cisternae continuous with the outer nuclear membrane */}
       <group position={N} {...h("cell.er")}>

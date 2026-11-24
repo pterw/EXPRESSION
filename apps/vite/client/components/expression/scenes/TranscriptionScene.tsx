@@ -1,10 +1,10 @@
-import { useMemo, useRef } from "react"
+import { useLayoutEffect, useMemo, useRef } from "react"
 import { useFrame } from "@react-three/fiber"
 import * as THREE from "three"
 import { anchorRef } from "../labels"
 import { store, useXState } from "../store"
-import { clamp01, easeOut, lerp, seg } from "../timeline"
-import { blobGeometry, cylinderMatrix, fadeMaterial, hotspotHandlers, mat, noRaycast, smoothstep, sphereMatrix, useHighlight } from "../three/helpers"
+import { clamp01, ease, easeOut, lerp, seg } from "../timeline"
+import { blobGeometry, cylinderMatrix, fadeMaterial, hotspotHandlers, mat, noRaycast, rng, smoothstep, sphereMatrix, useHighlight } from "../three/helpers"
 import { MOLECULAR_COLORS as C } from "../three/visuals"
 
 const IDX = 1
@@ -25,6 +25,29 @@ const NUC_OFFSETS = [
 ]
 const D1 = new THREE.Vector3(-0.3, 1, 0.25).normalize()
 const D2 = new THREE.Vector3(-0.82, 0.38, 0.41).normalize()
+
+/** Assembly window: Pol II domains come together on the gene, then the DNA opens and copying begins. */
+const ASSEMBLE_END = 0.12
+const TX_START = 0.14
+/** Domain rest positions (enzyme space) and the direction each one arrives from. */
+const DOMAINS: { pos: [number, number, number]; from: [number, number, number] }[] = [
+  { pos: [0.1, 0.15, -0.95], from: [0, 0.4, -3.2] }, // core
+  { pos: [-0.1, -1.3, 0.12], from: [0, -2.8, 0.6] }, // jaw
+  { pos: [1.2, 1.3, -0.9], from: [2.4, 2.4, -0.6] }, // stalk
+  { pos: [-1.1, 1.15, -0.55], from: [-2.6, 2.2, -0.2] }, // upper lobe
+  { pos: [0.15, 0.4, 1.2], from: [0.2, 1.4, 3.2] }, // clamp (closes last)
+]
+const domainIn = (k: number, p: number) => easeOut(seg(p, k * 0.018, 0.05 + k * 0.018))
+
+// Deterministic base sequence for the coding strand (A strand); B strand is complementary.
+const SEQ = (() => {
+  const r = rng(77)
+  return Array.from({ length: BP }, () => "ATGC"[Math.floor(r() * 4)])
+})()
+const PAIR: Record<string, string> = { A: "T", T: "A", G: "C", C: "G" }
+const PURINE = (b: string) => b === "A" || b === "G"
+/** Distinct cool tints per base (all within the DNA family) so individual pairs read clearly. */
+const BASE_TINT: Record<string, string> = { A: "#E4F6F2", T: "#9FD6E0", G: "#F3EEDC", C: "#B9CFEA" }
 
 function bubble(dx: number) {
   const s = clamp01(1 - Math.abs(dx) / 1.15)
@@ -89,8 +112,8 @@ export function TranscriptionScene() {
     () => ({
       strandA: mat(C.dnaAlt, { roughness: 0.48 }),
       strandB: mat(C.dna, { roughness: 0.48 }),
-      rungA: mat("#7FBFCC", { roughness: 0.58 }),
-      rungB: mat("#4C8A9E", { roughness: 0.58 }),
+      rungA: mat("#ffffff", { roughness: 0.5, emissive: "#7FBFCC" }),
+      rungB: mat("#ffffff", { roughness: 0.5, emissive: "#7FBFCC" }),
       core: mat(C.machinery, { roughness: 0.6 }),
       jaw: mat("#767C9E", { roughness: 0.64 }),
       clamp: mat(C.machineryAlt, { roughness: 0.58, transparent: true, opacity: 1 }),
@@ -120,6 +143,24 @@ export function TranscriptionScene() {
   const lightRef = useRef<THREE.PointLight>(null)
   const dnaAnchor = useRef<THREE.Object3D>(null)
   const rnaAnchor = useRef<THREE.Object3D>(null)
+  const domainRefs = useRef<(THREE.Mesh | null)[]>([])
+  const setDomain = (k: number) => (el: THREE.Mesh | null) => {
+    domainRefs.current[k] = el
+  }
+
+  // Per-base colours (set once): each half-rung takes its base's tint.
+  useLayoutEffect(() => {
+    const ra = rungsA.current
+    const rb = rungsB.current
+    if (!ra || !rb) return
+    const c = new THREE.Color()
+    for (let i = 0; i < BP; i++) {
+      ra.setColorAt(i, c.set(BASE_TINT[SEQ[i]]))
+      rb.setColorAt(i, c.set(BASE_TINT[PAIR[SEQ[i]]]))
+    }
+    if (ra.instanceColor) ra.instanceColor.needsUpdate = true
+    if (rb.instanceColor) rb.instanceColor.needsUpdate = true
+  }, [])
 
   const tmp = useMemo(
     () => ({
@@ -146,7 +187,18 @@ export function TranscriptionScene() {
     if (!ba || !bb || !sa || !sb || !ra || !rb || !rn || !nu) return
     const { A, B, pA, pB, T, E1, E2, D, S, P, M } = tmp
     const p = store.getProgress()
-    const ex = lerp(EX0, EX1, seg(p, 0.06, 0.94))
+    const ex = lerp(EX0, EX1, seg(p, TX_START, 0.94))
+
+    // Pol II assembles from its domains, then the bubble opens once it is complete.
+    DOMAINS.forEach((d, k) => {
+      const el = domainRefs.current[k]
+      if (!el) return
+      const a = domainIn(k, p)
+      el.position.set(d.pos[0] + d.from[0] * (1 - a), d.pos[1] + d.from[1] * (1 - a), d.pos[2] + d.from[2] * (1 - a))
+      el.scale.setScalar(0.55 + 0.45 * a)
+      el.visible = a > 0.001
+    })
+    const openK = ease(seg(p, ASSEMBLE_END - 0.01, TX_START + 0.02))
 
     // DNA: local bubble opens at the enzyme, strands re-pair behind it. Backbones are continuous.
     for (let i = 0; i < BP; i++) {
@@ -154,7 +206,7 @@ export function TranscriptionScene() {
       const phi = i * TW
       A.set(x, R * Math.cos(phi), R * Math.sin(phi))
       B.set(x, R * Math.cos(phi + PHASE), R * Math.sin(phi + PHASE))
-      const o = bubble(x - (ex + 0.05))
+      const o = bubble(x - (ex + 0.05)) * openK
       A.lerp(T.set(x, 0.85, 0.32), o)
       B.lerp(T.set(x, -0.52, -0.02), o)
       ba.setMatrixAt(i, sphereMatrix(A, 0.1, M))
@@ -167,12 +219,16 @@ export function TranscriptionScene() {
       pB.copy(B)
       D.subVectors(B, A)
       const len = D.length()
-      const reach = lerp(len * 0.5, 0.2, o)
+      // Purines (A, G) are longer than pyrimidines; a small gap marks the hydrogen-bonded pair.
+      const fA = PURINE(SEQ[i]) ? 0.57 : 0.43
+      const gap = 0.035
+      const reachA = lerp(len * fA - gap, 0.24, o)
+      const reachB = lerp(len * (1 - fA) - gap, 0.24, o)
       D.multiplyScalar(1 / Math.max(len, 1e-5))
-      E1.copy(A).addScaledVector(D, reach)
-      E2.copy(B).addScaledVector(D, -reach)
-      ra.setMatrixAt(i, cylinderMatrix(A, E1, 0.045, M))
-      rb.setMatrixAt(i, cylinderMatrix(B, E2, 0.045, M))
+      E1.copy(A).addScaledVector(D, reachA)
+      E2.copy(B).addScaledVector(D, -reachB)
+      ra.setMatrixAt(i, cylinderMatrix(A, E1, 0.066, M))
+      rb.setMatrixAt(i, cylinderMatrix(B, E2, 0.066, M))
     }
     ba.instanceMatrix.needsUpdate = true
     bb.instanceMatrix.needsUpdate = true
@@ -194,7 +250,7 @@ export function TranscriptionScene() {
       if (j < n) {
         rnaPath((n - 1 - j + frac) * SP, S, P)
         rn.setMatrixAt(j, sphereMatrix(P, 0.1, M))
-      } else if (j === n && p > 0.06 && p < 0.94) {
+      } else if (j === n && p > TX_START && p < 0.94) {
         rn.setMatrixAt(j, sphereMatrix(S, 0.1 * frac, M))
       } else {
         rn.setMatrixAt(j, sphereMatrix(S, 0, M))
@@ -203,7 +259,7 @@ export function TranscriptionScene() {
     rn.instanceMatrix.needsUpdate = true
 
     // Stylized incoming nucleotides approach the active site (derived from p only).
-    const active = p > 0.06 && p < 0.94
+    const active = p > TX_START && p < 0.94
     NUC_OFFSETS.forEach((off, k) => {
       const ph = (p * 40 + k / NUC_OFFSETS.length) % 1
       T.copy(S).add(off)
@@ -256,11 +312,11 @@ export function TranscriptionScene() {
 
       {/* RNA polymerase II: core with DNA cleft, lower jaw, front clamp, stalk and upper lobe */}
       <group ref={enzRef} position={[EX0, 0.1, 0]} {...h("tx.pol")}>
-        <mesh geometry={g.core} material={m.core} position={[0.1, 0.15, -0.95]} />
-        <mesh geometry={g.jaw} material={m.jaw} position={[-0.1, -1.3, 0.12]} />
-        <mesh geometry={g.stalk} material={m.stalk} position={[1.2, 1.3, -0.9]} />
-        <mesh geometry={g.knob} material={m.knob} position={[-1.1, 1.15, -0.55]} />
-        <mesh geometry={g.clamp} material={m.clamp} position={[0.15, 0.4, 1.2]} renderOrder={3} />
+        <mesh ref={setDomain(0)} geometry={g.core} material={m.core} position={DOMAINS[0].pos} />
+        <mesh ref={setDomain(1)} geometry={g.jaw} material={m.jaw} position={DOMAINS[1].pos} />
+        <mesh ref={setDomain(2)} geometry={g.stalk} material={m.stalk} position={DOMAINS[2].pos} />
+        <mesh ref={setDomain(3)} geometry={g.knob} material={m.knob} position={DOMAINS[3].pos} />
+        <mesh ref={setDomain(4)} geometry={g.clamp} material={m.clamp} position={DOMAINS[4].pos} renderOrder={3} />
         <object3D ref={anchorRef("tx.pol")} position={[0.3, 1.95, -0.6]} />
       </group>
 

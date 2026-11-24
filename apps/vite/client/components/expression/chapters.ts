@@ -155,7 +155,7 @@ export const CHAPTERS: Chapter[] = [
     scale: "Schematic · nm",
     copy: "RNA polymerase reads one DNA strand and builds a complementary RNA copy of a gene.",
     note: "One DNA strand is used as a template; RNA uses U instead of T.",
-    duration: 16,
+    duration: 18,
     views: ["Overview", "Reveal"],
     hotspots: [
       {

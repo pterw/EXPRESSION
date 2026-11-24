@@ -9,7 +9,8 @@ export function eventCaption(chapter: number, p: number): string {
       if (p < 0.85) return "An illustrative message travels to a ribosome"
       return "The message reaches a ribosome"
     case 1:
-      if (p < 0.06) return "Polymerase settles on the gene"
+      if (p < 0.12) return "RNA polymerase assembles on the gene"
+      if (p < 0.14) return "The DNA begins to open"
       if (p < 0.9) return "DNA opens and an RNA copy grows"
       return "The RNA copy leaves; the DNA closes again"
     case 2:
