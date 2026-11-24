@@ -127,6 +127,8 @@ export default function StageCanvas({ onReady, onLost }: { onReady: () => void; 
         gl.toneMapping = THREE.ACESFilmicToneMapping
         gl.outputColorSpace = THREE.SRGBColorSpace
         gl.setClearColor(0x000000, 0)
+        // Needed for the translation Reveal cut (material clipping planes).
+        gl.localClippingEnabled = true
         const el = gl.domElement
         const lost = (e: Event) => {
           e.preventDefault()

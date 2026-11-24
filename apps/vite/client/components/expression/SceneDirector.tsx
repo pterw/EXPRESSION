@@ -124,7 +124,7 @@ export function SceneDirector() {
       ft: c.target.clone(),
       tt: target,
       t0: performance.now(),
-      dur: cameraKind === "chapter" ? 820 : 700,
+      dur: cameraKind === "chapter" ? 1300 : 700,
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chapter, token])

@@ -3,30 +3,58 @@ import { useFrame } from "@react-three/fiber"
 import * as THREE from "three"
 import { anchorRef } from "../labels"
 import { store, useXState } from "../store"
-import { clamp01, ease, lerp, seg, smooth } from "../timeline"
-import { blobGeometry, hotspotHandlers, mat, noRaycast, sphereMatrix, tube, useHighlight } from "../three/helpers"
+import { clamp01, ease, easeOut, lerp, seg } from "../timeline"
+import { blobGeometry, hotspotHandlers, mat, rng, sphereMatrix, tube, useHighlight } from "../three/helpers"
 import { MOLECULAR_COLORS as C } from "../three/visuals"
 
 const IDX = 3
-const RC = 16 // nuclear envelope curvature radius (nucleus lies below)
+const RC = 16 // envelope curvature radius (nucleus lies below)
+const MEM_Y = 0.3 // half-distance between the two membranes (perinuclear space)
+const BIL = 0.065 // half thickness of each membrane bilayer
+const PORE_R = 0.95 // channel-side edge of the fused membrane lip
+const R_MAX = 6.8
 const NB = 34
 const BSP = 0.2
-const CARRIERS = [3, 13, 24]
+const TAIL = 6
+const CARRIERS = [4, 14, 24]
+const RELEASE_AFTER = 1.3 // arc length past the pore centre where receptors let go
+// Cut-away sector (same as before, expressed as lathe angles).
 const CUT_START = 1.85
 const CUT_LEN = Math.PI * 2 - 1.6
+const PHI_START = Math.PI / 2 - CUT_START - CUT_LEN
+const PHI_LEN = CUT_LEN
 
-function membraneGeometry(offset: number) {
-  const g = new THREE.RingGeometry(0.95, 6.8, 96, 14, CUT_START, CUT_LEN)
-  const pos = g.attributes.position as THREE.BufferAttribute
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i)
-    const y = pos.getY(i)
-    const r = Math.sqrt(x * x + y * y)
-    const wob = 0.06 * Math.sin(x * 1.1 + y * 0.7) * smooth(clamp01((r - 1.4) / 1.2))
-    pos.setXYZ(i, x, (-r * r) / (2 * RC) + offset + wob, y)
+const curv = (r: number) => (-r * r) / (2 * RC)
+
+/**
+ * Closed (r, y) cross-section of the whole envelope: outer membrane → fused lip around the pore →
+ * inner membrane, each with real bilayer thickness. Revolved for the envelope, filled for cut faces.
+ */
+function envelopeProfile() {
+  const mid: THREE.Vector2[] = []
+  const rc = PORE_R + MEM_Y
+  for (let i = 0; i <= 40; i++) {
+    const r = lerp(R_MAX, rc, i / 40)
+    mid.push(new THREE.Vector2(r, MEM_Y + curv(r)))
   }
-  g.computeVertexNormals()
-  return g
+  for (let i = 1; i < 24; i++) {
+    const a = Math.PI / 2 + (Math.PI * i) / 24
+    mid.push(new THREE.Vector2(rc + MEM_Y * Math.cos(a), curv(rc) + MEM_Y * Math.sin(a)))
+  }
+  for (let i = 0; i <= 40; i++) {
+    const r = lerp(rc, R_MAX, i / 40)
+    mid.push(new THREE.Vector2(r, -MEM_Y + curv(r)))
+  }
+  const outer: THREE.Vector2[] = []
+  const inner: THREE.Vector2[] = []
+  const tan = new THREE.Vector2()
+  for (let i = 0; i < mid.length; i++) {
+    tan.subVectors(mid[Math.min(mid.length - 1, i + 1)], mid[Math.max(0, i - 1)]).normalize()
+    const n = new THREE.Vector2(-tan.y, tan.x) // left normal (away from the lumen)
+    outer.push(mid[i].clone().addScaledVector(n, BIL))
+    inner.push(mid[i].clone().addScaledVector(n, -BIL))
+  }
+  return [...outer, ...inner.reverse(), outer[0].clone()]
 }
 
 export function ExportScene() {
@@ -48,7 +76,6 @@ export function ExportScene() {
       new THREE.Vector3(8.4, 3.2, 1.2),
     ])
     const L = curve.getLength()
-    // arc length at the pore centre
     let best = 0
     let bestD = Infinity
     for (let i = 0; i <= 400; i++) {
@@ -59,56 +86,97 @@ export function ExportScene() {
       }
     }
     const sPore = best * L
+
+    const profile = envelopeProfile()
+    const envelope = new THREE.LatheGeometry(profile, 160, PHI_START, PHI_LEN)
+    envelope.computeVertexNormals()
+    const capShape = new THREE.Shape(profile)
+    const cap = new THREE.ShapeGeometry(capShape, 4)
+
+    // Central transport barrier: a loose mesh of thin, disordered fibres filling the channel.
+    const r = rng(404)
+    const fg = Array.from({ length: 20 }, () => {
+      const a0 = r() * Math.PI * 2
+      const a1 = a0 + Math.PI * (0.6 + r() * 0.8)
+      const y0 = (r() - 0.5) * 0.6
+      const y1 = (r() - 0.5) * 0.6
+      const pts = [
+        new THREE.Vector3(Math.cos(a0) * 0.72, y0, Math.sin(a0) * 0.72),
+        new THREE.Vector3((r() - 0.5) * 0.5, (y0 + y1) / 2 + (r() - 0.5) * 0.2, (r() - 0.5) * 0.5),
+        new THREE.Vector3(Math.cos(a1) * 0.72, y1, Math.sin(a1) * 0.72),
+      ]
+      return tube(pts, 0.014, 20, 5)
+    })
+
     return {
       curve,
       L,
       sPore,
-      outer: membraneGeometry(0.3),
-      inner: membraneGeometry(-0.3),
-      lip: new THREE.TorusGeometry(0.95, 0.3, 18, 80),
-      cytoRing: blobGeometry({ detail: 3, scale: [0.3, 0.2, 0.36], amp: 0.2, freq: 2.4, seed: 31 }),
-      nucRing: blobGeometry({ detail: 3, scale: [0.28, 0.18, 0.33], amp: 0.2, freq: 2.4, seed: 32 }),
-      spoke: blobGeometry({ detail: 3, scale: [0.16, 0.42, 0.22], amp: 0.18, freq: 2.6, seed: 33 }),
+      envelope,
+      cap,
+      fg,
+      cytoRing: blobGeometry({ detail: 8, scale: [0.3, 0.16, 0.36], amp: 0.14, freq: 2.4, seed: 31 }),
+      nucRing: blobGeometry({ detail: 8, scale: [0.28, 0.15, 0.34], amp: 0.14, freq: 2.4, seed: 32 }),
+      spoke: blobGeometry({ detail: 8, scale: [0.15, 0.34, 0.3], amp: 0.12, freq: 2.6, seed: 33 }),
       filament: tube(
-        [new THREE.Vector3(1.05, 0.6, 0), new THREE.Vector3(1.25, 1.1, 0.1), new THREE.Vector3(1.15, 1.6, 0.25), new THREE.Vector3(1.35, 2.0, 0.2)],
-        0.045,
-        24,
-        6,
+        [
+          new THREE.Vector3(1.08, 0.5, 0),
+          new THREE.Vector3(1.2, 0.95, 0.12),
+          new THREE.Vector3(1.1, 1.45, 0.3),
+          new THREE.Vector3(1.32, 1.9, 0.24),
+          new THREE.Vector3(1.62, 2.25, 0.08),
+        ],
+        0.04,
+        48,
+        8,
       ),
       basket: tube(
-        [new THREE.Vector3(1.0, -0.6, 0), new THREE.Vector3(0.95, -1.1, 0.05), new THREE.Vector3(0.7, -1.55, 0), new THREE.Vector3(0.45, -1.85, 0)],
-        0.04,
-        24,
-        6,
+        [new THREE.Vector3(1.06, -0.55, 0), new THREE.Vector3(1.0, -1.05, 0.04), new THREE.Vector3(0.76, -1.5, 0), new THREE.Vector3(0.45, -1.88, 0)],
+        0.038,
+        40,
+        8,
       ),
-      basketRing: new THREE.TorusGeometry(0.45, 0.05, 8, 40),
-      bead: new THREE.SphereGeometry(1, 14, 10),
-      carrier: blobGeometry({ detail: 3, scale: [0.22, 0.17, 0.2], amp: 0.22, freq: 2.8, seed: 41 }),
+      basketRing: new THREE.TorusGeometry(0.45, 0.05, 12, 64),
+      bead: new THREE.SphereGeometry(1, 22, 16),
+      capRing: new THREE.TorusGeometry(0.14, 0.04, 12, 36),
+      carrier: blobGeometry({ detail: 8, scale: [0.25, 0.19, 0.22], amp: 0.16, freq: 2.6, seed: 41 }),
     }
   }, [])
 
   const m = useMemo(
     () => ({
-      outer: mat(C.nucleus, { roughness: 0.6, side: THREE.DoubleSide }),
-      inner: mat("#557A93", { roughness: 0.68, side: THREE.DoubleSide }),
-      lip: mat("#7096AF", { roughness: 0.58 }),
-      ring: mat(C.machineryAlt, { roughness: 0.58 }),
-      strand: mat(C.machinery, { roughness: 0.62 }),
+      membrane: mat(C.nucleus, { roughness: 0.55, side: THREE.DoubleSide }),
+      cut: mat("#8FB0C4", { roughness: 0.7, side: THREE.DoubleSide }),
+      ring: mat(C.machineryAlt, { roughness: 0.55 }),
+      strand: mat(C.machinery, { roughness: 0.6 }),
+      fg: mat(C.machinery, { roughness: 0.7, transparent: true, opacity: 0.45, depthWrite: false }),
       rna: mat(C.rna, { roughness: 0.42, emissiveIntensity: 0.06 }),
-      carrier: mat("#7F7A99", { roughness: 0.66 }),
+      tail: mat("#F1C88A", { roughness: 0.45, emissiveIntensity: 0.04 }),
+      capM: mat("#E8F0EC", { roughness: 0.4 }),
+      carrier: mat("#7F7A99", { roughness: 0.62, transparent: true, opacity: 1 }),
     }),
     [],
   )
 
-  useHighlight("ex.envelope", [m.outer, m.inner, m.lip], 0.35)
-  useHighlight("ex.pore", [m.ring, m.strand], 0.4)
-  useHighlight("ex.mrna", [m.rna], 0.5, 0.06)
+  useHighlight("ex.envelope", [m.membrane, m.cut], 0.35)
+  useHighlight("ex.pore", [m.ring, m.strand, m.fg], 0.4)
+  useHighlight("ex.mrna", [m.rna, m.tail, m.capM], 0.5, 0.06)
+  useHighlight("ex.receptor", [m.carrier], 0.5)
 
   const rnaRef = useRef<THREE.InstancedMesh>(null)
+  const tailRef = useRef<THREE.InstancedMesh>(null)
+  const capRef = useRef<THREE.Group>(null)
   const carrierRefs = useRef<(THREE.Mesh | null)[]>([])
+  const filamentRefs = useRef<(THREE.Mesh | null)[]>([])
   const rnaAnchor = useRef<THREE.Object3D>(null)
+  const recAnchor = useRef<THREE.Object3D>(null)
   const t = useMemo(
-    () => ({ P: new THREE.Vector3(), M: new THREE.Matrix4(), positions: Array.from({ length: NB }, () => new THREE.Vector3()) }),
+    () => ({
+      P: new THREE.Vector3(),
+      Q: new THREE.Vector3(),
+      M: new THREE.Matrix4(),
+      positions: Array.from({ length: NB }, () => new THREE.Vector3()),
+    }),
     [],
   )
 
@@ -116,17 +184,22 @@ export function ExportScene() {
     const s = store.get()
     if (s.chapter !== IDX) return
     const rn = rnaRef.current
-    if (!rn) return
-    const { P, M, positions } = t
+    const tl = tailRef.current
+    if (!rn || !tl) return
+    const { P, Q, M, positions } = t
     const p = store.getProgress()
     const amb = s.reducedMotion ? 0 : state.clock.elapsedTime
-    const headStart = g.sPore - 0.6
-    const headEnd = g.sPore + 0.9 + NB * BSP
+    const headStart = g.sPore - 2.0
+    const headEnd = g.sPore + 1.5 + NB * BSP
     const head = lerp(headStart, headEnd, ease(seg(p, 0.05, 0.95)))
+
+    // mRNP: the 5′ cap leads; the strand narrows to single file inside the channel.
     for (let i = 0; i < NB; i++) {
       const sArc = head - i * BSP
+      const mesh = i >= NB - TAIL ? tl : rn
+      const idx = i >= NB - TAIL ? i - (NB - TAIL) : i
       if (sArc < 0 || sArc > g.L) {
-        rn.setMatrixAt(i, sphereMatrix(P.set(0, -50, 0), 0, M))
+        mesh.setMatrixAt(idx, sphereMatrix(P.set(0, -50, 0), 0, M))
         positions[i].copy(P)
         continue
       }
@@ -134,28 +207,66 @@ export function ExportScene() {
       const away = clamp01((Math.abs(sArc - g.sPore) - 1) / 1.5)
       P.x += Math.sin(i * 0.8 + amb * 1.2) * 0.06 * away
       P.z += Math.cos(i * 0.6 + amb) * 0.06 * away
-      rn.setMatrixAt(i, sphereMatrix(P, 0.1, M))
+      mesh.setMatrixAt(idx, sphereMatrix(P, i >= NB - TAIL ? 0.08 : 0.1, M))
       positions[i].copy(P)
     }
     rn.instanceMatrix.needsUpdate = true
+    tl.instanceMatrix.needsUpdate = true
+
+    const cap = capRef.current
+    if (cap) {
+      const sCap = head + 0.24
+      cap.visible = sCap > 0 && sCap < g.L
+      if (cap.visible) {
+        g.curve.getPointAt(sCap / g.L, cap.position)
+        g.curve.getTangentAt(sCap / g.L, Q)
+        cap.quaternion.setFromUnitVectors(P.set(1, 0, 0), Q)
+      }
+    }
+
+    // Export receptors ride with the mRNA through the channel and let go on the cytoplasmic side.
     CARRIERS.forEach((bi, k) => {
       const c = carrierRefs.current[k]
       if (!c) return
-      const q = positions[bi]
-      c.visible = q.y > -40
-      c.position.set(q.x + 0.17, q.y + 0.04, q.z + 0.1)
-      c.rotation.set(k * 1.3 + amb * 0.2, k * 0.7, 0)
+      const sArc = head - bi * BSP
+      const d = easeOut(clamp01((sArc - (g.sPore + RELEASE_AFTER)) / 1.1))
+      if (d <= 0) {
+        const q = positions[bi]
+        c.position.set(q.x + 0.17, q.y + 0.04, q.z + 0.1)
+      } else {
+        g.curve.getPointAt(clamp01((g.sPore + RELEASE_AFTER) / g.L), c.position)
+        c.position.x += 0.17 + d * (0.6 + 0.3 * k)
+        c.position.y += 0.04 + d * (0.5 - 0.2 * k)
+        c.position.z += 0.1 + d * (k - 1) * 0.6
+      }
+      c.visible = positions[bi].y > -40 && d < 0.98
+      c.scale.setScalar(Math.max(0.001, 1 - 0.85 * d))
+      c.rotation.set(k * 1.3 + amb * 0.2, k * 0.7 + d * 1.2, 0)
     })
+
+    // Cytoplasmic filaments sway very slightly (ambient only).
+    filamentRefs.current.forEach((f, k) => {
+      if (f) f.rotation.z = Math.sin(amb * 0.6 + k * 0.8) * 0.03
+    })
+
     const ra = rnaAnchor.current
     if (ra) {
-      const q = positions[7]
+      const q = positions[9]
       ra.visible = q.y > -40
-      ra.position.set(q.x, q.y + 0.22, q.z)
+      ra.position.set(q.x, q.y + 0.24, q.z)
+    }
+    const rc = recAnchor.current
+    const c0 = carrierRefs.current[1]
+    if (rc && c0) {
+      rc.visible = c0.visible
+      rc.position.copy(c0.position).add(P.set(0, 0.28, 0))
     }
   })
 
   const h = (id: string) => (visible ? hotspotHandlers(id) : {})
   const modules = [0, 1, 2, 3, 4, 5, 6, 7]
+  const capAngle0 = PHI_START - Math.PI / 2
+  const capAngle1 = PHI_START + PHI_LEN - Math.PI / 2
 
   return (
     <group visible={visible}>
@@ -163,38 +274,64 @@ export function ExportScene() {
       <pointLight color="#ffcf8a" intensity={1.3} distance={5} decay={2} position={[0.6, 1.4, 1.2]} />
       <pointLight color="#9cc7e0" intensity={0.9} distance={5} decay={2} position={[-0.4, -1.6, 1.0]} />
 
-      {/* Double nuclear envelope, fused at the pore lip; a sector is cut to show both membranes */}
+      {/* Nuclear envelope: two bilayers joined in one continuous lip around the pore; cut faces show the cross-section */}
       <group {...h("ex.envelope")}>
-        <mesh userData={{ noCast: true }} geometry={g.outer} material={m.outer} />
-        <mesh userData={{ noCast: true }} geometry={g.inner} material={m.inner} />
-        <mesh geometry={g.lip} material={m.lip} rotation={[Math.PI / 2, 0, 0]} />
+        <mesh geometry={g.envelope} material={m.membrane} />
+        <mesh geometry={g.cap} material={m.cut} rotation={[0, capAngle0, 0]} />
+        <mesh geometry={g.cap} material={m.cut} rotation={[0, capAngle1, 0]} />
       </group>
 
-      {/* Nuclear pore complex: eight repeated asymmetric modules around an open channel */}
+      {/* Nuclear pore complex: eightfold rings on both faces, spoke ring lining the channel, filaments and basket */}
       <group {...h("ex.pore")}>
         {modules.map((k) => (
           <group key={k} rotation={[0, -(k * Math.PI) / 4 - 0.2, 0]}>
-            <mesh geometry={g.cytoRing} material={m.ring} position={[1.0, 0.48, 0.05]} rotation={[0.2, 0.3, 0]} />
-            <mesh geometry={g.nucRing} material={m.ring} position={[1.0, -0.48, -0.04]} rotation={[-0.15, 0.4, 0]} />
-            <mesh geometry={g.spoke} material={m.ring} position={[0.74, 0, 0]} />
-            <mesh geometry={g.filament} material={m.strand} />
+            <mesh geometry={g.cytoRing} material={m.ring} position={[1.12, 0.42, 0.05]} rotation={[0.15, 0.3, 0]} />
+            <mesh geometry={g.nucRing} material={m.ring} position={[1.12, -0.5, -0.04]} rotation={[-0.15, 0.4, 0]} />
+            <mesh geometry={g.spoke} material={m.ring} position={[0.8, -0.04, 0]} />
+            <mesh
+              ref={(el) => {
+                filamentRefs.current[k] = el
+              }}
+              geometry={g.filament}
+              material={m.strand}
+            />
             <mesh geometry={g.basket} material={m.strand} />
           </group>
         ))}
-        <mesh geometry={g.basketRing} material={m.strand} position={[0, -1.85, 0]} rotation={[Math.PI / 2, 0, 0]} />
+        <mesh geometry={g.basketRing} material={m.strand} position={[0, -1.9, 0]} rotation={[Math.PI / 2, 0, 0]} />
+        {g.fg.map((geo, i) => (
+          <mesh key={i} geometry={geo} material={m.fg} renderOrder={2} />
+        ))}
       </group>
       {/* Side labels sit on the geometry, so they stay truthful from any orbit angle. */}
-      <object3D ref={anchorRef("ex.nuc")} position={[0.45, -2.05, 0.3]} />
+      <object3D ref={anchorRef("ex.nuc")} position={[0.45, -2.1, 0.3]} />
       <object3D ref={anchorRef("ex.cyto")} position={[-1.2, 2.2, 0.6]} />
 
-      <instancedMesh ref={rnaRef} args={[g.bead, m.rna, NB]} frustumCulled={false} {...h("ex.mrna")} />
-      {CARRIERS.map((_, k) => (
-        <mesh key={k} ref={(el) => (carrierRefs.current[k] = el)} geometry={g.carrier} material={m.carrier} raycast={noRaycast} />
-      ))}
+      <group {...h("ex.mrna")}>
+        <instancedMesh ref={rnaRef} args={[g.bead, m.rna, NB - TAIL]} frustumCulled={false} />
+        <instancedMesh ref={tailRef} args={[g.bead, m.tail, TAIL]} frustumCulled={false} />
+        <group ref={capRef}>
+          <mesh geometry={g.bead} material={m.capM} scale={0.12} />
+          <mesh geometry={g.capRing} material={m.capM} rotation={[0, Math.PI / 2, 0]} />
+        </group>
+      </group>
+      <group {...h("ex.receptor")}>
+        {CARRIERS.map((_, k) => (
+          <mesh
+            key={k}
+            ref={(el) => {
+              carrierRefs.current[k] = el
+            }}
+            geometry={g.carrier}
+            material={m.carrier}
+          />
+        ))}
+      </group>
 
       <object3D ref={anchorRef("ex.envelope")} position={[-3.6, -0.05, -2.0]} />
       <object3D ref={anchorRef("ex.pore")} position={[-0.8, 0.8, -0.75]} />
       <object3D ref={(o: THREE.Object3D | null) => { rnaAnchor.current = o; anchorRef("ex.mrna")(o) }} />
+      <object3D ref={(o: THREE.Object3D | null) => { recAnchor.current = o; anchorRef("ex.receptor")(o) }} />
     </group>
   )
 }

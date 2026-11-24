@@ -32,7 +32,7 @@ let state: XState = {
   chapter: 0,
   playing: false,
   guided: false,
-  views: CHAPTERS.map((): ViewMode => "a"),
+  views: CHAPTERS.map((c): ViewMode => (c.id === "transcription" ? "b" : "a")),
   labels: true,
   selected: null,
   selectedInstance: null,
@@ -47,10 +47,11 @@ let state: XState = {
 
 // Single shared playhead for the current chapter (0–1). Not React state: read in rAF/useFrame.
 let progress = 0
-let dwell = 0
-export const DWELL_SECONDS = 1.5
-/** Stage fade-out length at the end of a dwell, before the next chapter fades in. */
-export const FADE_OUT_SECONDS = 0.5
+/**
+ * Guided tour has no pause at chapter boundaries: the stage fades out over the last
+ * FADE_OUT_SECONDS of a chapter, and the playhead carries its overflow into the next chapter.
+ */
+export const FADE_OUT_SECONDS = 0.7
 const LAST = CHAPTERS.length - 1
 
 const listeners = new Set<() => void>()
@@ -83,7 +84,6 @@ export const store = {
 }
 
 function enterChapter(i: number, patch: Partial<XState>) {
-  dwell = 0
   setProgress(0)
   set({
     chapter: i,
@@ -128,7 +128,6 @@ export const actions = {
     set({ playing: true, guided: true })
   },
   scrub(v: number) {
-    dwell = 0
     setProgress(v)
     if (state.playing) set({ playing: false, fading: false })
   },
@@ -188,17 +187,19 @@ export function startEngine() {
     const dt = Math.min(0.1, Math.max(0, (now - last) / 1000))
     last = now
     if (!state.playing) return
-    if (dwell > 0) {
-      dwell -= dt
-      if (dwell <= FADE_OUT_SECONDS && !state.fading) set({ fading: true })
-      if (dwell <= 0) enterChapter(state.chapter + 1, {})
-      return
-    }
-    const p = progress + dt / CHAPTERS[state.chapter].duration
+    const dur = CHAPTERS[state.chapter].duration
+    const p = progress + dt / dur
+    const continues = state.guided && state.chapter < LAST
+    if (continues && (1 - p) * dur <= FADE_OUT_SECONDS && !state.fading) set({ fading: true })
     if (p >= 1) {
-      setProgress(1)
-      if (state.guided && state.chapter < LAST) dwell = DWELL_SECONDS
-      else set({ playing: false, guided: false })
+      if (continues) {
+        const carry = (p - 1) * dur
+        enterChapter(state.chapter + 1, {})
+        setProgress(carry / CHAPTERS[state.chapter].duration)
+      } else {
+        setProgress(1)
+        set({ playing: false, guided: false })
+      }
     } else {
       setProgress(p)
     }

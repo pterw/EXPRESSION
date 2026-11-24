@@ -80,8 +80,8 @@ export function TranscriptionScene() {
 
   const g = useMemo(
     () => ({
-      bead: new THREE.SphereGeometry(1, 16, 12),
-      rung: new THREE.CylinderGeometry(1, 1, 1, 10, 1),
+      bead: new THREE.SphereGeometry(1, 22, 16),
+      rung: new THREE.CylinderGeometry(1, 1, 1, 14, 1),
       // Pol II: one cohesive asymmetric core with an open DNA cleft on its front face.
       core: blobGeometry({
         detail: 14,
@@ -105,8 +105,8 @@ export function TranscriptionScene() {
       }),
       stalk: blobGeometry({ detail: 8, scale: [0.55, 0.7, 0.5], amp: 0.14, freq: 2.4, seed: 14 }),
       knob: blobGeometry({ detail: 8, scale: [0.55, 0.5, 0.55], amp: 0.16, freq: 2.5, seed: 15 }),
-      histone: new THREE.CylinderGeometry(0.5, 0.5, 0.55, 32),
-      wrap: new THREE.TorusGeometry(0.6, 0.09, 12, 56),
+      histone: new THREE.CylinderGeometry(0.5, 0.5, 0.55, 48),
+      wrap: new THREE.TorusGeometry(0.6, 0.09, 16, 72),
     }),
     [],
   )

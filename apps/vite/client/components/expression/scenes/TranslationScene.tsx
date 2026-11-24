@@ -22,6 +22,13 @@ const TUNNEL_DIR = new THREE.Vector3(-0.075, 0.99, -0.09).normalize()
 const TUNNEL = [new THREE.Vector3(0.45, 1.95, -0.3), new THREE.Vector3(0.3, 2.45, -0.5), new THREE.Vector3(0.05, 2.95, -0.6)]
 const EXT = new THREE.Vector3(-0.3, 0.95, -0.1).normalize()
 const RES_SP = 0.32
+/**
+ * Reveal cut through the large subunit (world z). Clipping planes give a per-pixel, perfectly
+ * smooth cut edge instead of the zig-zag left by removing whole triangles.
+ */
+const CUT_Z = -0.05
+const BACK_CLIP = [new THREE.Plane(new THREE.Vector3(0, 0, -1), CUT_Z)]
+const FRONT_CLIP = [new THREE.Plane(new THREE.Vector3(0, 0, 1), -CUT_Z)]
 
 const ARM1 = [new THREE.Vector3(0, 0.14, 0.1), new THREE.Vector3(-0.1, 0.85, 0.38)] as const
 const ARM2 = [new THREE.Vector3(-0.1, 0.85, 0.38), new THREE.Vector3(0.26, 1.38, -0.12)] as const
@@ -105,15 +112,14 @@ export function TranslationScene() {
     const a2 = armTransform(ARM2[0], ARM2[1])
     const a3 = armTransform(ARM2[1], ACC)
     return {
-      largeBack: blobGeometry({ ...largeOpts, keep: (c) => c.z < 0.35 }),
-      largeFront: blobGeometry({ ...largeOpts, keep: (c) => c.z >= 0.35 }),
+      large: blobGeometry(largeOpts),
       // Distinct lobes: central protuberance + stalks on the large subunit; head + platform on the small.
-      cp: blobGeometry({ detail: 8, scale: [0.5, 0.45, 0.45], amp: 0.14, freq: 2.2, seed: 23 }),
-      stalkL: blobGeometry({ detail: 6, scale: [0.32, 0.55, 0.3], amp: 0.15, freq: 2.4, seed: 24 }),
-      stalkP: blobGeometry({ detail: 6, scale: [0.28, 0.45, 0.28], amp: 0.15, freq: 2.4, seed: 25 }),
-      head: blobGeometry({ detail: 8, scale: [0.58, 0.46, 0.62], amp: 0.13, freq: 2.2, seed: 26 }),
-      platform: blobGeometry({ detail: 6, scale: [0.48, 0.34, 0.5], amp: 0.14, freq: 2.3, seed: 27 }),
-      factor: blobGeometry({ detail: 6, scale: [0.24, 0.72, 0.24], amp: 0.12, freq: 2.2, seed: 28 }),
+      cp: blobGeometry({ detail: 10, scale: [0.5, 0.45, 0.45], amp: 0.14, freq: 2.2, seed: 23 }),
+      stalkL: blobGeometry({ detail: 8, scale: [0.32, 0.55, 0.3], amp: 0.15, freq: 2.4, seed: 24 }),
+      stalkP: blobGeometry({ detail: 8, scale: [0.28, 0.45, 0.28], amp: 0.15, freq: 2.4, seed: 25 }),
+      head: blobGeometry({ detail: 10, scale: [0.58, 0.46, 0.62], amp: 0.13, freq: 2.2, seed: 26 }),
+      platform: blobGeometry({ detail: 8, scale: [0.48, 0.34, 0.5], amp: 0.14, freq: 2.3, seed: 27 }),
+      factor: blobGeometry({ detail: 8, scale: [0.24, 0.72, 0.24], amp: 0.12, freq: 2.2, seed: 28 }),
       small: blobGeometry({
         detail: 12,
         scale: [1.45, 0.55, 1.15],
@@ -122,10 +128,10 @@ export function TranslationScene() {
         seed: 22,
         shape: (n) => 1 - 0.12 * smooth(clamp01((n.y - 0.5) / 0.3)) * smooth(clamp01((0.35 - Math.abs(n.z)) / 0.2)),
       }),
-      bead: new THREE.SphereGeometry(1, 14, 10),
-      arm1: new THREE.CapsuleGeometry(0.11, Math.max(0.05, a1.len - 0.1), 6, 12),
-      arm2: new THREE.CapsuleGeometry(0.11, Math.max(0.05, a2.len - 0.1), 6, 12),
-      arm3: new THREE.CapsuleGeometry(0.055, Math.max(0.03, a3.len - 0.05), 4, 10),
+      bead: new THREE.SphereGeometry(1, 24, 18),
+      arm1: new THREE.CapsuleGeometry(0.11, Math.max(0.05, a1.len - 0.1), 8, 20),
+      arm2: new THREE.CapsuleGeometry(0.11, Math.max(0.05, a2.len - 0.1), 8, 20),
+      arm3: new THREE.CapsuleGeometry(0.055, Math.max(0.03, a3.len - 0.05), 6, 14),
       a1,
       a2,
       a3,
@@ -135,8 +141,10 @@ export function TranslationScene() {
   const m = useMemo(
     () => ({
       small: mat(C.machinery, { roughness: 0.62 }),
-      largeBack: mat(C.machineryAlt, { roughness: 0.58, side: THREE.DoubleSide }),
-      largeFront: mat(C.machineryAlt, { roughness: 0.58, transparent: true, opacity: 1 }),
+      largeBack: mat(C.machineryAlt, { roughness: 0.58, clippingPlanes: BACK_CLIP }),
+      // Interior seen through the cut: a slightly deeper tone so the section reads as a clean face.
+      largeInner: mat("#77749E", { roughness: 0.75, side: THREE.BackSide, clippingPlanes: BACK_CLIP }),
+      largeFront: mat(C.machineryAlt, { roughness: 0.58, transparent: true, opacity: 1, clippingPlanes: FRONT_CLIP }),
       coding: mat(C.rna, { roughness: 0.42, emissiveIntensity: 0.06 }),
       utr: mat("#B98E5C", { roughness: 0.52, emissiveIntensity: 0.03 }),
       trna: mat(C.trna, { roughness: 0.52 }),
@@ -147,7 +155,7 @@ export function TranslationScene() {
     [],
   )
 
-  useHighlight("tl.ribosome", [m.small, m.largeBack, m.largeFront], 0.3)
+  useHighlight("tl.ribosome", [m.small, m.largeBack, m.largeInner, m.largeFront], 0.3)
   useHighlight("tl.trna", [m.trna, m.anticodon], 0.45)
   useHighlight("tl.mrna", [m.coding, m.utr], 0.5, 0.05)
 
@@ -246,7 +254,7 @@ export function TranslationScene() {
       rf.scale.setScalar(Math.max(0.001, (0.45 + 0.55 * fin) * (1 - 0.85 * fout)))
     }
 
-    fadeMaterial(m.largeFront, s.views[IDX] === "b" ? 0.1 : 1, dt, s.reducedMotion)
+    fadeMaterial(m.largeFront, s.views[IDX] === "b" ? 0.12 : 1, dt, s.reducedMotion)
 
     const ta = trnaAnchor.current
     if (ta) {
@@ -272,8 +280,9 @@ export function TranslationScene() {
       {/* Ribosome: small subunit below the mRNA, larger subunit above with a carved front groove */}
       <group {...h("tl.ribosome")}>
         <mesh geometry={g.small} material={m.small} position={[0.1, -0.65, 0.05]} />
-        <mesh geometry={g.largeBack} material={m.largeBack} position={[0.25, 1.35, -0.4]} />
-        <mesh geometry={g.largeFront} material={m.largeFront} position={[0.25, 1.35, -0.4]} renderOrder={3} />
+        <mesh geometry={g.large} material={m.largeBack} position={[0.25, 1.35, -0.4]} />
+        <mesh geometry={g.large} material={m.largeInner} position={[0.25, 1.35, -0.4]} />
+        <mesh geometry={g.large} material={m.largeFront} position={[0.25, 1.35, -0.4]} renderOrder={3} />
         <mesh geometry={g.cp} material={m.largeBack} position={[0.7, 2.2, -0.95]} />
         <mesh geometry={g.stalkL} material={m.largeBack} position={[-1.55, 1.6, -0.55]} rotation={[0, 0, 0.5]} />
         <mesh geometry={g.stalkP} material={m.largeBack} position={[1.8, 1.5, -0.35]} rotation={[0, 0, -0.5]} />

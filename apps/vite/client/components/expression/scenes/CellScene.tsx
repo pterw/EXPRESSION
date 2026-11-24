@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react"
 import { useFrame } from "@react-three/fiber"
 import * as THREE from "three"
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js"
 import { anchorRef, occluderRef, registerResolver, type Target } from "../labels"
 import { store, useXState } from "../store"
 import { ease, seg } from "../timeline"
@@ -53,8 +54,94 @@ const NUC_SHELL: ShellOptions = {
   seed: 5,
   gapStart: 0.08,
   gapLength: Math.PI / 2 - 0.16,
-  segU: 96,
-  segV: 64,
+  segU: 192,
+  segV: 128,
+}
+
+/* ---------- nuclear pores ---------- */
+const PORE_R_OUT = 0.115 // outer edge, buried between the leaflets
+const PORE_R_IN = 0.044 // channel radius
+const PORE_HOLE = 0.078 // radius of the hole cut through both leaflets (inside PORE_R_OUT)
+const ENV_T = 0.114 // nominal envelope thickness, used only to curve the pore faces
+const R_OUTER = 1.42
+const R_INNER = 1.31
+
+/**
+ * Pore complex insert, built in normalised depth (z ∈ [−0.5, 0.5]) and scaled per pore to the
+ * measured envelope thickness. Its outer and inner faces follow the membrane curvature, so they
+ * sit flush with both leaflets; the channel rim is rounded where the two membranes fuse and the
+ * channel wall has eightfold scallops (the spoke ring).
+ */
+function poreRingGeometry() {
+  const yt = (r: number) => 0.5 - (r * r) / (2 * R_OUTER * ENV_T)
+  const yb = (r: number) => -0.5 - (r * r) / (2 * R_INNER * ENV_T)
+  const e = 0.014
+  const eY = 0.14
+  const pts: THREE.Vector2[] = []
+  for (const r of [PORE_R_OUT, 0.1, 0.085, 0.07, PORE_R_IN + e]) pts.push(new THREE.Vector2(r, yt(r)))
+  for (let i = 1; i <= 5; i++) {
+    const a = (i / 5) * (Math.PI / 2)
+    pts.push(new THREE.Vector2(PORE_R_IN + e - e * Math.sin(a), yt(PORE_R_IN + e) - eY * (1 - Math.cos(a))))
+  }
+  for (let i = 0; i <= 5; i++) {
+    const a = (i / 5) * (Math.PI / 2)
+    pts.push(new THREE.Vector2(PORE_R_IN + e - e * Math.cos(a), yb(PORE_R_IN + e) + eY * (1 - Math.sin(a))))
+  }
+  for (const r of [0.07, 0.085, 0.1, PORE_R_OUT]) pts.push(new THREE.Vector2(r, yb(r)))
+  const g = new THREE.LatheGeometry(pts, 48)
+  g.rotateX(Math.PI / 2)
+  const pos = g.attributes.position as THREE.BufferAttribute
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i)
+    const y = pos.getY(i)
+    const rr = Math.hypot(x, y)
+    if (rr < PORE_R_IN + e + 0.002) {
+      const k = 1 + 0.14 * Math.cos(8 * Math.atan2(y, x))
+      pos.setXY(i, x * k, y * k)
+    }
+  }
+  g.computeVertexNormals()
+  return g
+}
+
+/** Dark central transporter seen inside the channel, recessed just below each membrane face. */
+function poreChannelGeometry() {
+  const top = new THREE.CircleGeometry(0.052, 24)
+  top.translate(0, 0, 0.3)
+  const bottom = new THREE.CircleGeometry(0.052, 24)
+  bottom.rotateX(Math.PI)
+  bottom.translate(0, 0, -0.3)
+  return mergeGeometries([top, bottom])!
+}
+
+/** Removes shell triangles inside each pore hole (direction test in shell space). */
+function carveHoles(geo: THREE.BufferGeometry, dirs: THREE.Vector3[], angle: number) {
+  const idx = geo.index
+  if (!idx) return
+  const pos = geo.attributes.position as THREE.BufferAttribute
+  const cosA = Math.cos(angle)
+  const a = new THREE.Vector3()
+  const b = new THREE.Vector3()
+  const c = new THREE.Vector3()
+  const out: number[] = []
+  for (let i = 0; i < idx.count; i += 3) {
+    const ia = idx.getX(i)
+    const ib = idx.getX(i + 1)
+    const ic = idx.getX(i + 2)
+    a.fromBufferAttribute(pos, ia)
+    b.fromBufferAttribute(pos, ib)
+    c.fromBufferAttribute(pos, ic)
+    a.add(b).add(c).normalize()
+    let hit = false
+    for (const d of dirs) {
+      if (d.dot(a) > cosA) {
+        hit = true
+        break
+      }
+    }
+    if (!hit) out.push(ia, ib, ic)
+  }
+  geo.setIndex(out)
 }
 
 // Rough ER cisternae: curved, folded sheets concentric with the nucleus, flanking the cut.
@@ -145,30 +232,35 @@ export function CellScene() {
 
     // Nuclear pores set into the envelope: a short ring spanning both membranes plus a dark channel.
     const pores: THREE.Matrix4[] = []
-    const poreChannels: THREE.Matrix4[] = []
+    const poreDirs: THREE.Vector3[] = []
     const camDir = new THREE.Vector3(...PRESETS[0].dir).normalize()
     let porePick = 0
     let poreBest = -Infinity
     const t0 = NUC_SHELL.gapStart! + NUC_SHELL.gapLength! + 0.12
     const span = Math.PI * 2 - NUC_SHELL.gapLength! - 0.24
     const tmp = new THREE.Vector3()
-    for (let i = 0; i < 60; i++) {
+    let attempts = 0
+    while (pores.length < 60 && attempts++ < 3000) {
       const th = t0 + r() * span
       const phi = Math.acos(THREE.MathUtils.clamp(1 - 2 * r(), -0.92, 0.92))
-      // Ring spans both leaflets (inner k=0.914 → outer k=1.006): its faces sit flush with each
-      // membrane surface. Matrices are in nucleus space so pores belong to the nucleus group.
-      shellPoint(NUC_SHELL, th, phi, 0.96, tmp)
-      const nrm = tmp.clone().normalize()
+      // Measure both leaflets at this point: the insert spans exactly from inner to outer surface.
+      const Po = shellPoint(NUC_SHELL, th, phi, 1, new THREE.Vector3())
+      const Pi = shellPoint(NUC_SHELL, th, phi, NUC_IN, new THREE.Vector3())
+      const nrm = Po.clone().sub(Pi).normalize()
+      if (poreDirs.some((d) => d.dot(nrm) > Math.cos(0.17))) continue // keep pores apart
+      poreDirs.push(nrm)
       const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), nrm)
-      pores.push(new THREE.Matrix4().compose(tmp.clone(), q, new THREE.Vector3(1, 1, 2.2)))
-      const ch = shellPoint(NUC_SHELL, th, phi, 1.004, new THREE.Vector3())
-      poreChannels.push(new THREE.Matrix4().compose(ch, q, new THREE.Vector3(1, 1, 1)))
+      const mid = Po.clone().add(Pi).multiplyScalar(0.5)
+      pores.push(new THREE.Matrix4().compose(mid, q, new THREE.Vector3(1, 1, Po.distanceTo(Pi))))
       const score = nrm.dot(camDir)
       if (score > poreBest) {
         poreBest = score
         porePick = pores.length - 1
       }
     }
+    // Real openings: both leaflets are cut where each pore sits (the insert covers the cut edge).
+    carveHoles(nucOuter, poreDirs, PORE_HOLE / R_OUTER)
+    carveHoles(nucInner, poreDirs, PORE_HOLE / R_INNER)
 
     // Ribosomes: bound to the cytosolic faces of rough ER, plus free in the cytoplasm.
     const ribos: THREE.Vector3[] = []
@@ -243,11 +335,11 @@ export function CellScene() {
 
     return {
       memOuter, memInner, memRim, memWhole, nucOuter, nucInner, nucRim, nucleolus, chromatin, er, golgi,
-      pores, poreChannels, porePick, ribos, nBound, vesicles, curve, thread, mito, cristae,
-      sphere: new THREE.SphereGeometry(1, 20, 14),
-      riboGeo: new THREE.IcosahedronGeometry(1, 1),
-      poreTorus: new THREE.TorusGeometry(0.072, 0.03, 8, 20),
-      poreChannel: new THREE.CircleGeometry(0.048, 18),
+      pores, porePick, ribos, nBound, vesicles, curve, thread, mito, cristae,
+      sphere: new THREE.SphereGeometry(1, 28, 20),
+      riboGeo: new THREE.IcosahedronGeometry(1, 2),
+      poreTorus: poreRingGeometry(),
+      poreChannel: poreChannelGeometry(),
       featuredLarge: blobGeometry({ detail: 5, scale: [0.2, 0.15, 0.18], amp: 0.12, freq: 2.4, seed: 61 }),
       featuredSmall: blobGeometry({ detail: 5, scale: [0.16, 0.09, 0.13], amp: 0.12, freq: 2.6, seed: 62 }),
     }
@@ -264,7 +356,8 @@ export function CellScene() {
       nucRim: mat("#A7C3D4", { roughness: 0.55, side: THREE.DoubleSide }),
       nucleolus: mat("#5B6788", { roughness: 0.75 }),
       chromatin: mat(C.dnaAlt, { roughness: 0.6 }),
-      pore: mat("#B5CCDA", { roughness: 0.55 }),
+      // polygonOffset keeps the flush faces cleanly on top of the coplanar membrane around each hole.
+      pore: mat("#B5CCDA", { roughness: 0.55, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }),
       poreChannel: mat("#1F3445", { roughness: 0.9 }),
       er: mat(C.er, { roughness: 0.6 }),
       ribo: mat(C.machinery, { roughness: 0.6 }),
@@ -313,7 +406,7 @@ export function CellScene() {
     }
     const pc = poreChannelRef.current
     if (pc) {
-      g.poreChannels.forEach((mx, i) => pc.setMatrixAt(i, mx))
+      g.pores.forEach((mx, i) => pc.setMatrixAt(i, mx))
       pc.instanceMatrix.needsUpdate = true
       pc.computeBoundingSphere()
     }
@@ -504,7 +597,7 @@ export function CellScene() {
         <object3D ref={envelopeAnchor} position={[1.32, 0.55, 0.12]} />
         {/* Nuclear pores: part of the nucleus, set through both envelope membranes */}
         <instancedMesh ref={poreRef} args={[g.poreTorus, m.pore, g.pores.length]} {...h("cell.pore", poreKey)} />
-        <instancedMesh ref={poreChannelRef} args={[g.poreChannel, m.poreChannel, g.poreChannels.length]} {...h("cell.pore", poreKey)} />
+        <instancedMesh ref={poreChannelRef} args={[g.poreChannel, m.poreChannel, g.pores.length]} {...h("cell.pore", poreKey)} />
       </group>
 
       {/* Rough endoplasmic reticulum: connected cisternae continuous with the outer nuclear membrane */}
