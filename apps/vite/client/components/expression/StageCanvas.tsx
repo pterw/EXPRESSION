@@ -4,7 +4,6 @@ import * as THREE from "three"
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js"
 import { SceneDirector } from "./SceneDirector"
 import { LabelProjector } from "./LabelProjector"
-import { SceneAtmosphere } from "./SceneAtmosphere"
 import { CellScene } from "./scenes/CellScene"
 import { TranscriptionScene } from "./scenes/TranscriptionScene"
 import { ProcessingScene } from "./scenes/ProcessingScene"
@@ -145,7 +144,6 @@ export default function StageCanvas({ onReady, onLost }: { onReady: () => void; 
       <Rig />
       <DprManager />
       <SceneDirector />
-      <SceneAtmosphere />
       <CellScene />
       <TranscriptionScene />
       <ProcessingScene />

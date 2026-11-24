@@ -72,7 +72,9 @@ export function ProcessingScene() {
       tail: mat("#F1C88A", { roughness: 0.45, emissiveIntensity: 0.05 }),
       cap: mat("#E8F0EC", { roughness: 0.4 }),
       receptor: mat(C.receptor, { roughness: 0.5, clearcoat: 0.4 }),
-      spl: mat(C.machinery, { roughness: 0.6, transparent: true, opacity: 0 }),
+      // U1 (5′ site) and U2 (branch point) in their own colours, distinct from the body and the intron.
+      u1: mat(C.u1, { roughness: 0.52, clearcoat: 0.3, transparent: true, opacity: 0 }),
+      u2: mat(C.u2, { roughness: 0.52, clearcoat: 0.3, transparent: true, opacity: 0 }),
       splBody: mat(C.machineryAlt, { roughness: 0.6, transparent: true, opacity: 0 }),
       flash: new THREE.MeshBasicMaterial({ color: "#FFF1C9", transparent: true, opacity: 0, depthWrite: false }),
     }),
@@ -82,7 +84,9 @@ export function ProcessingScene() {
   useHighlight("pr.exon", [m.exon], 0.42, 0.06)
   useHighlight("pr.intron", [m.intron, m.intronAlt], 0.5)
   useHighlight("pr.mature", [m.cap, m.tail], 0.5)
-  useHighlight("pr.spliceosome", [m.spl, m.splBody], 0.4)
+  useHighlight("pr.spliceosome", [m.splBody], 0.4)
+  useHighlight("pr.u1", [m.u1], 0.5)
+  useHighlight("pr.u2", [m.u2], 0.5)
   useHighlight("pr.receptor", [m.receptor], 0.5)
 
   const recRefs = useRef<(THREE.Mesh | null)[]>([])
@@ -106,6 +110,8 @@ export function ProcessingScene() {
   const site5Anchor = useRef<THREE.Object3D>(null)
   const branchAnchor = useRef<THREE.Object3D>(null)
   const site3Anchor = useRef<THREE.Object3D>(null)
+  const u1Anchor = useRef<THREE.Object3D>(null)
+  const u2Anchor = useRef<THREE.Object3D>(null)
 
   const t = useMemo(
     () => ({
@@ -215,9 +221,11 @@ export function ProcessingScene() {
       bodyRef.current.scale.setScalar(Math.max(0.001, body * out))
       bodyRef.current.visible = body * out > 0.01
     }
-    const splOpacity = Math.max(u1, u2) * (1 - seg(p, 0.6, 0.68))
-    m.spl.opacity = splOpacity
-    m.spl.depthWrite = splOpacity > 0.9
+    const fadeOut = 1 - seg(p, 0.6, 0.68)
+    m.u1.opacity = u1 * fadeOut
+    m.u1.depthWrite = m.u1.opacity > 0.9
+    m.u2.opacity = u2 * fadeOut
+    m.u2.depthWrite = m.u2.opacity > 0.9
     m.splBody.opacity = body * 0.92 * (1 - seg(p, 0.6, 0.68))
     m.splBody.depthWrite = false
 
@@ -265,29 +273,29 @@ export function ProcessingScene() {
       ra.position.copy(rp[1]).add(L.set(0, 0.42, 0.2))
     }
 
-    // Labels: splice signals while they are recognised, spliceosome while it works, then the result.
-    exonAnchor.current?.position.set(base(5) + shift, wave(base(5) + shift) + 0.3, 0)
-    const sigOn = p > 0.05 && p < 0.2
-    const place = (o: THREE.Object3D | null, v: THREE.Vector3, on: boolean, dy = 0.26) => {
+    // Labels: every pin sits ON its structure's surface (no free-floating offsets), so it stays attached
+    // while orbiting or panning. Splice signals first, then U1 / U2 and the spliceosome, then the result.
+    exonAnchor.current?.position.set(base(5) + shift, wave(base(5) + shift) + 0.1, 0)
+    const sigOn = p > 0.05 && p < 0.14
+    const partsOn = p >= 0.14 && p < 0.52 && detach < 0.3
+    const place = (o: THREE.Object3D | null, v: THREE.Vector3, on: boolean, dy = 0.1) => {
       if (!o) return
       o.visible = on
       o.position.copy(v)
       o.position.y += dy
     }
     place(site5Anchor.current, beads[0], sigOn)
-    place(branchAnchor.current, beads[BRANCH], sigOn, -0.3)
+    place(branchAnchor.current, beads[BRANCH], sigOn)
     place(site3Anchor.current, beads[NI - 1], sigOn)
+    if (u1Ref.current) place(u1Anchor.current, u1Ref.current.position, partsOn && u1 > 0.5, 0.25 * u1)
+    if (u2Ref.current) place(u2Anchor.current, u2Ref.current.position, partsOn && u2 > 0.5, 0.27 * u2)
     const sa = splAnchor.current
-    if (sa) {
+    if (sa && bodyRef.current) {
       sa.visible = body > 0.5 && detach < 0.5
-      sa.position.copy(Cc).add(L.set(-0.9, Rl * loop + 0.25, -0.4))
-      lift(sa.position)
+      sa.position.copy(bodyRef.current.position).add(L.set(-0.3, 0.64 * body, 0.05))
     }
-    const ia = intronAnchor.current
-    if (ia) {
-      ia.visible = !sigOn && detach < 0.6
-      ia.position.set(Cc.x + 0.5, Cc.y + Rl * loop + 0.25 + detach * 1.8, Cc.z - detach * 1.4)
-    }
+    // Intron pin on an actual intron bead at the top of the (forming) lariat.
+    place(intronAnchor.current, beads[5], !sigOn && detach < 0.6, 0.085 * (1 - detach))
     const ma = matureAnchor.current
     if (ma) {
       ma.visible = p > 0.86
@@ -324,12 +332,10 @@ export function ProcessingScene() {
         ))}
       </group>
 
-      {/* Spliceosome (stylized): U1 and U2 parts, then the assembled machine behind the loop */}
-      <group {...h("pr.spliceosome")}>
-        <mesh ref={u1Ref} geometry={g.u1} material={m.spl} visible={false} />
-        <mesh ref={u2Ref} geometry={g.u2} material={m.spl} visible={false} />
-        <mesh ref={bodyRef} geometry={g.body} material={m.splBody} visible={false} renderOrder={1} />
-      </group>
+      {/* Spliceosome (stylized): U1 (indigo) and U2 (moss) parts, then the assembled machine behind the loop */}
+      <mesh ref={u1Ref} geometry={g.u1} material={m.u1} visible={false} {...h("pr.u1")} />
+      <mesh ref={u2Ref} geometry={g.u2} material={m.u2} visible={false} {...h("pr.u2")} />
+      <mesh ref={bodyRef} geometry={g.body} material={m.splBody} visible={false} renderOrder={1} {...h("pr.spliceosome")} />
       <mesh ref={flash1} geometry={g.bead} material={m.flash} visible={false} raycast={noRaycast} renderOrder={5} />
       <mesh ref={flash2} geometry={g.bead} material={m.flash} visible={false} raycast={noRaycast} renderOrder={5} />
 
@@ -341,6 +347,8 @@ export function ProcessingScene() {
       <object3D ref={(o: THREE.Object3D | null) => { site5Anchor.current = o; anchorRef("pr.site5")(o) }} />
       <object3D ref={(o: THREE.Object3D | null) => { branchAnchor.current = o; anchorRef("pr.branch")(o) }} />
       <object3D ref={(o: THREE.Object3D | null) => { site3Anchor.current = o; anchorRef("pr.site3")(o) }} />
+      <object3D ref={(o: THREE.Object3D | null) => { u1Anchor.current = o; anchorRef("pr.u1")(o) }} />
+      <object3D ref={(o: THREE.Object3D | null) => { u2Anchor.current = o; anchorRef("pr.u2")(o) }} />
     </group>
   )
 }

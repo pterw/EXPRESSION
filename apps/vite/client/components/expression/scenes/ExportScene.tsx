@@ -66,7 +66,8 @@ function envelopeProfile(mid: THREE.Vector2[]) {
 const HEAD_R = 0.019
 const TAIL_LEN = 0.026
 const LIPID_SP = 0.05
-const LIPID_MAX_R = 6.4
+/** Lipids run to the visible end of the cross-section, leaving only head-radius terminal clearance. */
+const LIPID_END_R = R_MAX - HEAD_R * 1.5
 const UP = new THREE.Vector3(0, 1, 0)
 
 /**
@@ -88,7 +89,7 @@ function lipidMatrices(mid: THREE.Vector2[], angles: number[]) {
     while (j < cum.length - 2 && cum[j + 1] < s) j++
     const t = (s - cum[j]) / Math.max(1e-6, cum[j + 1] - cum[j])
     const M = mid[j].clone().lerp(mid[j + 1], t)
-    if (M.x > LIPID_MAX_R) continue
+    if (M.x > LIPID_END_R) continue
     const tan = mid[j + 1].clone().sub(mid[j]).normalize()
     const nx = -tan.y
     const ny = tan.x
@@ -209,8 +210,9 @@ export function ExportScene() {
       membrane: mat(C.nucleus, { roughness: 0.55, side: THREE.DoubleSide }),
       // Cut face: a deeper tone so the phospholipid heads and tails read clearly on it.
       cut: mat("#56788A", { roughness: 0.75, side: THREE.DoubleSide }),
-      lipidHead: mat("#E2ECF0", { roughness: 0.5 }),
-      lipidTail: mat("#A6BDC9", { roughness: 0.6 }),
+      // Hydrophilic heads (aqueous faces) and hydrophobic tails (bilayer core) in distinct colours.
+      lipidHead: mat("#6BB5C5", { roughness: 0.48 }),
+      lipidTail: mat("#D6B176", { roughness: 0.58 }),
       ring: mat(C.machineryAlt, { roughness: 0.55 }),
       strand: mat(C.machinery, { roughness: 0.6 }),
       fg: mat(C.machinery, { roughness: 0.7, transparent: true, opacity: 0.45, depthWrite: false }),

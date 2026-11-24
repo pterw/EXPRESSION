@@ -77,7 +77,8 @@ export function LabelProjector() {
     const widths = cands.map((k) => k.el.offsetWidth)
     const heights = cands.map((k) => k.el.offsetHeight)
 
-    const max = size.width < 560 ? 1 : 3
+    // Wide stages have room for more simultaneous labels (collisions are still rejected below).
+    const max = size.width < 560 ? 1 : size.width < 1100 ? 3 : 5
     boxes.length = 0
     let shown = 0
     for (let i = 0; i < cands.length; i++) {

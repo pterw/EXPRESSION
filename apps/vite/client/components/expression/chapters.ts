@@ -1,4 +1,4 @@
-export type SwatchKind = "dna" | "dnaAlt" | "rna" | "machinery" | "peptide" | "intron" | "trna" | "receptor"
+export type SwatchKind = "dna" | "dnaAlt" | "rna" | "machinery" | "peptide" | "intron" | "trna" | "receptor" | "u1" | "u2"
 export type FlowStep = "dna" | "rna" | "protein"
 
 export interface Hotspot {
@@ -228,7 +228,19 @@ export const CHAPTERS: Chapter[] = [
       {
         id: "pr.spliceosome",
         name: "Spliceosome",
-        description: "A large machine built from small RNAs and many proteins. Its U1 part recognises the 5′ splice site, its U2 part the branch point. Once assembled, it carries out both cuts and joins the exons. Shown here in simplified form.",
+        description: "A large machine built from small RNAs and many proteins. Its U1 part (indigo) recognises the 5′ splice site, its U2 part (green) the branch point. Once assembled, it carries out both cuts and joins the exons. Shown here in simplified form.",
+        defaultLabel: true,
+      },
+      {
+        id: "pr.u1",
+        name: "U1 snRNP",
+        description: "The first spliceosome part to arrive. Its small RNA pairs with the GU at the intron's start, marking exactly where the first cut will be made.",
+        defaultLabel: true,
+      },
+      {
+        id: "pr.u2",
+        name: "U2 snRNP",
+        description: "Binds the branch-point A near the intron's end and holds it out, so that A can attack the 5′ splice site and close the intron into a loop.",
         defaultLabel: true,
       },
       {
@@ -259,6 +271,8 @@ export const CHAPTERS: Chapter[] = [
       { label: "Exon", kind: "rna" },
       { label: "Intron", kind: "intron", dashed: true },
       { label: "Spliceosome", kind: "machinery" },
+      { label: "U1", kind: "u1" },
+      { label: "U2", kind: "u2" },
       { label: "Export receptor", kind: "receptor" },
     ],
   },

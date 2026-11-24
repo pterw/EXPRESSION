@@ -4,8 +4,9 @@ import * as THREE from "three"
 import { anchorRef } from "../labels"
 import { store, useXState } from "../store"
 import { clamp01, smooth, tlArrive, tlFactorIn, tlFactorOut, tlMove, tlRelease, tlShift, tlTerminalExit, tlTransfer } from "../timeline"
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js"
-import { blobGeometry, fadeMaterial, hotspotHandlers, mat, noRaycast, smoothstep, sphereMatrix, sweep, useHighlight } from "../three/helpers"
+import { blobGeometry, hotspotHandlers, mat, noRaycast, smoothstep, sphereMatrix, useHighlight } from "../three/helpers"
+import { capsulePrim, curvePrims, meshImplicit, spherePrim, type Prim } from "../three/implicit"
+import { geoStats, isDev, logAudit } from "../three/geometryAudit"
 import { MOLECULAR_COLORS as C } from "../three/visuals"
 
 const IDX = 4
@@ -23,80 +24,142 @@ const TUNNEL_DIR = new THREE.Vector3(-0.075, 0.99, -0.09).normalize()
 const TUNNEL = [new THREE.Vector3(0.45, 1.95, -0.3), new THREE.Vector3(0.3, 2.45, -0.5), new THREE.Vector3(0.05, 2.95, -0.6)]
 const EXT = new THREE.Vector3(-0.3, 0.95, -0.1).normalize()
 const RES_SP = 0.32
-/**
- * Reveal cut through the large subunit (world z). Clipping planes give a per-pixel, perfectly
- * smooth cut edge instead of the zig-zag left by removing whole triangles.
- */
+/** Reveal fades the front of the large subunit around this world z (soft gradient, per pixel). */
 const CUT_Z = -0.05
-const BACK_CLIP = [new THREE.Plane(new THREE.Vector3(0, 0, -1), CUT_Z)]
-const FRONT_CLIP = [new THREE.Plane(new THREE.Vector3(0, 0, 1), -CUT_Z)]
+/** Reveal: opacity of the front of the large subunit, and the soft band over which it fades. */
+const REVEAL_FRONT = 0.26
 
-const ELBOW = new THREE.Vector3(-0.1, 0.85, 0.38)
-const TRNA_BODY = "#87B5A0"
-const TRNA_ANTICODON = "#5F8A76"
-
-function tint(geo: THREE.BufferGeometry, hex: string) {
-  const c = new THREE.Color(hex)
-  const a = new Float32Array(geo.attributes.position.count * 3)
-  for (let i = 0; i < a.length; i += 3) {
-    a[i] = c.r
-    a[i + 1] = c.g
-    a[i + 2] = c.b
+/**
+ * Large-subunit material with a soft Reveal gradient: alpha fades from opaque (back) to REVEAL_FRONT
+ * (front) across a band around CUT_Z in world z, instead of a hard clipping slice.
+ */
+function revealMaterial(color: string, o: THREE.MeshPhysicalMaterialParameters = {}) {
+  const m = mat(color, { transparent: true, ...o })
+  const u = { uFront: { value: 1 }, uCut: { value: CUT_Z } }
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, u)
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying float vRevZ;")
+      .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvRevZ = (modelMatrix * vec4(transformed, 1.0)).z;")
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform float uFront;\nuniform float uCut;\nvarying float vRevZ;")
+      .replace("#include <alphamap_fragment>", "#include <alphamap_fragment>\ndiffuseColor.a *= mix(1.0, uFront, smoothstep(uCut - 0.35, uCut + 0.45, vRevZ));")
   }
-  geo.setAttribute("color", new THREE.BufferAttribute(a, 3))
-  if (geo.attributes.uv) geo.deleteAttribute("uv")
-  return geo
+  m.customProgramCacheKey = () => "reveal-v1"
+  return { m, u }
+}
+
+const TRNA_BODY = new THREE.Color("#87B5A0")
+const TRNA_ANTICODON = new THREE.Color("#5F8A76")
+const PITCH = 0.3
+
+/** A-form helical arm: rounded ends, two backbone ridges winding around major/minor grooves. */
+function helixArm(a: THREE.Vector3, b: THREE.Vector3, r0: number, r1: number, phase: number) {
+  const ax = b.clone().sub(a)
+  const L = ax.length()
+  const d = ax.clone().normalize()
+  const u = new THREE.Vector3(0, 1, 0).cross(d)
+  if (u.lengthSq() < 1e-6) u.set(1, 0, 0)
+  u.normalize()
+  const v = d.clone().cross(u)
+  const R = Math.max(r0, r1)
+  const ridge = (x: number, y: number, z: number) => {
+    const px = x - a.x
+    const py = y - a.y
+    const pz = z - a.z
+    const s = px * d.x + py * d.y + pz * d.z
+    const qx = px - d.x * s
+    const qy = py - d.y * s
+    const qz = pz - d.z * s
+    const ph = Math.atan2(qx * v.x + qy * v.y + qz * v.z, qx * u.x + qy * u.y + qz * u.z) - (Math.PI * 2 * s) / PITCH + phase
+    const c1 = 0.5 + 0.5 * Math.cos(ph)
+    const c2 = 0.5 + 0.5 * Math.cos(ph - 2.3)
+    return { s, rho: Math.sqrt(qx * qx + qy * qy + qz * qz), ridge: Math.pow(Math.max(c1, c2), 1.5) }
+  }
+  const prim: Prim = {
+    min: [Math.min(a.x, b.x) - R, Math.min(a.y, b.y) - R, Math.min(a.z, b.z) - R],
+    max: [Math.max(a.x, b.x) + R, Math.max(a.y, b.y) + R, Math.max(a.z, b.z) + R],
+    f: (x, y, z) => {
+      const h = ridge(x, y, z)
+      const tc = Math.min(L, Math.max(0, h.s))
+      const rr = (r0 + ((r1 - r0) * tc) / L) * (0.82 + 0.18 * h.ridge)
+      return Math.sqrt(h.rho * h.rho + (h.s - tc) ** 2) - rr
+    },
+  }
+  const axisDist = (p: THREE.Vector3) => {
+    const s = Math.min(L, Math.max(0, p.clone().sub(a).dot(d)))
+    return p.distanceTo(a.clone().addScaledVector(d, s))
+  }
+  return { prim, ridge: (p: THREE.Vector3) => ridge(p.x, p.y, p.z).ridge, axisDist }
 }
 
 /**
- * tRNA as one continuous, smoothly swept L: the anticodon arm rises from the mRNA, bends through a
- * thickened elbow (the D/T loops) and runs on as the acceptor arm, tapering to the CCA end that holds
- * the amino acid. The anticodon loop is a short rounded bar with three base "teeth" that pair with the
- * codon — no balls on sticks.
+ * tRNA as a sculpted folded-RNA surface (after the L-shaped tertiary fold, e.g. PDB 4TNA): the
+ * anticodon stem-loop rises from the mRNA, the D-arm and the D/T-loop core pack into the elbow, and
+ * the coaxial T-arm + acceptor stem runs on to the single-stranded CCA end that carries the amino acid.
+ * Helical arms show their winding backbone and grooves; the anticodon loop presents three bases.
+ * Built to the existing rig: anticodon bases over the codon at x = −0.2, 0, 0.2; CCA end at ACC.
  */
 function trnaGeometry() {
-  const body = new THREE.CatmullRomCurve3(
-    [
-      new THREE.Vector3(0, 0.2, 0.08),
-      new THREE.Vector3(-0.05, 0.5, 0.24),
-      ELBOW,
-      new THREE.Vector3(0.08, 1.1, 0.16),
-      new THREE.Vector3(0.24, 1.36, -0.1),
-      ACC.clone(),
-    ],
-    false,
-    "centripetal",
-  )
-  const bodyCol = new THREE.Color(TRNA_BODY)
-  const antiCol = new THREE.Color(TRNA_ANTICODON)
-  const parts: THREE.BufferGeometry[] = [
-    sweep(
-      body,
-      (t) => 0.1 + 0.045 * Math.exp(-(((t - 0.42) / 0.12) ** 2)) - 0.045 * smoothstep(0.82, 1, t),
-      72,
-      14,
-      true,
-      (t, out) => out.copy(bodyCol).lerp(antiCol, 1 - smoothstep(0.04, 0.12, t)),
-    ),
-    // Anticodon loop: a rounded bar across the bottom of the arm.
-    sweep(
-      new THREE.CatmullRomCurve3([new THREE.Vector3(-0.25, 0.18, 0.06), new THREE.Vector3(0, 0.15, 0.08), new THREE.Vector3(0.25, 0.18, 0.06)]),
-      () => 0.062,
-      24,
-      12,
-      true,
-      (_, out) => out.copy(antiCol),
-    ),
-    // D/T loops packed at the elbow give it its compact 3D L shape.
-    tint(blobGeometry({ detail: 4, scale: [0.16, 0.13, 0.12], amp: 0.1, freq: 2.2, seed: 29 }).translate(ELBOW.x - 0.06, ELBOW.y + 0.03, ELBOW.z + 0.05), TRNA_BODY),
+  const P = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
+  const antiArm = helixArm(P(0, 0.3, 0.09), P(-0.08, 0.74, 0.33), 0.1, 0.105, 0)
+  const accArm = helixArm(P(-0.04, 0.96, 0.34), P(0.22, 1.33, -0.04), 0.105, 0.095, 1.1)
+  const dArm = helixArm(P(-0.1, 0.6, 0.3), P(-0.28, 0.72, 0.45), 0.072, 0.07, 2.0)
+  const accEnd = ACC.clone().addScaledVector(ACC.clone().sub(P(0.22, 1.33, -0.04)).normalize(), -0.08)
+  const prims: Prim[] = [
+    antiArm.prim,
+    accArm.prim,
+    dArm.prim,
+    // Anticodon loop: a rounded lobe presenting three bases to the codon.
+    capsulePrim(P(-0.19, 0.17, 0.08), P(0.19, 0.17, 0.08), 0.078),
+    ...[-0.2, 0, 0.2].map((x) => capsulePrim(P(x, 0.15, 0.09), P(x, 0.06, 0.1), 0.042, 0.038)),
+    // D-loop and the D/T-loop tertiary core at the elbow.
+    spherePrim(P(-0.33, 0.76, 0.5), 0.088),
+    spherePrim(P(-0.12, 0.9, 0.42), 0.135),
+    spherePrim(P(-0.02, 0.97, 0.31), 0.118),
+    // Single-stranded CCA tail ending inside the amino acid at ACC.
+    ...curvePrims(new THREE.CatmullRomCurve3([P(0.22, 1.33, -0.04), P(0.27, 1.41, -0.11), accEnd]), (t) => 0.04 - 0.01 * t, 0.025),
   ]
-  // Three anticodon bases reaching down to pair with the codon.
-  for (const x of [-0.2, 0, 0.2]) {
-    parts.push(
-      sweep(new THREE.LineCurve3(new THREE.Vector3(x, 0.16, 0.07), new THREE.Vector3(x, 0.035, 0.1)), () => 0.032, 8, 10, true, (_, out) => out.copy(antiCol)),
-    )
+  const arms = [antiArm, accArm, dArm]
+  return meshImplicit(prims, {
+    voxel: 0.018,
+    k: 0.04,
+    color: (p, out) => {
+      // Backbone ridges slightly lighter than the grooves; anticodon end in the deeper green.
+      let best = arms[0]
+      let bd = Infinity
+      for (const a of arms) {
+        const dd = a.axisDist(p)
+        if (dd < bd) {
+          bd = dd
+          best = a
+        }
+      }
+      const shade = bd < 0.14 ? 0.8 + 0.2 * best.ridge(p) : 0.94
+      out.copy(TRNA_BODY).lerp(TRNA_ANTICODON, 1 - smoothstep(0.2, 0.34, p.y)).multiplyScalar(shade)
+    },
+  })
+}
+
+/** Dev-only rig check: the CCA end must sit inside the amino acid and the bases over the codon. */
+function auditTrna(geo: THREE.BufferGeometry) {
+  if (!isDev()) return geo
+  const pos = geo.attributes.position as THREE.BufferAttribute
+  const v = new THREE.Vector3()
+  let accGap = Infinity
+  const low = [Infinity, Infinity, Infinity]
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i)
+    accGap = Math.min(accGap, v.distanceTo(ACC))
+    ;[-0.2, 0, 0.2].forEach((x, k) => {
+      if (Math.abs(v.x - x) < 0.03) low[k] = Math.min(low[k], v.y)
+    })
   }
-  return mergeGeometries(parts)!
+  logAudit("tRNA", [geoStats("tRNA (shared by 5 instances)", geo)], [
+    `Nearest surface point to ACC: ${accGap.toFixed(3)} (amino-acid radius 0.17 → attached when < 0.17).`,
+    `Lowest anticodon base under x = −0.2 / 0 / 0.2: ${low.map((y) => y.toFixed(3)).join(" / ")} (codon bead tops at y = 0.10).`,
+  ])
+  return geo
 }
 
 function mrnaY(x: number) {
@@ -186,28 +249,29 @@ export function TranslationScene() {
         shape: (n) => 1 - 0.12 * smooth(clamp01((n.y - 0.5) / 0.3)) * smooth(clamp01((0.35 - Math.abs(n.z)) / 0.2)),
       }),
       bead: new THREE.SphereGeometry(1, 24, 18),
-      trna: trnaGeometry(),
+      trna: auditTrna(trnaGeometry()),
     }
   }, [])
 
+  const reveal = useMemo(() => revealMaterial(C.machineryAlt, { roughness: 0.5, vertexColors: true }), [])
   const m = useMemo(
     () => ({
       // Ribosome subunits: baked cavity shading defines the tRNA groove, lobes and tunnel mouth.
       small: mat(C.machinery, { roughness: 0.54, vertexColors: true }),
-      largeBack: mat(C.machineryAlt, { roughness: 0.5, clippingPlanes: BACK_CLIP, vertexColors: true }),
-      // Interior seen through the cut: a slightly deeper tone so the section reads as a clean face.
-      largeInner: mat("#77749E", { roughness: 0.75, side: THREE.BackSide, clippingPlanes: BACK_CLIP, vertexColors: true }),
-      largeFront: mat(C.machineryAlt, { roughness: 0.5, transparent: true, opacity: 1, clippingPlanes: FRONT_CLIP, vertexColors: true }),
+      // Large subunit: one material whose front fades softly in Reveal (no hard slice).
+      large: reveal.m,
+      // Interior wall seen through the faded front: a slightly deeper tone.
+      largeInner: mat("#77749E", { roughness: 0.75, side: THREE.BackSide, vertexColors: true }),
       coding: mat(C.rna, { roughness: 0.42, emissiveIntensity: 0.06 }),
       utr: mat("#B98E5C", { roughness: 0.52, emissiveIntensity: 0.03 }),
       trna: mat("#ffffff", { roughness: 0.48, clearcoat: 0.35, vertexColors: true, emissive: C.trna }),
       peptide: mat(C.peptide, { roughness: 0.42, emissiveIntensity: 0.04 }),
       factor: mat("#C9B6DD", { roughness: 0.55 }),
     }),
-    [],
+    [reveal],
   )
 
-  useHighlight("tl.ribosome", [m.small, m.largeBack, m.largeInner, m.largeFront], 0.3)
+  useHighlight("tl.ribosome", [m.small, m.large, m.largeInner], 0.3)
   useHighlight("tl.trna", [m.trna], 0.45)
   useHighlight("tl.mrna", [m.coding, m.utr], 0.5, 0.05)
 
@@ -306,7 +370,9 @@ export function TranslationScene() {
       rf.scale.setScalar(Math.max(0.001, (0.45 + 0.55 * fin) * (1 - 0.85 * fout)))
     }
 
-    fadeMaterial(m.largeFront, s.views[IDX] === "b" ? 0.12 : 1, dt, s.reducedMotion)
+    const front = reveal.u.uFront
+    const target = s.views[IDX] === "b" ? REVEAL_FRONT : 1
+    front.value = s.reducedMotion ? target : front.value + (target - front.value) * Math.min(1, dt * 7)
 
     const ta = trnaAnchor.current
     if (ta) {
@@ -332,12 +398,11 @@ export function TranslationScene() {
       {/* Ribosome: small subunit below the mRNA, larger subunit above with a carved front groove */}
       <group {...h("tl.ribosome")}>
         <mesh geometry={g.small} material={m.small} position={[0.1, -0.65, 0.05]} />
-        <mesh geometry={g.large} material={m.largeBack} position={[0.25, 1.35, -0.4]} />
         <mesh geometry={g.large} material={m.largeInner} position={[0.25, 1.35, -0.4]} />
-        <mesh geometry={g.large} material={m.largeFront} position={[0.25, 1.35, -0.4]} renderOrder={3} />
-        <mesh geometry={g.cp} material={m.largeBack} position={[0.7, 2.2, -0.95]} />
-        <mesh geometry={g.stalkL} material={m.largeBack} position={[-1.55, 1.6, -0.55]} rotation={[0, 0, 0.5]} />
-        <mesh geometry={g.stalkP} material={m.largeBack} position={[1.8, 1.5, -0.35]} rotation={[0, 0, -0.5]} />
+        <mesh geometry={g.large} material={m.large} position={[0.25, 1.35, -0.4]} renderOrder={3} />
+        <mesh geometry={g.cp} material={m.large} position={[0.7, 2.2, -0.95]} />
+        <mesh geometry={g.stalkL} material={m.large} position={[-1.55, 1.6, -0.55]} rotation={[0, 0, 0.5]} />
+        <mesh geometry={g.stalkP} material={m.large} position={[1.8, 1.5, -0.35]} rotation={[0, 0, -0.5]} />
         <mesh geometry={g.head} material={m.small} position={[-0.95, -0.66, 0.25]} />
         <mesh geometry={g.platform} material={m.small} position={[1.1, -0.75, -0.3]} />
       </group>

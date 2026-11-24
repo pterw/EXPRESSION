@@ -73,7 +73,7 @@ function StageLabels({ chapter }: { chapter: number }) {
   )
 }
 
-/** Defocused chromatin backdrop (the molecular backdrop of later chapters) behind the cell view. */
+/** Defocused molecular backdrop shared by every chapter, so the stage background stays uniform. */
 function CellBackdrop() {
   return (
     <svg
@@ -160,7 +160,7 @@ export function Stage() {
     >
       {/* Optical stage background: independent of the UI palette, crossfades per chapter */}
       <div className="xp-optic pointer-events-none absolute inset-0" style={{ backgroundImage: stageGradient(look) }} />
-      {chapter === 0 && <CellBackdrop />}
+      <CellBackdrop />
       <div className="xp-vignette pointer-events-none absolute inset-0" />
 
       {live && (

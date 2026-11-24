@@ -81,6 +81,8 @@
 .xp-swatch[data-kind="peptide"] { background: #E9D6AC; }
 .xp-swatch[data-kind="trna"] { background: #87B5A0; }
 .xp-swatch[data-kind="receptor"] { background: #D9768E; }
+.xp-swatch[data-kind="u1"] { background: #5466B0; }
+.xp-swatch[data-kind="u2"] { background: #7E9C6A; }
 .xp-swatch[data-kind="intron"] {
   background: repeating-linear-gradient(90deg, #AC91C9 0 4px, transparent 4px 7px);
 }

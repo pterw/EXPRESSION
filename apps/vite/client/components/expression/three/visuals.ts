@@ -16,7 +16,11 @@ export const MOLECULAR_COLORS = {
   membrane: "#86B7A4",
   nucleus: "#678DA8",
   mitochondria: "#BC896D",
-  er: "#759C9B",
+  /** Rough / smooth ER: muted periwinkle, clearly apart from the green cell membrane. */
+  er: "#7296C0",
+  /** Spliceosome subunits: U1 (5′ site) indigo, U2 (branch point) moss — distinct from the body and intron. */
+  u1: "#5466B0",
+  u2: "#7E9C6A",
   golgi: "#A78CA6",
 } as const
 
@@ -40,8 +44,11 @@ export interface SceneLook {
   exposure: number
 }
 
+/** One uniform stage backdrop for every chapter (the cell chapter's). */
+const STAGE_BG = { backgroundCenter: "#51717A", backgroundEdge: "#213741", fogColor: "#36535C" }
+
 // Chapter order: cell, transcription, processing, export, translation.
-export const SCENE_LOOKS: SceneLook[] = [
+const LOOKS: SceneLook[] = [
   {
     // Same molecular-scale backdrop as the later chapters, shown defocused behind the cell.
     backgroundCenter: "#51717A",
@@ -129,6 +136,8 @@ export const SCENE_LOOKS: SceneLook[] = [
     exposure: 1.0,
   },
 ]
+
+export const SCENE_LOOKS: SceneLook[] = LOOKS.map((l) => ({ ...l, ...STAGE_BG }))
 
 export function stageGradient(look: SceneLook) {
   return `radial-gradient(ellipse 78% 72% at 46% 46%, ${look.backgroundCenter} 0%, ${look.backgroundEdge} 100%)`

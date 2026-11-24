@@ -406,6 +406,23 @@ export function mat(color: string, o: THREE.MeshPhysicalMaterialParameters = {})
 }
 
 /**
+ * Membrane-enclosed compartment material: front faces show the membrane, back faces (seen only
+ * where a per-pixel cut opens the compartment) show the lumen in a deeper tone. Double-sided.
+ */
+export function lumenMaterial(color: string, lumen: string, o: THREE.MeshPhysicalMaterialParameters = {}) {
+  const m = mat(color, { side: THREE.DoubleSide, ...o })
+  const lc = new THREE.Color(lumen)
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uLumen = { value: lc }
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform vec3 uLumen;")
+      .replace("#include <color_fragment>", "#include <color_fragment>\nif (!gl_FrontFacing) diffuseColor.rgb = uLumen;")
+  }
+  m.customProgramCacheKey = () => "lumen-v1"
+  return m
+}
+
+/**
  * Hover/selection cue: lifts emissive on the structure's materials.
  * instanceKey undefined → any instance of the type; otherwise only that specific instance.
  */
