@@ -55,6 +55,27 @@ function LocalEnvironment() {
   return null
 }
 
+/**
+ * Contrast shaping applied to every chapter look: a stronger key, a weaker fill and much less
+ * omnidirectional light (hemisphere / ambient / environment), so curved surfaces show a real
+ * light-to-shadow gradient (~4:1 key:fill) instead of reading as flat colour; a stronger rim
+ * separates silhouettes from the background. Exposure compensates for the removed fill.
+ */
+const SHAPE = { key: 1.4, fill: 0.55, rim: 1.9, hemi: 0.45, ambient: 0.4, env: 0.7, exposure: 1.1 }
+
+/** Soft key-light shadows on every opaque mesh (contact shadows give the strongest depth cue). */
+function enableShadows(scene: THREE.Scene) {
+  scene.traverse((o) => {
+    const mesh = o as THREE.Mesh
+    if (!mesh.isMesh) return
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+    const opaque = mats.every((mm) => mm && !mm.transparent && !(mm as THREE.MeshBasicMaterial).isMeshBasicMaterial)
+    // Large enclosing shells (cell membrane, nuclear shell, envelope) only receive, so they never black out interiors.
+    mesh.castShadow = opaque && !mesh.userData.noCast
+    mesh.receiveShadow = opaque
+  })
+}
+
 /** One shared key / fill / rim / hemisphere rig; values switch per chapter look. */
 function Rig() {
   const chapter = useXState((s) => s.chapter)
@@ -70,35 +91,53 @@ function Rig() {
     const L = SCENE_LOOKS[chapter]
     if (key.current) {
       key.current.color.set(L.keyColor)
-      key.current.intensity = L.keyIntensity
+      key.current.intensity = L.keyIntensity * SHAPE.key
     }
     if (fill.current) {
       fill.current.color.set(L.fillColor)
-      fill.current.intensity = L.fillIntensity
+      fill.current.intensity = L.fillIntensity * SHAPE.fill
     }
     if (rim.current) {
       rim.current.color.set(L.rimColor)
-      rim.current.intensity = L.rimIntensity
+      rim.current.intensity = L.rimIntensity * SHAPE.rim
     }
     if (hemi.current) {
       hemi.current.color.set(L.skyColor)
       hemi.current.groundColor.set(L.groundColor)
-      hemi.current.intensity = L.hemisphereIntensity
+      hemi.current.intensity = L.hemisphereIntensity * SHAPE.hemi
     }
-    if (amb.current) amb.current.intensity = L.ambientIntensity
-    gl.toneMappingExposure = L.exposure
+    if (amb.current) amb.current.intensity = L.ambientIntensity * SHAPE.ambient
+    gl.toneMappingExposure = L.exposure * SHAPE.exposure
     const fog = scene.fog as THREE.Fog | null
     fog?.color.set(L.fogColor)
-    scene.environmentIntensity = L.envIntensity
+    scene.environmentIntensity = L.envIntensity * SHAPE.env
+    enableShadows(scene)
   }, [chapter, gl, scene])
+
+  useEffect(() => {
+    const k = key.current
+    if (!k) return
+    const cam = k.shadow.camera as THREE.OrthographicCamera
+    cam.left = -9
+    cam.right = 9
+    cam.top = 9
+    cam.bottom = -9
+    cam.near = 1
+    cam.far = 40
+    cam.updateProjectionMatrix()
+    k.shadow.mapSize.set(2048, 2048)
+    k.shadow.bias = -0.0004
+    k.shadow.normalBias = 0.03
+    k.shadow.radius = 4
+  }, [])
 
   return (
     <>
       <hemisphereLight ref={hemi} args={["#cfe3ea", "#1a2c33", 0.6]} />
       {/* Key: above, front-left. Fill: opposite front, weaker (~2.5:1). Rim: behind. */}
-      <directionalLight ref={key} position={[-6, 9, 8]} intensity={2} color="#fff3e2" />
+      <directionalLight ref={key} position={[-6, 9, 8]} intensity={2.8} color="#fff3e2" castShadow />
       <directionalLight ref={fill} position={[8, 1.5, 6]} intensity={0.8} color="#a9cfe0" />
-      <directionalLight ref={rim} position={[1, 5, -10]} intensity={0.45} color="#d8ecf5" />
+      <directionalLight ref={rim} position={[3, 6, -10]} intensity={0.9} color="#d8ecf5" />
       <ambientLight ref={amb} intensity={0.06} />
     </>
   )
@@ -112,6 +151,7 @@ export default function StageCanvas({ onReady, onLost }: { onReady: () => void; 
     <Canvas
       camera={{ fov: 36, near: 0.1, far: 200, position: [8, 5, 11] }}
       dpr={1}
+      shadows="soft"
       gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
       onCreated={({ gl }) => {
         // Single colour pipeline: sRGB inputs → linear working space → ACES → one sRGB output.

@@ -30,16 +30,16 @@ export function ProcessingScene() {
 
   const m = useMemo(
     () => ({
-      exon: mat(C.rna, { roughness: 0.45, emissiveIntensity: 0.2 }),
+      exon: mat(C.rna, { roughness: 0.42, emissiveIntensity: 0.06 }),
       intron: mat(C.intron, { roughness: 0.5, transparent: true, opacity: 1 }),
       intronAlt: mat("#8F74AE", { roughness: 0.55, transparent: true, opacity: 1 }),
-      tail: mat("#F1C88A", { roughness: 0.45, emissiveIntensity: 0.15 }),
+      tail: mat("#F1C88A", { roughness: 0.45, emissiveIntensity: 0.05 }),
       cap: mat("#E8F0EC", { roughness: 0.4 }),
     }),
     [],
   )
 
-  useHighlight("pr.exon", [m.exon], 0.42, 0.2)
+  useHighlight("pr.exon", [m.exon], 0.42, 0.06)
   useHighlight("pr.intron", [m.intron, m.intronAlt], 0.5)
   useHighlight("pr.mature", [m.cap, m.tail], 0.5)
 

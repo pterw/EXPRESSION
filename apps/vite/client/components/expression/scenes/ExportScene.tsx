@@ -94,7 +94,7 @@ export function ExportScene() {
       lip: mat("#7096AF", { roughness: 0.58 }),
       ring: mat(C.machineryAlt, { roughness: 0.58 }),
       strand: mat(C.machinery, { roughness: 0.62 }),
-      rna: mat(C.rna, { roughness: 0.45, emissiveIntensity: 0.22 }),
+      rna: mat(C.rna, { roughness: 0.42, emissiveIntensity: 0.06 }),
       carrier: mat("#7F7A99", { roughness: 0.66 }),
     }),
     [],
@@ -102,7 +102,7 @@ export function ExportScene() {
 
   useHighlight("ex.envelope", [m.outer, m.inner, m.lip], 0.35)
   useHighlight("ex.pore", [m.ring, m.strand], 0.4)
-  useHighlight("ex.mrna", [m.rna], 0.5, 0.3)
+  useHighlight("ex.mrna", [m.rna], 0.5, 0.06)
 
   const rnaRef = useRef<THREE.InstancedMesh>(null)
   const carrierRefs = useRef<(THREE.Mesh | null)[]>([])
@@ -165,8 +165,8 @@ export function ExportScene() {
 
       {/* Double nuclear envelope, fused at the pore lip; a sector is cut to show both membranes */}
       <group {...h("ex.envelope")}>
-        <mesh geometry={g.outer} material={m.outer} />
-        <mesh geometry={g.inner} material={m.inner} />
+        <mesh userData={{ noCast: true }} geometry={g.outer} material={m.outer} />
+        <mesh userData={{ noCast: true }} geometry={g.inner} material={m.inner} />
         <mesh geometry={g.lip} material={m.lip} rotation={[Math.PI / 2, 0, 0]} />
       </group>
 

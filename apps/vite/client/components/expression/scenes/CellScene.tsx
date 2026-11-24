@@ -270,7 +270,7 @@ export function CellScene() {
       featured: mat(C.machineryAlt, { roughness: 0.5 }),
       featuredSmall: mat(C.machinery, { roughness: 0.55 }),
       hit: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
-      rna: mat(C.rna, { roughness: 0.45, emissiveIntensity: 0.25 }),
+      rna: mat(C.rna, { roughness: 0.42, emissiveIntensity: 0.08 }),
       // Selection halo for small instanced structures (design-system primary teal).
       sel: new THREE.MeshBasicMaterial({ color: "#78D9D0", transparent: true, opacity: 0.55, side: THREE.BackSide, depthWrite: false }),
     }),
@@ -468,16 +468,16 @@ export function CellScene() {
       {/* Cell membrane: cutaway (two leaflets + rounded lip, open wedge) or whole translucent overview.
           In Whole mode the translucent shell is not pickable, so interior organelles stay selectable. */}
       <group visible={!whole}>
-        <mesh ref={occMembrane} geometry={g.memOuter} material={m.memOuter} {...(cut ? h("cell.membrane") : {})} raycast={cut ? undefined : noRaycast} />
-        <mesh geometry={g.memRim} material={m.memRim} {...(cut ? h("cell.membrane") : {})} raycast={cut ? undefined : noRaycast} />
-        <mesh geometry={g.memInner} material={m.memInner} {...(cut ? h("cell.cytoplasm") : {})} raycast={cut ? undefined : noRaycast} />
+        <mesh ref={occMembrane} userData={{ noCast: true }} geometry={g.memOuter} material={m.memOuter} {...(cut ? h("cell.membrane") : {})} raycast={cut ? undefined : noRaycast} />
+        <mesh userData={{ noCast: true }} geometry={g.memRim} material={m.memRim} {...(cut ? h("cell.membrane") : {})} raycast={cut ? undefined : noRaycast} />
+        <mesh userData={{ noCast: true }} geometry={g.memInner} material={m.memInner} {...(cut ? h("cell.cytoplasm") : {})} raycast={cut ? undefined : noRaycast} />
       </group>
       <mesh visible={whole} geometry={g.memWhole} material={m.memWhole} renderOrder={2} raycast={noRaycast} />
 
       {/* Nucleus: double envelope joined at a continuous cut lip; chromatin and nucleolus inside */}
       <group ref={nucRef} position={N}>
-        <mesh ref={occNucleus} geometry={g.nucOuter} material={m.nucOuter} {...h("cell.nucleus")} />
-        <mesh geometry={g.nucInner} material={m.nucInner} {...h("cell.nucleus")} />
+        <mesh ref={occNucleus} userData={{ noCast: true }} geometry={g.nucOuter} material={m.nucOuter} {...h("cell.nucleus")} />
+        <mesh userData={{ noCast: true }} geometry={g.nucInner} material={m.nucInner} {...h("cell.nucleus")} />
         <mesh geometry={g.nucRim} material={m.nucRim} {...h("cell.envelope")} />
         <mesh ref={nucleolusRef} geometry={g.nucleolus} material={m.nucleolus} position={[-0.15, 0.12, -0.15]} {...h("cell.nucleolus")} />
         <group {...h("cell.chromatin")}>

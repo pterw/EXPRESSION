@@ -270,12 +270,21 @@ export function sphereMatrix(p: THREE.Vector3, s: number, out: THREE.Matrix4) {
 }
 
 /* ---------- materials + highlight ---------- */
-/** Satin default: zero metalness, broad specular. Emissive reserved for highlight cues. */
-export function mat(color: string, o: THREE.MeshStandardMaterialParameters = {}) {
-  return new THREE.MeshStandardMaterial({
+/**
+ * Satin biological surface: zero metalness, soft clearcoat for a readable specular highlight and a
+ * light sheen that brightens grazing angles so curved forms read as volumes, not flat fills.
+ * Emissive is reserved for highlight cues.
+ */
+export function mat(color: string, o: THREE.MeshPhysicalMaterialParameters = {}): THREE.MeshStandardMaterial {
+  return new THREE.MeshPhysicalMaterial({
     color,
-    roughness: 0.62,
+    roughness: 0.55,
     metalness: 0,
+    clearcoat: 0.35,
+    clearcoatRoughness: 0.35,
+    sheen: 0.35,
+    sheenRoughness: 0.55,
+    sheenColor: new THREE.Color("#ffffff"),
     emissive: color,
     emissiveIntensity: 0,
     ...o,

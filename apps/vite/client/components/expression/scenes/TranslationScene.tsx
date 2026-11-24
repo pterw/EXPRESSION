@@ -137,11 +137,11 @@ export function TranslationScene() {
       small: mat(C.machinery, { roughness: 0.62 }),
       largeBack: mat(C.machineryAlt, { roughness: 0.58, side: THREE.DoubleSide }),
       largeFront: mat(C.machineryAlt, { roughness: 0.58, transparent: true, opacity: 1 }),
-      coding: mat(C.rna, { roughness: 0.45, emissiveIntensity: 0.22 }),
-      utr: mat("#B98E5C", { roughness: 0.52, emissiveIntensity: 0.1 }),
+      coding: mat(C.rna, { roughness: 0.42, emissiveIntensity: 0.06 }),
+      utr: mat("#B98E5C", { roughness: 0.52, emissiveIntensity: 0.03 }),
       trna: mat(C.trna, { roughness: 0.52 }),
       anticodon: mat("#5F8A76", { roughness: 0.58 }),
-      peptide: mat(C.peptide, { roughness: 0.45, emissiveIntensity: 0.1 }),
+      peptide: mat(C.peptide, { roughness: 0.42, emissiveIntensity: 0.04 }),
       factor: mat("#C9B6DD", { roughness: 0.55 }),
     }),
     [],
@@ -149,7 +149,7 @@ export function TranslationScene() {
 
   useHighlight("tl.ribosome", [m.small, m.largeBack, m.largeFront], 0.3)
   useHighlight("tl.trna", [m.trna, m.anticodon], 0.45)
-  useHighlight("tl.mrna", [m.coding, m.utr], 0.5, 0.25)
+  useHighlight("tl.mrna", [m.coding, m.utr], 0.5, 0.05)
 
   const codingRef = useRef<THREE.InstancedMesh>(null)
   const utrRef = useRef<THREE.InstancedMesh>(null)

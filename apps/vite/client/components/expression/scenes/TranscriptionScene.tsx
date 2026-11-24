@@ -96,8 +96,8 @@ export function TranscriptionScene() {
       clamp: mat(C.machineryAlt, { roughness: 0.58, transparent: true, opacity: 1 }),
       stalk: mat("#9A98BC", { roughness: 0.6 }),
       knob: mat("#8C90B0", { roughness: 0.62 }),
-      rna: mat(C.rna, { roughness: 0.45, emissiveIntensity: 0.22 }),
-      nuc: mat("#F3D29E", { roughness: 0.5, emissiveIntensity: 0.12, transparent: true, opacity: 0.9 }),
+      rna: mat(C.rna, { roughness: 0.42, emissiveIntensity: 0.06 }),
+      nuc: mat("#F3D29E", { roughness: 0.5, emissiveIntensity: 0.05, transparent: true, opacity: 0.9 }),
       histone: mat("#6E7090", { roughness: 0.8 }),
       wrap: mat(C.dna, { roughness: 0.6 }),
     }),
@@ -106,7 +106,7 @@ export function TranscriptionScene() {
 
   useHighlight("tx.pol", [m.core, m.jaw, m.clamp, m.stalk, m.knob], 0.32)
   useHighlight("tx.dna", [m.strandA, m.strandB, m.rungA, m.rungB], 0.38)
-  useHighlight("tx.rna", [m.rna], 0.45, 0.22)
+  useHighlight("tx.rna", [m.rna], 0.45, 0.06)
 
   const beadsA = useRef<THREE.InstancedMesh>(null)
   const beadsB = useRef<THREE.InstancedMesh>(null)
