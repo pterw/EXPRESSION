@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react"
 import { CHAPTERS } from "./chapters"
 
 export type ViewMode = "a" | "b"
-export type CameraKind = "init" | "chapter" | "reset"
+export type CameraKind = "init" | "chapter" | "reset" | "focus"
 
 export interface XState {
   chapter: number
@@ -10,11 +10,17 @@ export interface XState {
   guided: boolean
   views: ViewMode[]
   labels: boolean
+  /** Structure type id (metadata lookup). */
   selected: string | null
+  /** Specific instance of that type, e.g. "2" for the third mitochondrion; null for single structures. */
+  selectedInstance: string | null
   hovered: string | null
+  hoveredInstance: string | null
   cameraToken: number
   cameraKind: CameraKind
   reducedMotion: boolean
+  /** True once the WebGL stage is rendering (false in the illustrated fallback). */
+  live3d: boolean
 }
 
 const prefersReduced =
@@ -27,16 +33,19 @@ let state: XState = {
   views: CHAPTERS.map((): ViewMode => "a"),
   labels: true,
   selected: null,
+  selectedInstance: null,
   hovered: null,
+  hoveredInstance: null,
   cameraToken: 0,
   cameraKind: "init",
   reducedMotion: prefersReduced,
+  live3d: false,
 }
 
 // Single shared playhead for the current chapter (0–1). Not React state: read in rAF/useFrame.
 let progress = 0
 let dwell = 0
-const DWELL_SECONDS = 1.4
+export const DWELL_SECONDS = 1.5
 const LAST = CHAPTERS.length - 1
 
 const listeners = new Set<() => void>()
@@ -74,12 +83,17 @@ function enterChapter(i: number, patch: Partial<XState>) {
   set({
     chapter: i,
     selected: null,
+    selectedInstance: null,
     hovered: null,
+    hoveredInstance: null,
     cameraToken: state.cameraToken + 1,
     cameraKind: "chapter",
     ...patch,
   })
 }
+
+export const isSelected = (s: XState, id: string, instanceKey: string | null = null) =>
+  s.selected === id && s.selectedInstance === instanceKey
 
 export const actions = {
   startJourney() {
@@ -124,18 +138,35 @@ export const actions = {
   toggleLabels() {
     set({ labels: !state.labels })
   },
-  select(id: string | null) {
+  /** Selection never changes progress or chapter. */
+  select(id: string | null, instanceKey: string | null = null) {
     if (id) actions.interrupt()
-    set({ selected: id })
+    set({ selected: id, selectedInstance: id ? instanceKey : null })
   },
-  toggleSelect(id: string) {
-    actions.select(state.selected === id ? null : id)
+  /** Same specific instance toggles off; another instance of the same type moves the selection. */
+  toggleSelect(id: string, instanceKey: string | null = null) {
+    if (isSelected(state, id, instanceKey)) actions.select(null)
+    else actions.select(id, instanceKey)
   },
-  hover(id: string | null) {
-    if (state.hovered !== id) set({ hovered: id })
+  /** Type-level toggle used by the side catalog (resolves a representative instance). */
+  toggleType(id: string, representativeKey: string | null) {
+    if (state.selected === id) actions.select(null)
+    else actions.select(id, representativeKey)
+  },
+  hover(id: string | null, instanceKey: string | null = null) {
+    const inst = id ? instanceKey : null
+    if (state.hovered !== id || state.hoveredInstance !== inst) set({ hovered: id, hoveredInstance: inst })
+  },
+  /** Explicit camera move toward the selected structure; SceneDirector validates the target. */
+  focusSelection() {
+    if (!state.selected) return
+    set({ cameraToken: state.cameraToken + 1, cameraKind: "focus" })
   },
   resetCamera() {
     set({ cameraToken: state.cameraToken + 1, cameraKind: "reset" })
+  },
+  setLive3d(v: boolean) {
+    if (state.live3d !== v) set({ live3d: v })
   },
 }
 

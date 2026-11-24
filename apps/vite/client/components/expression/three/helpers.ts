@@ -2,6 +2,7 @@ import * as THREE from "three"
 import { useFrame, type ThreeEvent } from "@react-three/fiber"
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js"
 import { actions, store } from "../store"
+import { worldVisible, type Target } from "../labels"
 
 /* ---------- seeded randomness + cheap smooth noise ---------- */
 export function rng(seed: number) {
@@ -22,6 +23,11 @@ export function noise3(x: number, y: number, z: number, seed = 0) {
   )
 }
 
+export const smoothstep = (a: number, b: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)))
+  return t * t * (3 - 2 * t)
+}
+
 /* ---------- organic blob geometry (smooth normals, optional cut) ---------- */
 export interface BlobOptions {
   detail?: number
@@ -31,7 +37,7 @@ export interface BlobOptions {
   seed?: number
   /** Radial multiplier per unit direction (carves grooves / clefts). */
   shape?: (n: THREE.Vector3) => number
-  /** Keep triangle if its centroid passes (used for cutaways and split halves). */
+  /** Keep triangle if its centroid passes (used for split halves). */
   keep?: (c: THREE.Vector3) => boolean
 }
 
@@ -68,6 +74,167 @@ export function blobGeometry(o: BlobOptions = {}) {
     g.setIndex(out)
   }
   g.computeVertexNormals()
+  g.computeBoundingSphere()
+  return g
+}
+
+/* ---------- parametric cutaway shells with clean, continuous cut edges ---------- */
+export interface ShellOptions {
+  scale: [number, number, number]
+  amp?: number
+  freq?: number
+  seed?: number
+  /** Angular wedge removed around the y axis (x = cos θ, z = sin θ). */
+  gapStart?: number
+  gapLength?: number
+  segU?: number
+  segV?: number
+  shape?: (n: THREE.Vector3) => number
+}
+
+const _sn = new THREE.Vector3()
+/** Point on the shell surface at (θ, φ), radially scaled by k (k < 1 = inner leaflet). */
+export function shellPoint(o: ShellOptions, theta: number, phi: number, k: number, out: THREE.Vector3) {
+  const { scale, amp = 0.06, freq = 1.4, seed = 1, shape } = o
+  const sp = Math.sin(phi)
+  _sn.set(Math.cos(theta) * sp, Math.cos(phi), Math.sin(theta) * sp)
+  let r = 1 + amp * noise3(_sn.x * freq, _sn.y * freq, _sn.z * freq, seed)
+  if (shape) r *= shape(_sn)
+  r *= k
+  return out.set(_sn.x * r * scale[0], _sn.y * r * scale[1], _sn.z * r * scale[2])
+}
+
+function gridIndex(segU: number, segV: number, flip: boolean) {
+  const idx: number[] = []
+  for (let u = 0; u < segU; u++) {
+    for (let v = 0; v < segV; v++) {
+      const a = u * (segV + 1) + v
+      const b = a + segV + 1
+      if (flip) idx.push(a, a + 1, b, b, a + 1, b + 1)
+      else idx.push(a, b, a + 1, b, b + 1, a + 1)
+    }
+  }
+  return idx
+}
+
+/** One leaflet of a cut shell (outer if flip=false; inner faces inward if flip=true). */
+export function shellGeometry(o: ShellOptions, k = 1, flip = false) {
+  const { gapStart = 0, gapLength = 0, segU = 96, segV = 64 } = o
+  const t0 = gapStart + gapLength
+  const tl = Math.PI * 2 - gapLength
+  const pos = new Float32Array((segU + 1) * (segV + 1) * 3)
+  const p = new THREE.Vector3()
+  let i = 0
+  for (let u = 0; u <= segU; u++) {
+    const th = t0 + (tl * u) / segU
+    for (let v = 0; v <= segV; v++) {
+      shellPoint(o, th, (Math.PI * v) / segV, k, p)
+      pos[i++] = p.x
+      pos[i++] = p.y
+      pos[i++] = p.z
+    }
+  }
+  let g: THREE.BufferGeometry = new THREE.BufferGeometry()
+  g.setAttribute("position", new THREE.BufferAttribute(pos, 3))
+  g.setIndex(gridIndex(segU, segV, flip))
+  if (gapLength === 0) g = mergeVertices(g, 1e-5) // close the seam on whole shells
+  g.computeVertexNormals()
+  g.computeBoundingSphere()
+  return g
+}
+
+/** Rounded lip joining outer (k=1) and inner (kIn) leaflets along both cut meridians. */
+export function shellRimGeometry(o: ShellOptions, kIn: number, rows = 6) {
+  const { gapStart = 0, gapLength = 0, segV = 64 } = o
+  const edges = [
+    { th: gapStart, dir: 1 },
+    { th: gapStart + gapLength, dir: -1 },
+  ]
+  const positions: number[] = []
+  const index: number[] = []
+  const A = new THREE.Vector3()
+  const B = new THREE.Vector3()
+  const T = new THREE.Vector3()
+  const P = new THREE.Vector3()
+  let base = 0
+  for (const e of edges) {
+    for (let v = 0; v <= segV; v++) {
+      const phi = (Math.PI * v) / segV
+      shellPoint(o, e.th, phi, 1, A)
+      shellPoint(o, e.th, phi, kIn, B)
+      shellPoint(o, e.th - e.dir * 0.03, phi, (1 + kIn) / 2, T)
+      T.sub(P.addVectors(A, B).multiplyScalar(0.5))
+      if (T.lengthSq() > 1e-10) T.normalize()
+      const w = A.distanceTo(B) * 0.5
+      for (let r = 0; r <= rows; r++) {
+        const t = r / rows
+        P.lerpVectors(A, B, t).addScaledVector(T, Math.sin(Math.PI * t) * w)
+        positions.push(P.x, P.y, P.z)
+      }
+    }
+    for (let v = 0; v < segV; v++) {
+      for (let r = 0; r < rows; r++) {
+        const a = base + v * (rows + 1) + r
+        const b = a + rows + 1
+        if (e.dir > 0) index.push(a, a + 1, b, b, a + 1, b + 1)
+        else index.push(a, b, a + 1, b, b + 1, a + 1)
+      }
+    }
+    base += (segV + 1) * (rows + 1)
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3))
+  g.setIndex(index)
+  g.computeVertexNormals()
+  g.computeBoundingSphere()
+  return g
+}
+
+/**
+ * Closed "pillow" sheet with rounded edges: a mid-surface offset ±thickness·profile along its normal.
+ * profile should reach 0 on the parameter boundary so both faces meet in a soft rim.
+ */
+export function pillowGeometry(
+  mid: (u: number, v: number, out: THREE.Vector3) => void,
+  profile: (u: number, v: number) => number,
+  thickness: number,
+  segU = 48,
+  segV = 16,
+) {
+  const P = new THREE.Vector3()
+  const Pu = new THREE.Vector3()
+  const Pv = new THREE.Vector3()
+  const N = new THREE.Vector3()
+  const pos: number[] = []
+  const e = 1e-3
+  for (const side of [1, -1]) {
+    for (let iu = 0; iu <= segU; iu++) {
+      for (let iv = 0; iv <= segV; iv++) {
+        const u = iu / segU
+        const v = iv / segV
+        mid(Math.min(1, u + e), v, Pu)
+        mid(Math.max(0, u - e), v, N)
+        Pu.sub(N)
+        mid(u, Math.min(1, v + e), Pv)
+        mid(u, Math.max(0, v - e), N)
+        Pv.sub(N)
+        N.crossVectors(Pu, Pv)
+        if (N.lengthSq() > 1e-14) N.normalize()
+        mid(u, v, P)
+        P.addScaledVector(N, side * thickness * profile(u, v))
+        pos.push(P.x, P.y, P.z)
+      }
+    }
+  }
+  const n = (segU + 1) * (segV + 1)
+  const idx: number[] = [...gridIndex(segU, segV, false)]
+  for (const k of gridIndex(segU, segV, true)) idx.push(k + n)
+  let g: THREE.BufferGeometry = new THREE.BufferGeometry()
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3))
+  g.setIndex(idx)
+  g = mergeVertices(g, 1e-4)
+  g.computeVertexNormals()
+  g.computeBoundingSphere()
   return g
 }
 
@@ -103,6 +270,7 @@ export function sphereMatrix(p: THREE.Vector3, s: number, out: THREE.Matrix4) {
 }
 
 /* ---------- materials + highlight ---------- */
+/** Satin default: zero metalness, broad specular. Emissive reserved for highlight cues. */
 export function mat(color: string, o: THREE.MeshStandardMaterialParameters = {}) {
   return new THREE.MeshStandardMaterial({
     color,
@@ -114,11 +282,22 @@ export function mat(color: string, o: THREE.MeshStandardMaterialParameters = {})
   })
 }
 
-/** Hover/selection cue: lifts emissive on the structure's materials (plus label border in DOM). */
-export function useHighlight(id: string, mats: THREE.MeshStandardMaterial[], amount = 0.42, base = 0) {
+/**
+ * Hover/selection cue: lifts emissive on the structure's materials.
+ * instanceKey undefined → any instance of the type; otherwise only that specific instance.
+ */
+export function useHighlight(
+  id: string,
+  mats: THREE.MeshStandardMaterial[],
+  amount = 0.42,
+  base = 0,
+  instanceKey?: string | null,
+) {
   useFrame((_, dt) => {
     const s = store.get()
-    const on = s.hovered === id || s.selected === id
+    const match = (sid: string | null, inst: string | null) =>
+      sid === id && (instanceKey === undefined || inst === instanceKey)
+    const on = match(s.hovered, s.hoveredInstance) || match(s.selected, s.selectedInstance)
     const target = base + (on ? amount : 0)
     const k = Math.min(1, dt * 10)
     for (const m of mats) m.emissiveIntensity += (target - m.emissiveIntensity) * k
@@ -131,24 +310,72 @@ export function fadeMaterial(m: THREE.MeshStandardMaterial, target: number, dt: 
   m.depthWrite = m.opacity > 0.9
 }
 
-export function hotspotHandlers(id: string, navigate?: number) {
+export type PickEvent = ThreeEvent<PointerEvent> | ThreeEvent<MouseEvent>
+type InstanceOf = (e: PickEvent) => string | null
+
+/** Pointer handlers: hover shows a tag, click selects (never navigates). Drags (>5px) are ignored. */
+export function hotspotHandlers(id: string, instanceOf?: InstanceOf | string | null) {
+  const inst = (e: PickEvent) => (typeof instanceOf === "function" ? instanceOf(e) : (instanceOf ?? null))
   return {
     onPointerOver: (e: ThreeEvent<PointerEvent>) => {
       e.stopPropagation()
-      actions.hover(id)
+      actions.hover(id, inst(e))
       document.body.style.cursor = "pointer"
     },
-    onPointerOut: () => {
-      if (store.get().hovered === id) actions.hover(null)
+    onPointerOut: (e: ThreeEvent<PointerEvent>) => {
+      const s = store.get()
+      if (s.hovered === id && s.hoveredInstance === inst(e)) actions.hover(null)
       document.body.style.cursor = ""
     },
     onClick: (e: ThreeEvent<MouseEvent>) => {
       e.stopPropagation()
       if (e.delta > 5) return // was a drag, not a click
-      if (navigate !== undefined) actions.goTo(navigate)
-      else actions.toggleSelect(id)
+      actions.toggleSelect(id, inst(e))
     },
   }
 }
 
 export const noRaycast = () => null
+
+/* ---------- live-transform targets for labels and focus ---------- */
+const _m4 = new THREE.Matrix4()
+const _lift = new THREE.Vector3()
+
+export function objectTarget(get: () => THREE.Object3D | null | undefined, radius: number, lift = radius): Target {
+  return {
+    focusRadius: radius,
+    getWorldPosition: (out) => {
+      const o = get()
+      return o ? o.getWorldPosition(out) : out.set(0, -999, 0)
+    },
+    getLabelPosition: (out) => {
+      const o = get()
+      if (!o) return out.set(0, -999, 0)
+      return o.getWorldPosition(out).add(_lift.set(0, lift, 0))
+    },
+    isVisible: () => {
+      const o = get()
+      return !!o && worldVisible(o)
+    },
+  }
+}
+
+export function instancedTarget(get: () => THREE.InstancedMesh | null | undefined, index: number, radius: number): Target {
+  const world = (out: THREE.Vector3) => {
+    const m = get()
+    if (!m || index >= m.count) return out.set(0, -999, 0)
+    m.updateWorldMatrix(true, false)
+    m.getMatrixAt(index, _m4)
+    _m4.premultiply(m.matrixWorld)
+    return out.setFromMatrixPosition(_m4)
+  }
+  return {
+    focusRadius: radius,
+    getWorldPosition: world,
+    getLabelPosition: (out) => world(out).add(_lift.set(0, radius * 1.4, 0)),
+    isVisible: () => {
+      const m = get()
+      return !!m && index < m.count && worldVisible(m)
+    },
+  }
+}

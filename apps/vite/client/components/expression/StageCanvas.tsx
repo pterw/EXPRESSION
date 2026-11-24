@@ -1,63 +1,146 @@
-import { useEffect } from "react"
+import { useEffect, useRef } from "react"
 import { Canvas, useThree } from "@react-three/fiber"
+import * as THREE from "three"
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js"
 import { SceneDirector } from "./SceneDirector"
 import { LabelProjector } from "./LabelProjector"
+import { SceneAtmosphere } from "./SceneAtmosphere"
 import { CellScene } from "./scenes/CellScene"
 import { TranscriptionScene } from "./scenes/TranscriptionScene"
 import { ProcessingScene } from "./scenes/ProcessingScene"
 import { ExportScene } from "./scenes/ExportScene"
 import { TranslationScene } from "./scenes/TranslationScene"
+import { useXState } from "./store"
+import { SCENE_LOOKS } from "./three/visuals"
 
-/** Caps render resolution from the measured stage pixel area (DOM stays crisp). */
+/**
+ * Soft pixel budget from the measured stage: d = min(device, cap, max(0.7, √(3M / area))).
+ * The 0.7 floor means very large stages may exceed 3M pixels slightly; never above device DPR.
+ */
 function DprManager() {
   const size = useThree((s) => s.size)
   const setDpr = useThree((s) => s.setDpr)
+  const viewportDpr = useThree((s) => s.viewport.dpr)
   useEffect(() => {
     const device = window.devicePixelRatio || 1
     const area = Math.max(1, size.width * size.height)
-    let d = size.width < 768 ? 1 : Math.min(device, 1.5)
-    if (area * d * d > 3e6) d = Math.max(0.75, Math.sqrt(3e6 / area))
-    setDpr(d)
-  }, [size.width, size.height, setDpr])
+    const cap = size.width < 768 ? 1 : 1.5
+    const d = Math.min(device, cap, Math.max(0.7, Math.sqrt(3e6 / area)))
+    if (Math.abs(d - viewportDpr) > 0.01) setDpr(d)
+  }, [size.width, size.height, setDpr, viewportDpr])
   return null
 }
 
-function Lights() {
+/** Locally generated soft environment for broad specular response (no network fetch). */
+function LocalEnvironment() {
+  const gl = useThree((s) => s.gl)
+  const scene = useThree((s) => s.scene)
+  useEffect(() => {
+    let target: THREE.WebGLRenderTarget | null = null
+    const pmrem = new THREE.PMREMGenerator(gl)
+    const room = new RoomEnvironment()
+    try {
+      target = pmrem.fromScene(room, 0.04)
+      scene.environment = target.texture
+    } catch {
+      scene.environment = null
+    }
+    ;(room as unknown as { dispose?: () => void }).dispose?.()
+    pmrem.dispose()
+    return () => {
+      if (target && scene.environment === target.texture) scene.environment = null
+      target?.dispose()
+    }
+  }, [gl, scene])
+  return null
+}
+
+/** One shared key / fill / rim / hemisphere rig; values switch per chapter look. */
+function Rig() {
+  const chapter = useXState((s) => s.chapter)
+  const gl = useThree((s) => s.gl)
+  const scene = useThree((s) => s.scene)
+  const key = useRef<THREE.DirectionalLight>(null)
+  const fill = useRef<THREE.DirectionalLight>(null)
+  const rim = useRef<THREE.DirectionalLight>(null)
+  const hemi = useRef<THREE.HemisphereLight>(null)
+  const amb = useRef<THREE.AmbientLight>(null)
+
+  useEffect(() => {
+    const L = SCENE_LOOKS[chapter]
+    if (key.current) {
+      key.current.color.set(L.keyColor)
+      key.current.intensity = L.keyIntensity
+    }
+    if (fill.current) {
+      fill.current.color.set(L.fillColor)
+      fill.current.intensity = L.fillIntensity
+    }
+    if (rim.current) {
+      rim.current.color.set(L.rimColor)
+      rim.current.intensity = L.rimIntensity
+    }
+    if (hemi.current) {
+      hemi.current.color.set(L.skyColor)
+      hemi.current.groundColor.set(L.groundColor)
+      hemi.current.intensity = L.hemisphereIntensity
+    }
+    if (amb.current) amb.current.intensity = L.ambientIntensity
+    gl.toneMappingExposure = L.exposure
+    const fog = scene.fog as THREE.Fog | null
+    fog?.color.set(L.fogColor)
+    scene.environmentIntensity = L.envIntensity
+  }, [chapter, gl, scene])
+
   return (
     <>
-      <hemisphereLight args={["#cfe3ea", "#0a1218", 0.6]} />
-      <directionalLight position={[6, 9, 7]} intensity={2.1} color="#fff3e2" />
-      <directionalLight position={[-8, 2, -5]} intensity={0.8} color="#86b4d6" />
-      <ambientLight intensity={0.12} />
+      <hemisphereLight ref={hemi} args={["#cfe3ea", "#1a2c33", 0.6]} />
+      {/* Key: above, front-left. Fill: opposite front, weaker (~2.5:1). Rim: behind. */}
+      <directionalLight ref={key} position={[-6, 9, 8]} intensity={2} color="#fff3e2" />
+      <directionalLight ref={fill} position={[8, 1.5, 6]} intensity={0.8} color="#a9cfe0" />
+      <directionalLight ref={rim} position={[1, 5, -10]} intensity={0.45} color="#d8ecf5" />
+      <ambientLight ref={amb} intensity={0.06} />
     </>
   )
 }
 
 export default function StageCanvas({ onReady, onLost }: { onReady: () => void; onLost: () => void }) {
+  const cleanup = useRef<(() => void) | null>(null)
+  useEffect(() => () => cleanup.current?.(), [])
+
   return (
     <Canvas
       camera={{ fov: 36, near: 0.1, far: 200, position: [8, 5, 11] }}
       dpr={1}
       gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
       onCreated={({ gl }) => {
+        // Single colour pipeline: sRGB inputs → linear working space → ACES → one sRGB output.
+        gl.toneMapping = THREE.ACESFilmicToneMapping
+        gl.outputColorSpace = THREE.SRGBColorSpace
         gl.setClearColor(0x000000, 0)
-        gl.domElement.addEventListener("webglcontextlost", (e) => {
+        const el = gl.domElement
+        const lost = (e: Event) => {
           e.preventDefault()
           onLost()
-        })
+        }
+        cleanup.current?.()
+        el.addEventListener("webglcontextlost", lost)
+        cleanup.current = () => el.removeEventListener("webglcontextlost", lost)
         onReady()
       }}
     >
-      <fog attach="fog" args={["#080F16", 14, 40]} />
-      <Lights />
+      <fog attach="fog" args={["#C6DAD5", 14, 40]} />
+      <LocalEnvironment />
+      <Rig />
       <DprManager />
       <SceneDirector />
-      <LabelProjector />
+      <SceneAtmosphere />
       <CellScene />
       <TranscriptionScene />
       <ProcessingScene />
       <ExportScene />
       <TranslationScene />
+      <LabelProjector />
     </Canvas>
   )
 }

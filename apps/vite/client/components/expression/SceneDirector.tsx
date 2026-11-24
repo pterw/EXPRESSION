@@ -2,29 +2,33 @@ import { useEffect, useRef, type ElementRef } from "react"
 import { useFrame, useThree } from "@react-three/fiber"
 import { OrbitControls } from "@react-three/drei"
 import * as THREE from "three"
+import { resolveTarget } from "./labels"
 import { actions, store, useXState } from "./store"
 import { ease } from "./timeline"
 
 type V3 = [number, number, number]
-interface Preset {
+export interface Preset {
   target: V3
   dir: V3
-  /** Half extents [width, height] of the hero subject to keep inside the safe frame. */
+  /** Half extents [width, height] of the foreground hero to keep inside the safe frame. */
   half: [number, number]
   polar: [number, number]
+  /** Closest allowed orbit distance as a fraction of the fitted distance. */
+  minK: number
 }
 
-// Designed framing per chapter; distance is derived from the measured stage aspect.
+// Authored framing per chapter (hero bounds only, never distant atmosphere).
 export const PRESETS: Preset[] = [
-  { target: [-0.15, -0.05, 0], dir: [0.95, 0.6, 1.15], half: [4.3, 3.3], polar: [0.2, 2.5] },
-  { target: [0, 0.35, 0], dir: [0.2, 0.32, 1], half: [4.4, 2.5], polar: [0.3, 2.4] },
-  { target: [0, 0.45, 0], dir: [0.05, 0.28, 1], half: [4.9, 1.9], polar: [0.35, 2.3] },
-  { target: [0.3, 0.1, 0], dir: [0.62, 0.58, 1], half: [4.2, 3.2], polar: [0.35, 1.45] },
-  { target: [0.15, 0.85, 0], dir: [0.45, 0.3, 1], half: [3.4, 2.4], polar: [0.3, 2.3] },
+  { target: [-0.1, -0.05, 0], dir: [0.95, 0.6, 1.15], half: [4.2, 3.0], polar: [0.2, 2.6], minK: 0.22 },
+  { target: [0, 0.3, 0], dir: [0.2, 0.3, 1], half: [3.9, 2.3], polar: [0.3, 2.5], minK: 0.35 },
+  { target: [0, 0.45, 0], dir: [0.05, 0.28, 1], half: [4.6, 1.9], polar: [0.35, 2.4], minK: 0.35 },
+  { target: [0.3, 0.1, 0], dir: [0.62, 0.58, 1], half: [4.0, 3.1], polar: [0.3, 2.3], minK: 0.35 },
+  { target: [0.15, 1.1, 0], dir: [0.45, 0.3, 1], half: [3.5, 2.7], polar: [0.3, 2.4], minK: 0.35 },
 ]
 
-function fitDistance(p: Preset, cam: THREE.PerspectiveCamera, aspect: number) {
-  const t = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2)
+/** Distance so half extents fit 68% of height and 80% of width; monotone in aspect (narrower ⇒ farther). */
+export function fitDistance(p: Pick<Preset, "half">, fovDeg: number, aspect: number) {
+  const t = Math.tan(THREE.MathUtils.degToRad(fovDeg) / 2)
   return Math.max(p.half[1] / (t * 0.68), p.half[0] / (t * Math.max(aspect, 0.25) * 0.8))
 }
 
@@ -39,8 +43,10 @@ interface Tween {
 
 const _offA = new THREE.Vector3()
 const _offB = new THREE.Vector3()
+const _dirB = new THREE.Vector3()
 const _dir = new THREE.Vector3()
 const _tgt = new THREE.Vector3()
+const _home = new THREE.Vector3()
 
 export function SceneDirector() {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
@@ -57,29 +63,50 @@ export function SceneDirector() {
   const applyLimits = (d: number, p: Preset) => {
     const c = ctl.current
     if (!c) return
-    c.minDistance = d * 0.4
+    c.minDistance = d * p.minK
     c.maxDistance = d * 1.9
     c.minPolarAngle = p.polar[0]
     c.maxPolarAngle = p.polar[1]
     const fog = scene.fog as THREE.Fog | null
     if (fog) {
-      fog.near = d * 0.9
-      fog.far = d * 2.9
+      // Fog only softens what lies well behind the subject at any valid zoom.
+      fog.near = d * 1.05
+      fog.far = d * 3.2
     }
   }
 
-  // Chapter change / reset: designed framing with a short dolly (or a cut under reduced motion).
+  // Chapter change / reset / focus. The latest token always wins and replaces any tween.
   useEffect(() => {
     const c = ctl.current
     if (!c) return
     const p = PRESETS[chapter]
-    const d = fitDistance(p, camera, size.width / Math.max(1, size.height))
+    const d = fitDistance(p, camera.fov, size.width / Math.max(1, size.height))
     fit.current = d
     applyLimits(d, p)
+    const { cameraKind, reducedMotion, selected, selectedInstance } = store.get()
+
+    if (cameraKind === "focus") {
+      const t = selected ? resolveTarget(selected, selectedInstance) : undefined
+      if (!t || !t.isVisible()) return
+      const centre = t.getWorldPosition(new THREE.Vector3())
+      const dir = camera.position.clone().sub(c.target).normalize()
+      const tanH = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)
+      const dist = THREE.MathUtils.clamp(t.focusRadius / (tanH * 0.45), c.minDistance * 1.02, c.maxDistance)
+      const pos = centre.clone().addScaledVector(dir, dist)
+      if (reducedMotion) {
+        tween.current = null
+        camera.position.copy(pos)
+        c.target.copy(centre)
+        c.update()
+        return
+      }
+      tween.current = { fp: camera.position.clone(), tp: pos, ft: c.target.clone(), tt: centre, t0: performance.now(), dur: 700 }
+      return
+    }
+
     const target = new THREE.Vector3(...p.target)
     const dir = new THREE.Vector3(...p.dir).normalize()
     const pos = target.clone().addScaledVector(dir, d)
-    const { cameraKind, reducedMotion } = store.get()
     if (cameraKind === "init" || reducedMotion) {
       tween.current = null
       camera.position.copy(pos)
@@ -102,40 +129,60 @@ export function SceneDirector() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chapter, token])
 
-  // Stage resize: keep the user's orbit, rescale distance to the new aspect.
+  // Stage resize: keep the user's orbit direction, rescale distance; rebase an in-flight tween too.
   useEffect(() => {
     const c = ctl.current
     if (!c) return
     const p = PRESETS[store.get().chapter]
-    const d = fitDistance(p, camera, size.width / Math.max(1, size.height))
+    const d = fitDistance(p, camera.fov, size.width / Math.max(1, size.height))
     const prev = fit.current
     fit.current = d
     applyLimits(d, p)
-    if (prev > 0 && !tween.current && !dragging.current && Math.abs(d - prev) > 1e-3) {
-      const off = camera.position.clone().sub(c.target).multiplyScalar(d / prev)
-      camera.position.copy(c.target).add(off)
-      c.update()
+    if (!(prev > 0) || Math.abs(d - prev) < 1e-3 || dragging.current) return
+    const k = d / prev
+    const tw = tween.current
+    if (tw) {
+      tw.tp.sub(tw.tt).multiplyScalar(k).add(tw.tt)
+      return
     }
+    const off = camera.position.clone().sub(c.target).multiplyScalar(k)
+    camera.position.copy(c.target).add(off)
+    c.update()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [size.width, size.height])
 
   useFrame(() => {
-    const tw = tween.current
     const c = ctl.current
-    if (!tw || !c) return
-    const t = Math.min(1, (performance.now() - tw.t0) / tw.dur)
-    const e = ease(t)
-    _offA.subVectors(tw.fp, tw.ft)
-    _offB.subVectors(tw.tp, tw.tt)
-    const len = THREE.MathUtils.lerp(_offA.length(), _offB.length(), e)
-    _dir.copy(_offA).normalize().lerp(_offB.clone().normalize(), e)
-    if (_dir.lengthSq() < 1e-6) _dir.copy(_offB).normalize()
-    _dir.normalize()
-    _tgt.lerpVectors(tw.ft, tw.tt, e)
-    c.target.copy(_tgt)
-    camera.position.copy(_tgt).addScaledVector(_dir, len)
-    c.update()
-    if (t >= 1) tween.current = null
+    if (!c) return
+    const tw = tween.current
+    if (tw) {
+      const t = Math.min(1, (performance.now() - tw.t0) / tw.dur)
+      const e = ease(t)
+      _offA.subVectors(tw.fp, tw.ft)
+      _offB.subVectors(tw.tp, tw.tt)
+      const len = THREE.MathUtils.lerp(_offA.length(), _offB.length(), e)
+      _dirB.copy(_offB).normalize()
+      _dir.copy(_offA).normalize().lerp(_dirB, e)
+      if (_dir.lengthSq() < 1e-6) _dir.copy(_dirB)
+      _dir.normalize()
+      _tgt.lerpVectors(tw.ft, tw.tt, e)
+      c.target.copy(_tgt)
+      camera.position.copy(_tgt).addScaledVector(_dir, len)
+      c.update()
+      if (t >= 1) tween.current = null
+      return
+    }
+    // Keep panning bounded so Reset is always an easy way home.
+    const p = PRESETS[store.get().chapter]
+    _home.set(...p.target)
+    const limit = Math.max(fit.current * 0.55, 3)
+    _offA.subVectors(c.target, _home)
+    const over = _offA.length() - limit
+    if (over > 0) {
+      _offA.setLength(over)
+      c.target.sub(_offA)
+      camera.position.sub(_offA)
+    }
   })
 
   return (

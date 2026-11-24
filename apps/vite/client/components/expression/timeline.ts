@@ -25,6 +25,18 @@ export function tlShift(p: number) {
 }
 export const tlRelease = (p: number) => ease(seg(p, 0.86, 1))
 
+// Termination (after the fourth cycle ends at 0.76): stop codon in the A site, a release factor
+// binds, the chain is freed, and the two remaining tRNAs leave. No amino acid for the stop codon.
+export const TL_CYCLES_END = CYCLE_START + 4 * CYCLE_LEN
+export const tlFactorIn = (p: number) => easeOut(seg(p, 0.8, 0.88))
+export const tlFactorOut = (p: number) => ease(seg(p, 0.95, 1))
+/** Departure of the tRNA left in the E site (j = 3) and the P site (j = 4). */
+export const tlTerminalExit = (j: number, p: number) =>
+  j === 3 ? ease(seg(p, 0.84, 0.94)) : j === 4 ? ease(seg(p, 0.9, 0.99)) : 0
+
+/** Codon index currently in the P site (0 = AUG initiator). */
+export const pSiteCodon = (p: number) => Math.min(4, Math.round(tlShift(p)))
+
 /** Index (0–5) of the codon currently in the reading (A) position. */
 export const readingCodon = (p: number) => Math.min(5, Math.round(tlShift(p)) + 1)
 

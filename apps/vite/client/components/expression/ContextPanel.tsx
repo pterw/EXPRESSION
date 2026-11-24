@@ -1,23 +1,30 @@
-import { ArrowRight, Crosshair, RotateCcw, Home, X } from "lucide-react"
-import { CHAPTERS, END_COPY } from "./chapters"
+import { useEffect, useState } from "react"
+import { ArrowRight, ChevronDown, ChevronRight, Crosshair, Home, RotateCcw, X } from "lucide-react"
+import { CHAPTERS, END_COPY, type Hotspot } from "./chapters"
+import { canFocus, representative } from "./labels"
 import { actions, useProgress, useXState } from "./store"
-import { CODONS, readingCodon } from "./timeline"
+import { CODONS, pSiteCodon, readingCodon } from "./timeline"
 
 function CodonStrip() {
-  const idx = useProgress(readingCodon)
+  const aIdx = useProgress(readingCodon)
+  const pIdx = useProgress(pSiteCodon)
   return (
     <details className="rounded-lg border border-border bg-background/40 p-ds-md">
       <summary className="cursor-pointer font-label text-label font-medium text-foreground">Show codons</summary>
-      <p className="mt-ds-sm font-body text-sm text-muted-foreground">Illustrative fragment, read three letters at a time.</p>
+      <p className="mt-ds-sm font-body text-sm text-muted-foreground">
+        Illustrative fragment, read 5′→3′ three letters at a time. P holds the growing chain; A receives the next tRNA.
+      </p>
       <ol className="mt-ds-sm grid grid-cols-6 gap-1">
         {CODONS.map((c, i) => (
           <li
             key={c.codon}
-            data-active={i === idx}
-            className="flex flex-col items-center gap-0.5 rounded-md border border-transparent py-ds-xs data-[active=true]:border-ring data-[active=true]:bg-accent"
+            data-active={i === aIdx}
+            data-site={i === pIdx ? "P" : undefined}
+            className="flex flex-col items-center gap-0.5 rounded-md border border-transparent py-ds-xs data-[active=true]:border-primary data-[active=true]:bg-accent data-[site=P]:border-border data-[site=P]:bg-secondary"
           >
             <span className="font-caption text-caption text-[hsl(36.6_83.2%_64.9%)]">{c.codon}</span>
             <span className="font-caption text-xs text-muted-foreground">{c.aa}</span>
+            <span className="font-caption text-[11px] leading-none text-primary">{i === pIdx ? "P" : i === aIdx ? "A" : "·"}</span>
           </li>
         ))}
       </ol>
@@ -25,38 +32,148 @@ function CodonStrip() {
   )
 }
 
+function instanceNote(id: string, inst: string | null) {
+  if (id === "cell.ribosome") {
+    if (inst?.startsWith("er-")) return "This ribosome is bound to rough ER. The journey follows a free ribosome in the cytoplasm instead."
+    if (inst?.startsWith("free-")) return "A free ribosome in the cytoplasm."
+    return "The featured free ribosome, enlarged for visibility. The journey ends here."
+  }
+  if (inst && (id === "cell.mitochondria" || id === "cell.pore" || id === "cell.vesicle")) return "One of several in this cell."
+  return null
+}
+
+function SelectedCard({ sel, instance }: { sel: Hotspot; instance: string | null }) {
+  const live3d = useXState((s) => s.live3d)
+  const [hint, setHint] = useState<string | null>(null)
+  useEffect(() => setHint(null), [sel.id, instance])
+  const note = instanceNote(sel.id, instance)
+
+  return (
+    <div className="flex flex-col gap-ds-sm rounded-lg border border-primary/50 bg-background/50 p-ds-md">
+      <div className="flex items-center justify-between gap-ds-sm">
+        <h4 className="font-heading text-label font-semibold text-foreground">{sel.name}</h4>
+        <button
+          type="button"
+          className="ds-button min-h-10 px-ds-sm text-muted-foreground hover:bg-accent"
+          aria-label="Clear selection"
+          onClick={() => actions.select(null)}
+        >
+          <X className="size-4" aria-hidden />
+        </button>
+      </div>
+      <p className="font-body text-sm leading-normal text-foreground">{sel.description}</p>
+      {note && <p className="font-body text-sm leading-normal text-muted-foreground">{note}</p>}
+      <div className="flex flex-wrap gap-ds-sm">
+        {live3d && (
+          <button
+            type="button"
+            className="ds-button ds-button-secondary min-h-10"
+            onClick={() => {
+              if (canFocus(sel.id, instance)) {
+                setHint(null)
+                actions.focusSelection()
+              } else {
+                setHint("Not visible right now. Try the other view, or move the playhead to when it appears.")
+              }
+            }}
+          >
+            <Crosshair className="size-4" aria-hidden />
+            Focus structure
+          </button>
+        )}
+        {sel.cta && (
+          <button type="button" className="ds-button ds-button-secondary min-h-10" onClick={() => actions.goTo(sel.cta!.chapter)}>
+            {sel.cta.label}
+            <ArrowRight className="size-4" aria-hidden />
+          </button>
+        )}
+      </div>
+      {hint && <p className="font-body text-sm leading-normal text-muted-foreground">{hint}</p>}
+    </div>
+  )
+}
+
 export function ContextPanel() {
   const chapter = useXState((s) => s.chapter)
   const selected = useXState((s) => s.selected)
+  const selectedInstance = useXState((s) => s.selectedInstance)
   const atEnd = useProgress((p) => p >= 0.97)
+  const [expanded, setExpanded] = useState(false)
   const ch = CHAPTERS[chapter]
   const sel = ch.hotspots.find((h) => h.id === selected)
   const ended = chapter === CHAPTERS.length - 1 && atEnd
+  const isCell = chapter === 0
+  const chips = isCell && !expanded ? ch.hotspots.filter((h) => h.primary || h.id === selected) : ch.hotspots
+  const dna = ch.flow.includes("dna")
+  const rna = ch.flow.includes("rna")
+  const protein = ch.flow.includes("protein")
+
+  useEffect(() => setExpanded(false), [chapter])
 
   return (
-    <aside className="xp-context flex flex-col gap-ds-lg rounded-lg border border-border bg-card/80 p-ds-lg" aria-labelledby="xp-question">
+    <aside className="xp-context flex flex-col gap-ds-lg rounded-xl border border-border bg-card/80 p-ds-lg" aria-labelledby="xp-question">
       <p className="sr-only" aria-live="polite">
         Chapter {chapter + 1} of {CHAPTERS.length}: {ch.name}
       </p>
 
       <div className="flex items-center justify-between gap-ds-sm border-b border-border pb-ds-sm">
         <p className="font-caption text-caption text-primary">{ch.number} / 05</p>
-        <p className="truncate font-caption text-caption text-muted-foreground">{ch.location}</p>
+        <nav aria-label="Location" className="flex min-w-0 items-center gap-ds-xs">
+          {chapter > 0 && (
+            <>
+              <button
+                type="button"
+                onClick={() => actions.goTo(0)}
+                className="rounded-sm font-caption text-caption text-muted-foreground underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                Cell
+              </button>
+              <ChevronRight className="size-3 shrink-0 text-muted-foreground" aria-hidden />
+            </>
+          )}
+          <p className="truncate font-caption text-caption text-muted-foreground">{ch.location}</p>
+        </nav>
       </div>
 
       <div className="flex flex-col gap-ds-sm">
-        <p className="font-label text-label font-medium text-muted-foreground">{ch.name}</p>
+        <p className="font-label text-label font-medium text-muted-foreground">
+          {ch.name} · {ch.subtitle}
+        </p>
         <h2
           id="xp-question"
-          className="font-heading text-[length:clamp(1.125rem,1rem+0.35vw,1.75rem)] font-semibold leading-[1.15] tracking-[-0.025em] text-foreground"
+          className="font-heading text-[length:clamp(1.5rem,1.12rem+0.8vw,2.35rem)] font-bold leading-[1.12] tracking-[-0.03em] text-foreground"
         >
-          {ch.question}
+          {ch.headline}
         </h2>
-        <p className="max-w-[48ch] font-body text-[length:clamp(0.875rem,0.83rem+0.16vw,1.125rem)] leading-normal text-foreground">{ch.copy}</p>
+        <p className="max-w-[48ch] font-body text-[length:clamp(0.9375rem,0.87rem+0.14vw,1.125rem)] leading-normal text-foreground">{ch.copy}</p>
         {ch.note && (
           <p className="max-w-[48ch] font-body text-[length:clamp(0.8125rem,0.78rem+0.12vw,0.9375rem)] leading-normal text-muted-foreground">{ch.note}</p>
         )}
       </div>
+
+      <ol className="flex items-center gap-ds-sm font-caption text-caption" aria-label="From gene to protein">
+        <li>
+          <span data-active={dna} className="rounded-md border border-border px-ds-sm py-ds-xs text-muted-foreground data-[active=true]:border-primary data-[active=true]:bg-accent data-[active=true]:text-foreground">
+            DNA
+          </span>
+        </li>
+        <li aria-hidden className="text-muted-foreground">
+          <ArrowRight className="size-3" />
+        </li>
+        <li>
+          <span data-active={rna} className="rounded-md border border-border px-ds-sm py-ds-xs text-muted-foreground data-[active=true]:border-primary data-[active=true]:bg-accent data-[active=true]:text-foreground">
+            RNA
+          </span>
+        </li>
+        <li aria-hidden className="text-muted-foreground">
+          <ArrowRight className="size-3" />
+        </li>
+        <li>
+          <span data-active={protein} className="rounded-md border border-border px-ds-sm py-ds-xs text-muted-foreground data-[active=true]:border-primary data-[active=true]:bg-accent data-[active=true]:text-foreground">
+            Protein
+          </span>
+        </li>
+      </ol>
 
       {ended && (
         <div className="flex flex-col gap-ds-md rounded-lg border border-[hsl(43.3_59.2%_79.8%)]/40 bg-background/50 p-ds-md">
@@ -75,57 +192,51 @@ export function ContextPanel() {
       )}
 
       <div className="flex flex-col gap-ds-sm">
-        <h3 className="font-caption text-caption text-muted-foreground">In this view</h3>
-        <ul className="flex flex-col gap-ds-xs">
-          {ch.hotspots.map((h, index) => (
+        <h3 className="font-caption text-caption tracking-[0.08em] text-muted-foreground">A CLOSER LOOK</h3>
+
+        <div aria-live="polite">
+          {sel ? (
+            <SelectedCard sel={sel} instance={selectedInstance} />
+          ) : (
+            <p className="font-body text-sm leading-normal text-muted-foreground">Select a structure here or in the model to learn what it does.</p>
+          )}
+        </div>
+
+        <ul className={isCell ? "flex flex-wrap gap-ds-xs" : "flex flex-col gap-ds-xs"}>
+          {chips.map((h, index) => (
             <li key={h.id}>
               <button
                 type="button"
                 data-index={index}
                 aria-pressed={selected === h.id}
-                onClick={() => actions.toggleSelect(h.id)}
-                onMouseEnter={() => actions.hover(h.id)}
+                onClick={() => actions.toggleType(h.id, representative(h.id))}
+                onMouseEnter={() => actions.hover(h.id, representative(h.id))}
                 onMouseLeave={() => actions.hover(null)}
-                onFocus={() => actions.hover(h.id)}
+                onFocus={() => actions.hover(h.id, representative(h.id))}
                 onBlur={() => actions.hover(null)}
-                className="flex min-h-10 w-full items-center justify-between gap-ds-sm rounded-lg border border-border bg-secondary/60 px-ds-md py-ds-sm text-left font-label text-label font-medium text-foreground transition-colors duration-150 ease-out hover:border-muted-foreground hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-pressed:border-ring aria-pressed:bg-accent"
+                className="flex min-h-10 w-full items-center justify-between gap-ds-sm rounded-lg border border-border bg-secondary/60 px-ds-md py-ds-xs text-left font-label text-label font-medium text-foreground transition-colors duration-150 ease-out hover:border-muted-foreground hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-pressed:border-primary aria-pressed:bg-accent"
               >
                 {h.name}
-                <Crosshair className="size-4 shrink-0 text-muted-foreground" aria-hidden />
               </button>
             </li>
           ))}
         </ul>
-      </div>
-
-      <div aria-live="polite" className="min-h-[5.5rem]">
-        {sel ? (
-          <div className="flex flex-col gap-ds-sm rounded-lg border border-ring/60 bg-background/50 p-ds-md">
-            <div className="flex items-center justify-between gap-ds-sm">
-              <h4 className="font-heading text-label font-semibold text-foreground">{sel.name}</h4>
-              <button
-                type="button"
-                className="ds-button min-h-10 px-ds-sm text-muted-foreground hover:bg-accent"
-                aria-label="Clear selection"
-                onClick={() => actions.select(null)}
-              >
-                <X className="size-4" aria-hidden />
-              </button>
-            </div>
-            <p className="font-body text-sm leading-normal text-muted-foreground">{sel.description}</p>
-            {sel.navigate !== undefined && (
-              <button type="button" className="ds-button ds-button-secondary min-h-10 self-start" onClick={() => actions.goTo(sel.navigate!)}>
-                Go to {CHAPTERS[sel.navigate].name}
-                <ArrowRight className="size-4" aria-hidden />
-              </button>
-            )}
-          </div>
-        ) : (
-          <p className="font-body text-sm leading-normal text-muted-foreground">Select a structure here or in the model to learn what it does.</p>
+        {isCell && (
+          <button
+            type="button"
+            aria-expanded={expanded}
+            onClick={() => setExpanded((e) => !e)}
+            className="group ds-button min-h-10 self-start px-ds-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+          >
+            <ChevronDown className="size-4 transition-transform duration-150 group-aria-expanded:rotate-180" aria-hidden />
+            {expanded ? "Fewer structures" : `All structures (${ch.hotspots.length})`}
+          </button>
         )}
       </div>
 
       {chapter === CHAPTERS.length - 1 && <CodonStrip />}
+
+      <p className="mt-auto border-t border-border pt-ds-md font-heading text-label font-semibold leading-snug text-foreground">{ch.takeaway}</p>
     </aside>
   )
 }

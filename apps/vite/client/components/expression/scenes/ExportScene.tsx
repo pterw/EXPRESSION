@@ -5,6 +5,7 @@ import { anchorRef } from "../labels"
 import { store, useXState } from "../store"
 import { clamp01, ease, lerp, seg, smooth } from "../timeline"
 import { blobGeometry, hotspotHandlers, mat, noRaycast, sphereMatrix, tube, useHighlight } from "../three/helpers"
+import { MOLECULAR_COLORS as C } from "../three/visuals"
 
 const IDX = 3
 const RC = 16 // nuclear envelope curvature radius (nucleus lies below)
@@ -43,6 +44,8 @@ export function ExportScene() {
       new THREE.Vector3(1.8, 2.35, -0.5),
       new THREE.Vector3(3.3, 2.75, -0.4),
       new THREE.Vector3(4.8, 3.0, 0.2),
+      new THREE.Vector3(6.6, 3.15, 0.7),
+      new THREE.Vector3(8.4, 3.2, 1.2),
     ])
     const L = curve.getLength()
     // arc length at the pore centre
@@ -86,13 +89,13 @@ export function ExportScene() {
 
   const m = useMemo(
     () => ({
-      outer: mat("#53707f", { roughness: 0.75, side: THREE.DoubleSide }),
-      inner: mat("#425c6b", { roughness: 0.8, side: THREE.DoubleSide }),
-      lip: mat("#53707f", { roughness: 0.7 }),
-      ring: mat("#9a93bd", { roughness: 0.6 }),
-      strand: mat("#7a74a0", { roughness: 0.65 }),
-      rna: mat("#F0B65B", { roughness: 0.4, emissiveIntensity: 0.3 }),
-      carrier: mat("#7d7896", { roughness: 0.7 }),
+      outer: mat(C.nucleus, { roughness: 0.6, side: THREE.DoubleSide }),
+      inner: mat("#557A93", { roughness: 0.68, side: THREE.DoubleSide }),
+      lip: mat("#7096AF", { roughness: 0.58 }),
+      ring: mat(C.machineryAlt, { roughness: 0.58 }),
+      strand: mat(C.machinery, { roughness: 0.62 }),
+      rna: mat(C.rna, { roughness: 0.45, emissiveIntensity: 0.22 }),
+      carrier: mat("#7F7A99", { roughness: 0.66 }),
     }),
     [],
   )
@@ -104,25 +107,27 @@ export function ExportScene() {
   const rnaRef = useRef<THREE.InstancedMesh>(null)
   const carrierRefs = useRef<(THREE.Mesh | null)[]>([])
   const rnaAnchor = useRef<THREE.Object3D>(null)
-  const t = useMemo(() => ({ P: new THREE.Vector3(), M: new THREE.Matrix4() }), [])
+  const t = useMemo(
+    () => ({ P: new THREE.Vector3(), M: new THREE.Matrix4(), positions: Array.from({ length: NB }, () => new THREE.Vector3()) }),
+    [],
+  )
 
   useFrame((state) => {
     const s = store.get()
     if (s.chapter !== IDX) return
     const rn = rnaRef.current
     if (!rn) return
-    const { P, M } = t
+    const { P, M, positions } = t
     const p = store.getProgress()
     const amb = s.reducedMotion ? 0 : state.clock.elapsedTime
     const headStart = g.sPore - 0.6
     const headEnd = g.sPore + 0.9 + NB * BSP
     const head = lerp(headStart, headEnd, ease(seg(p, 0.05, 0.95)))
-    const positions: THREE.Vector3[] = []
     for (let i = 0; i < NB; i++) {
       const sArc = head - i * BSP
       if (sArc < 0 || sArc > g.L) {
         rn.setMatrixAt(i, sphereMatrix(P.set(0, -50, 0), 0, M))
-        positions.push(P.clone())
+        positions[i].copy(P)
         continue
       }
       g.curve.getPointAt(sArc / g.L, P)
@@ -130,7 +135,7 @@ export function ExportScene() {
       P.x += Math.sin(i * 0.8 + amb * 1.2) * 0.06 * away
       P.z += Math.cos(i * 0.6 + amb) * 0.06 * away
       rn.setMatrixAt(i, sphereMatrix(P, 0.1, M))
-      positions.push(P.clone())
+      positions[i].copy(P)
     }
     rn.instanceMatrix.needsUpdate = true
     CARRIERS.forEach((bi, k) => {
@@ -154,7 +159,9 @@ export function ExportScene() {
 
   return (
     <group visible={visible}>
-      <pointLight color="#ffc070" intensity={3} distance={4} decay={2} position={[0.6, 0.9, 1.2]} />
+      {/* Slightly warmer cytoplasmic side, cooler nuclear side (both bounded and local). */}
+      <pointLight color="#ffcf8a" intensity={1.3} distance={5} decay={2} position={[0.6, 1.4, 1.2]} />
+      <pointLight color="#9cc7e0" intensity={0.9} distance={5} decay={2} position={[-0.4, -1.6, 1.0]} />
 
       {/* Double nuclear envelope, fused at the pore lip; a sector is cut to show both membranes */}
       <group {...h("ex.envelope")}>
@@ -176,6 +183,9 @@ export function ExportScene() {
         ))}
         <mesh geometry={g.basketRing} material={m.strand} position={[0, -1.85, 0]} rotation={[Math.PI / 2, 0, 0]} />
       </group>
+      {/* Side labels sit on the geometry, so they stay truthful from any orbit angle. */}
+      <object3D ref={anchorRef("ex.nuc")} position={[0.45, -2.05, 0.3]} />
+      <object3D ref={anchorRef("ex.cyto")} position={[-1.2, 2.2, 0.6]} />
 
       <instancedMesh ref={rnaRef} args={[g.bead, m.rna, NB]} frustumCulled={false} {...h("ex.mrna")} />
       {CARRIERS.map((_, k) => (

@@ -4,7 +4,8 @@ import * as THREE from "three"
 import { anchorRef } from "../labels"
 import { store, useXState } from "../store"
 import { clamp01, easeOut, lerp, seg } from "../timeline"
-import { blobGeometry, cylinderMatrix, fadeMaterial, hotspotHandlers, mat, noRaycast, sphereMatrix, useHighlight } from "../three/helpers"
+import { blobGeometry, cylinderMatrix, fadeMaterial, hotspotHandlers, mat, noRaycast, smoothstep, sphereMatrix, useHighlight } from "../three/helpers"
+import { MOLECULAR_COLORS as C } from "../three/visuals"
 
 const IDX = 1
 const BP = 84
@@ -45,47 +46,72 @@ function rnaPath(s: number, S: THREE.Vector3, out: THREE.Vector3) {
   )
 }
 
+/** Fine creases + broad lobes; no scattered bumps. */
+const crease = (n: THREE.Vector3, f = 1) => 1 - 0.03 * f * Math.pow(Math.abs(Math.sin(n.x * 3.1 + n.y * 1.9 + n.z * 2.4)), 8)
+
 export function TranscriptionScene() {
   const visible = useXState((s) => s.chapter === IDX)
 
   const g = useMemo(
     () => ({
-      bead: new THREE.SphereGeometry(1, 14, 10),
-      rung: new THREE.CylinderGeometry(1, 1, 1, 8, 1),
-      body: blobGeometry({ detail: 4, scale: [1.45, 1.15, 0.95], amp: 0.16, freq: 1.8, seed: 11 }),
-      jaw: blobGeometry({ detail: 4, scale: [1.25, 0.7, 0.95], amp: 0.14, freq: 2, seed: 12 }),
-      clamp: blobGeometry({ detail: 4, scale: [1.2, 1.0, 0.7], amp: 0.15, freq: 2.2, seed: 13 }),
-      knob: blobGeometry({ detail: 3, scale: [0.5, 0.45, 0.5], amp: 0.2, freq: 2.5, seed: 14 }),
+      bead: new THREE.SphereGeometry(1, 16, 12),
+      rung: new THREE.CylinderGeometry(1, 1, 1, 10, 1),
+      // Pol II: one cohesive asymmetric core with an open DNA cleft on its front face.
+      core: blobGeometry({
+        detail: 14,
+        scale: [1.6, 1.35, 1.05],
+        amp: 0.11,
+        freq: 1.7,
+        seed: 11,
+        shape: (n) => {
+          const groove = smoothstep(0.05, 0.75, n.z) * (1 - smoothstep(0.25, 0.75, Math.abs(n.y + 0.1)))
+          return (1 - 0.5 * groove) * crease(n)
+        },
+      }),
+      jaw: blobGeometry({ detail: 10, scale: [1.35, 0.5, 0.8], amp: 0.12, freq: 2, seed: 12, shape: (n) => crease(n, 0.8) }),
+      clamp: blobGeometry({
+        detail: 12,
+        scale: [1.3, 1.0, 0.48],
+        amp: 0.13,
+        freq: 2.1,
+        seed: 13,
+        shape: (n) => (1 - 0.12 * smoothstep(0.3, 0.9, -n.z)) * crease(n),
+      }),
+      stalk: blobGeometry({ detail: 8, scale: [0.55, 0.7, 0.5], amp: 0.14, freq: 2.4, seed: 14 }),
+      knob: blobGeometry({ detail: 8, scale: [0.55, 0.5, 0.55], amp: 0.16, freq: 2.5, seed: 15 }),
       histone: new THREE.CylinderGeometry(0.5, 0.5, 0.55, 32),
-      wrap: new THREE.TorusGeometry(0.6, 0.09, 10, 48),
+      wrap: new THREE.TorusGeometry(0.6, 0.09, 12, 56),
     }),
     [],
   )
 
   const m = useMemo(
     () => ({
-      strandA: mat("#88C7D5", { roughness: 0.5 }),
-      strandB: mat("#5E9FBC", { roughness: 0.5 }),
-      rungA: mat("#6fb0c2", { roughness: 0.6 }),
-      rungB: mat("#4a86a3", { roughness: 0.6 }),
-      body: mat("#A29AC4", { roughness: 0.62 }),
-      jaw: mat("#8c84b0", { roughness: 0.66 }),
-      clamp: mat("#b3abd2", { roughness: 0.6, transparent: true, opacity: 1 }),
-      knob: mat("#9790bd", { roughness: 0.6 }),
-      rna: mat("#F0B65B", { roughness: 0.4, emissiveIntensity: 0.3 }),
-      nuc: mat("#f6d39a", { roughness: 0.5, emissiveIntensity: 0.2 }),
-      histone: mat("#5b5873", { roughness: 0.85 }),
-      wrap: mat("#4a86a3", { roughness: 0.6 }),
+      strandA: mat(C.dnaAlt, { roughness: 0.48 }),
+      strandB: mat(C.dna, { roughness: 0.48 }),
+      rungA: mat("#7FBFCC", { roughness: 0.58 }),
+      rungB: mat("#4C8A9E", { roughness: 0.58 }),
+      core: mat(C.machinery, { roughness: 0.6 }),
+      jaw: mat("#767C9E", { roughness: 0.64 }),
+      clamp: mat(C.machineryAlt, { roughness: 0.58, transparent: true, opacity: 1 }),
+      stalk: mat("#9A98BC", { roughness: 0.6 }),
+      knob: mat("#8C90B0", { roughness: 0.62 }),
+      rna: mat(C.rna, { roughness: 0.45, emissiveIntensity: 0.22 }),
+      nuc: mat("#F3D29E", { roughness: 0.5, emissiveIntensity: 0.12, transparent: true, opacity: 0.9 }),
+      histone: mat("#6E7090", { roughness: 0.8 }),
+      wrap: mat(C.dna, { roughness: 0.6 }),
     }),
     [],
   )
 
-  useHighlight("tx.pol", [m.body, m.jaw, m.clamp, m.knob], 0.35)
-  useHighlight("tx.dna", [m.strandA, m.strandB, m.rungA, m.rungB], 0.4)
-  useHighlight("tx.rna", [m.rna], 0.5, 0.3)
+  useHighlight("tx.pol", [m.core, m.jaw, m.clamp, m.stalk, m.knob], 0.32)
+  useHighlight("tx.dna", [m.strandA, m.strandB, m.rungA, m.rungB], 0.38)
+  useHighlight("tx.rna", [m.rna], 0.45, 0.22)
 
   const beadsA = useRef<THREE.InstancedMesh>(null)
   const beadsB = useRef<THREE.InstancedMesh>(null)
+  const segA = useRef<THREE.InstancedMesh>(null)
+  const segB = useRef<THREE.InstancedMesh>(null)
   const rungsA = useRef<THREE.InstancedMesh>(null)
   const rungsB = useRef<THREE.InstancedMesh>(null)
   const rnaRef = useRef<THREE.InstancedMesh>(null)
@@ -93,13 +119,14 @@ export function TranscriptionScene() {
   const enzRef = useRef<THREE.Group>(null)
   const lightRef = useRef<THREE.PointLight>(null)
   const dnaAnchor = useRef<THREE.Object3D>(null)
-  const polAnchor = useRef<THREE.Object3D>(null)
   const rnaAnchor = useRef<THREE.Object3D>(null)
 
   const tmp = useMemo(
     () => ({
       A: new THREE.Vector3(),
       B: new THREE.Vector3(),
+      pA: new THREE.Vector3(),
+      pB: new THREE.Vector3(),
       T: new THREE.Vector3(),
       E1: new THREE.Vector3(),
       E2: new THREE.Vector3(),
@@ -114,14 +141,14 @@ export function TranscriptionScene() {
   useFrame((_, dt) => {
     const s = store.get()
     if (s.chapter !== IDX) return
-    const ba = beadsA.current, bb = beadsB.current, ra = rungsA.current, rb = rungsB.current
-    const rn = rnaRef.current, nu = nucRef.current
-    if (!ba || !bb || !ra || !rb || !rn || !nu) return
-    const { A, B, T, E1, E2, D, S, P, M } = tmp
+    const ba = beadsA.current, bb = beadsB.current, sa = segA.current, sb = segB.current
+    const ra = rungsA.current, rb = rungsB.current, rn = rnaRef.current, nu = nucRef.current
+    if (!ba || !bb || !sa || !sb || !ra || !rb || !rn || !nu) return
+    const { A, B, pA, pB, T, E1, E2, D, S, P, M } = tmp
     const p = store.getProgress()
     const ex = lerp(EX0, EX1, seg(p, 0.06, 0.94))
 
-    // DNA: local bubble opens at the enzyme, strands re-pair behind it.
+    // DNA: local bubble opens at the enzyme, strands re-pair behind it. Backbones are continuous.
     for (let i = 0; i < BP; i++) {
       const x = X0 + i * SP
       const phi = i * TW
@@ -130,8 +157,14 @@ export function TranscriptionScene() {
       const o = bubble(x - (ex + 0.05))
       A.lerp(T.set(x, 0.85, 0.32), o)
       B.lerp(T.set(x, -0.52, -0.02), o)
-      ba.setMatrixAt(i, sphereMatrix(A, 0.12, M))
-      bb.setMatrixAt(i, sphereMatrix(B, 0.12, M))
+      ba.setMatrixAt(i, sphereMatrix(A, 0.1, M))
+      bb.setMatrixAt(i, sphereMatrix(B, 0.1, M))
+      if (i > 0) {
+        sa.setMatrixAt(i - 1, cylinderMatrix(pA, A, 0.075, M))
+        sb.setMatrixAt(i - 1, cylinderMatrix(pB, B, 0.075, M))
+      }
+      pA.copy(A)
+      pB.copy(B)
       D.subVectors(B, A)
       const len = D.length()
       const reach = lerp(len * 0.5, 0.2, o)
@@ -143,13 +176,16 @@ export function TranscriptionScene() {
     }
     ba.instanceMatrix.needsUpdate = true
     bb.instanceMatrix.needsUpdate = true
+    sa.instanceMatrix.needsUpdate = true
+    sb.instanceMatrix.needsUpdate = true
     ra.instanceMatrix.needsUpdate = true
     rb.instanceMatrix.needsUpdate = true
 
     if (enzRef.current) enzRef.current.position.x = ex
-    fadeMaterial(m.clamp, s.views[IDX] === "b" ? 0.1 : 1, dt, s.reducedMotion)
+    // Reveal fades only the front clamp domain; the core and jaw stay solid.
+    fadeMaterial(m.clamp, s.views[IDX] === "b" ? 0.08 : 1, dt, s.reducedMotion)
 
-    // RNA: grows at its 3′ end in the active site; hybrid beads stay paired with the template.
+    // RNA: grows at its 3′ end in the active site; the earlier product exits.
     S.set(ex + 0.25, -0.28, 0.05)
     const nF = Math.max(0, (ex - EX0) / SP)
     const n = Math.min(MAXR - 1, Math.floor(nF))
@@ -166,20 +202,23 @@ export function TranscriptionScene() {
     }
     rn.instanceMatrix.needsUpdate = true
 
-    // Matching nucleotides approach the active site.
+    // Stylized incoming nucleotides approach the active site (derived from p only).
     const active = p > 0.06 && p < 0.94
     NUC_OFFSETS.forEach((off, k) => {
       const ph = (p * 40 + k / NUC_OFFSETS.length) % 1
       T.copy(S).add(off)
       P.copy(T).lerp(E1.set(S.x + 0.12, S.y, S.z), easeOut(ph))
-      const sc = active ? 0.085 * (ph < 0.85 ? 1 : (1 - ph) / 0.15) : 0
+      const sc = active ? 0.075 * (ph < 0.85 ? 1 : (1 - ph) / 0.15) : 0
       nu.setMatrixAt(k, sphereMatrix(P, sc, M))
     })
     nu.instanceMatrix.needsUpdate = true
 
-    lightRef.current?.position.set(S.x, S.y + 0.3, S.z + 0.7)
-    dnaAnchor.current?.position.set(ex < 0.6 ? ex + 2.4 : ex - 2.7, ex < 0.6 ? 0.75 : -0.7, 0.1)
-    polAnchor.current?.position.set(ex + 0.3, 1.95, -0.55)
+    if (lightRef.current) {
+      lightRef.current.position.set(S.x, S.y + 0.3, S.z + 0.7)
+      lightRef.current.intensity = active ? 1.2 : 0.4
+    }
+    // DNA label: a stable segment away from the enzyme (one deliberate switch at mid-gene).
+    dnaAnchor.current?.position.set(ex < 0 ? 3.5 : -3.5, 0.75, 0.1)
     const ra2 = rnaAnchor.current
     if (ra2) {
       ra2.visible = n * SP > 3.4
@@ -194,16 +233,18 @@ export function TranscriptionScene() {
 
   return (
     <group visible={visible}>
-      <pointLight ref={lightRef} color="#ffb85c" intensity={4} distance={3.5} decay={2} />
+      <pointLight ref={lightRef} color="#ffc27a" intensity={1.2} distance={3} decay={2} />
 
       <group {...h("tx.dna")}>
         <instancedMesh ref={beadsA} args={[g.bead, m.strandA, BP]} frustumCulled={false} />
         <instancedMesh ref={beadsB} args={[g.bead, m.strandB, BP]} frustumCulled={false} />
+        <instancedMesh ref={segA} args={[g.rung, m.strandA, BP - 1]} frustumCulled={false} />
+        <instancedMesh ref={segB} args={[g.rung, m.strandB, BP - 1]} frustumCulled={false} />
         <instancedMesh ref={rungsA} args={[g.rung, m.rungA, BP]} frustumCulled={false} />
         <instancedMesh ref={rungsB} args={[g.rung, m.rungB, BP]} frustumCulled={false} />
       </group>
 
-      {/* Chromatin hint: DNA beyond the accessible region stays wound on nucleosomes */}
+      {/* DNA beyond the accessible region stays wound on nucleosomes (connected at the ends) */}
       {[-1, 1].map((sgn) => (
         <group key={sgn}>
           <mesh geometry={g.histone} material={m.histone} position={[sgn * 7.65, 0, 0]} rotation={[0, 0, Math.PI / 2]} raycast={noRaycast} />
@@ -213,19 +254,20 @@ export function TranscriptionScene() {
         </group>
       ))}
 
-      {/* RNA polymerase II: irregular lobes around a central cleft */}
+      {/* RNA polymerase II: core with DNA cleft, lower jaw, front clamp, stalk and upper lobe */}
       <group ref={enzRef} position={[EX0, 0.1, 0]} {...h("tx.pol")}>
-        <mesh geometry={g.body} material={m.body} position={[0.1, 0.78, -0.78]} />
-        <mesh geometry={g.jaw} material={m.jaw} position={[-0.2, -0.9, -0.55]} />
-        <mesh geometry={g.knob} material={m.knob} position={[1.15, 0.95, 0.05]} />
-        <mesh geometry={g.clamp} material={m.clamp} position={[0.15, 0.2, 0.88]} renderOrder={3} />
+        <mesh geometry={g.core} material={m.core} position={[0.1, 0.15, -0.95]} />
+        <mesh geometry={g.jaw} material={m.jaw} position={[-0.1, -1.3, 0.12]} />
+        <mesh geometry={g.stalk} material={m.stalk} position={[1.2, 1.3, -0.9]} />
+        <mesh geometry={g.knob} material={m.knob} position={[-1.1, 1.15, -0.55]} />
+        <mesh geometry={g.clamp} material={m.clamp} position={[0.15, 0.4, 1.2]} renderOrder={3} />
+        <object3D ref={anchorRef("tx.pol")} position={[0.3, 1.95, -0.6]} />
       </group>
 
       <instancedMesh ref={rnaRef} args={[g.bead, m.rna, MAXR]} frustumCulled={false} {...h("tx.rna")} />
       <instancedMesh ref={nucRef} args={[g.bead, m.nuc, NUC_OFFSETS.length]} frustumCulled={false} raycast={noRaycast} />
 
       <object3D ref={(o: THREE.Object3D | null) => { dnaAnchor.current = o; anchorRef("tx.dna")(o) }} />
-      <object3D ref={(o: THREE.Object3D | null) => { polAnchor.current = o; anchorRef("tx.pol")(o) }} />
       <object3D ref={(o: THREE.Object3D | null) => { rnaAnchor.current = o; anchorRef("tx.rna")(o) }} />
     </group>
   )

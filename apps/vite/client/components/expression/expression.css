@@ -28,6 +28,11 @@
   flex: none;
   height: clamp(320px, 52vh, 620px);
 }
+/* Optical stage background crossfades between chapter looks (values come from three/visuals.ts). */
+.xp-optic { transition: background-image 600ms ease; }
+.xp-vignette {
+  background: radial-gradient(ellipse 90% 85% at 50% 48%, transparent 55%, rgb(4 12 16 / 0.28) 100%);
+}
 .xp-dock { grid-area: dock; min-width: 0; }
 .xp-context { grid-area: context; min-width: 0; overflow-wrap: anywhere; }
 .xp-mobile-note { display: none; }
@@ -38,13 +43,12 @@
     display: grid;
     height: 100vh;
     height: 100dvh;
-    grid-template-columns: minmax(0, 1fr) clamp(16rem, 19vw, 23rem);
+    grid-template-columns: minmax(0, 1fr) clamp(17rem, 21vw, 25rem);
     grid-template-rows: auto minmax(0, 1fr) auto;
     grid-template-areas:
       "header header"
       "stage context"
       "dock dock";
-    overflow: hidden;
   }
   .xp-stage { height: auto; min-height: 0; }
   .xp-context { min-height: 0; overflow-y: auto; }
@@ -55,6 +59,29 @@
   .xp-rail { display: none; }
   .xp-mobile-note { display: block; }
   .xp-stage { height: clamp(280px, 45svh, 460px); min-height: 280px; }
+}
+@media (max-width: 559px) {
+  .xp-scale { display: none; }
+}
+/* Short desktop windows: let the document scroll instead of clipping the dock. */
+@media (min-width: 1100px) and (min-height: 700px) and (max-height: 760px) {
+  .xp-shell { height: auto; min-height: 100dvh; grid-template-rows: auto minmax(460px, 1fr) auto; }
+}
+
+/* Molecular identity swatches (fixed palette) with an outline so pale peptide stays visible. */
+.xp-swatch {
+  display: inline-block;
+  flex: none;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--foreground) 40%, transparent);
+}
+.xp-swatch[data-kind="dna"] { background: #569AAF; }
+.xp-swatch[data-kind="dnaAlt"] { background: #91D0DB; }
+.xp-swatch[data-kind="rna"] { background: #E6A052; }
+.xp-swatch[data-kind="machinery"] { background: #8389AB; }
+.xp-swatch[data-kind="peptide"] { background: #E9D6AC; }
+.xp-swatch[data-kind="trna"] { background: #87B5A0; }
+.xp-swatch[data-kind="intron"] {
+  background: repeating-linear-gradient(90deg, #AC91C9 0 4px, transparent 4px 7px);
 }
 
 /* Projected stage labels: position is written by the 3D projector, visibility via data-on. */
@@ -80,4 +107,5 @@
 @media (prefers-reduced-motion: reduce) {
   .xp-fade { animation-duration: 120ms; }
   .xp-label { transition: none; }
+  .xp-optic { transition: none; }
 }
