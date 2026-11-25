@@ -222,7 +222,7 @@ export function guidedShot(chapter: number, p: number, home: [number, number, nu
       const mature: Shot = { target: [0.7, 0.45, 0], k: 0.97 }
       if (p < PR.DEPARTURE) return mix(base, splice, seg(p, PR.RECOGNITION, PR.ACTIVATION))
       if (p < PR.RECRUIT) return mix(splice, tail, ease(seg(p, PR.POLYA - 0.03, PR.POLYA + 0.03)))
-      return mix(tail, mature, ease(seg(p, PR.RECRUIT, 0.93)))
+      return mix(tail, mature, ease(seg(p, PR.RECRUIT, 0.88)))
     }
     case 3: {
       const channel: Shot = { target: [0, 0, 0], k: 0.86 }

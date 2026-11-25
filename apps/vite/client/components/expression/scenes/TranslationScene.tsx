@@ -48,6 +48,8 @@ const SMALL_SPLIT = new THREE.Vector3(-0.1, -0.85, -0.75)
 const SMALL_AWAY = new THREE.Vector3(-1.0, -0.15, 2.6)
 /** Poly(A) tail beads after the last codon (same tail colour as processing / export). */
 const TAIL_N = MESSAGE.tailUnits
+/** Amino-acid tints in chain order: Met (gold), Ala (peach), Phe (pale olive), Glu (rose), Leu (cream). */
+const AA_COLORS = ["#F0CF8E", "#F2B79A", "#D6D59A", "#E8A9B4", "#F3E3BE"]
 /** Smooth surface bump towards unit direction d (for lobes fused into a subunit surface). */
 const lobe = (n: THREE.Vector3, d: THREE.Vector3, amp: number, w: number) => amp * Math.exp(-(1 - n.dot(d)) / w)
 const LOBE_CP = new THREE.Vector3(0.28, 0.88, -0.41).normalize()
@@ -297,7 +299,9 @@ export function TranslationScene() {
   const m = useMemo(
     () => ({
       // Ribosome subunits: baked cavity shading defines the tRNA groove, lobes and tunnel mouth.
-      small: roleMat("protein", C.machinery, { roughness: 0.58, vertexColors: true }),
+      // Small subunit: a cooler slate-blue of the machinery family, so it reads apart from the lavender
+      // large subunit at a glance.
+      small: roleMat("protein", "#7D93BE", { roughness: 0.58, vertexColors: true }),
       // Large subunit: one material whose front fades softly in Reveal (no hard slice).
       large: reveal.m,
       // Interior wall seen through the faded front: a slightly deeper tone (drawn only in Reveal).
@@ -328,6 +332,8 @@ export function TranslationScene() {
       // One material per tRNA so each can fade in as it arrives and out as it leaves (no pop-in).
       trnas: Array.from({ length: NT }, () => roleMat("nucleic", "#ffffff", { roughness: 0.5, clearcoat: 0.12, vertexColors: true, emissive: C.trna })),
       peptide: roleMat("protein", C.peptide, { roughness: 0.5, emissiveIntensity: 0.04 }),
+      // One warm, light tint per amino acid (Met, Ala, Phe, Glu, Leu): same peptide family, each unique.
+      peptides: AA_COLORS.map((c) => roleMat("protein", c, { roughness: 0.5, emissiveIntensity: 0.04 })),
       // Release factor: coral, clearly apart from the lavender ribosome and the green tRNAs.
       factor: roleMat("protein", "#E07A5F", { roughness: 0.6 }),
     }),
@@ -646,7 +652,7 @@ export function TranslationScene() {
       ))}
 
       {trnas.map((r) => (
-        <mesh key={r} ref={(el) => (resRefs.current[r] = el)} geometry={g.bead} material={m.peptide} visible={false} raycast={noRaycast} />
+        <mesh key={r} ref={(el) => (resRefs.current[r] = el)} geometry={g.bead} material={m.peptides[r]} visible={false} raycast={noRaycast} />
       ))}
       <instancedMesh ref={bondRef} args={[g.link, m.bond, NT - 1]} frustumCulled={false} raycast={noRaycast} />
       <object3D ref={(o: THREE.Object3D | null) => { factorAnchor.current = o; anchorRef("tl.factor")(o) }} />

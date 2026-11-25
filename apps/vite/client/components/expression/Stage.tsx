@@ -127,7 +127,9 @@ export function Stage() {
   const labelsOn = useXState((s) => s.labels)
   const journey = useXState((s) => s.guided && s.playing)
   const following = useXState((s) => !s.cameraFree)
-  const exiting = useXState((s) => s.fading && s.playing)
+  const exiting = useXState((s) => (s.fading && s.playing) || (s.entering && s.live3d))
+  // Fade-out paints the NEXT chapter's look; the post-cut hold paints the (new) current one.
+  const fadingOut = useXState((s) => s.fading && s.playing)
   const [mode, setMode] = useState<"loading" | "ready" | "fallback">(() => (hasWebGL() ? "loading" : "fallback"))
   const ch = CHAPTERS[chapter]
   const look = SCENE_LOOKS[chapter]
@@ -177,7 +179,7 @@ export function Stage() {
 
       <div key={chapter} className="xp-fade pointer-events-none absolute inset-0" style={{ backgroundImage: stageGradient(look) }} />
       {/* Journey crossfade: the stage dims out before the next chapter fades in. */}
-      <div className="xp-exit pointer-events-none absolute inset-0" data-on={exiting} style={{ backgroundImage: stageGradient(exiting ? nextLook : look) }} />
+      <div className="xp-exit pointer-events-none absolute inset-0" data-on={exiting} style={{ backgroundImage: stageGradient(fadingOut ? nextLook : look) }} />
 
       {mode === "ready" && <StageLabels chapter={chapter} />}
       {mode === "loading" && (

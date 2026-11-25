@@ -82,6 +82,8 @@ export function SceneDirector() {
    * focused a structure in this chapter; that override (store.cameraFree, also the Follow toggle) lasts
    * until Reset, Start, the toggle or the next chapter.
    */
+  /** Frames rendered since the last chapter change (lifts the journey's post-cut cover). */
+  const enterFrames = useRef(0)
   const focusHold = useRef(false)
 
   const applyLimits = (d: number, p: Preset) => {
@@ -112,6 +114,7 @@ export function SceneDirector() {
     const { cameraKind, reducedMotion, selected, selectedInstance, guided, playing } = store.get()
     if (cameraKind === "focus") focusHold.current = true
     else focusHold.current = false
+    if (cameraKind === "chapter") enterFrames.current = 0
 
     if (cameraKind === "focus") {
       const t = selected ? resolveTarget(selected, selectedInstance) : undefined
@@ -149,7 +152,7 @@ export function SceneDirector() {
       // camera never jumps back to the default frame and then swings over to the shot.
       const shot = guidedEntry ? guidedShot(chapter, store.getProgress(), p.target) : null
       if (shot) target.set(...shot.target)
-      camera.position.copy(target).addScaledVector(dir, d * (shot ? shot.k : 1) * 1.12)
+      camera.position.copy(target).addScaledVector(dir, d * (shot ? shot.k : 1) * (shot ? 1.05 : 1.15))
       c.target.copy(target)
       if (shot) pos.copy(target).addScaledVector(dir, d * shot.k)
     }
@@ -191,6 +194,8 @@ export function SceneDirector() {
   useFrame((_, dt) => {
     const c = ctl.current
     if (!c) return
+    // The new chapter has drawn a few real frames (shaders compiled): let the cover lift.
+    if (store.get().entering && ++enterFrames.current >= 3) actions.endEntering()
     const tw = tween.current
     if (tw) {
       // Guided entry dolly lands exactly on the current guided shot, so the hand-over from the tween

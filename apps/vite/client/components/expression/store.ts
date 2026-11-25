@@ -22,6 +22,12 @@ export interface XState {
   cameraKind: CameraKind
   /** True during the last moments of the between-chapter pause, while the stage fades out. */
   fading: boolean
+  /**
+   * Journey hand-over: the stage stays covered after a chapter change until the new chapter has
+   * actually rendered a few frames (first-use shader compiles would otherwise freeze the canvas on
+   * the previous chapter's last frame while the cover fades, reading as a stutter back).
+   */
+  entering: boolean
   reducedMotion: boolean
   /** True once the WebGL stage is rendering (false in the illustrated fallback). */
   live3d: boolean
@@ -45,6 +51,7 @@ let state: XState = {
   cameraToken: 0,
   cameraKind: "init",
   fading: false,
+  entering: false,
   reducedMotion: prefersReduced,
   live3d: false,
 }
@@ -101,6 +108,7 @@ function enterChapter(i: number, patch: Partial<XState>) {
     cameraKind: "chapter",
     cameraFree: false,
     fading: false,
+    entering: false,
     ...patch,
   })
 }
@@ -153,6 +161,9 @@ export const actions = {
   setCameraFree(v: boolean) {
     if (state.cameraFree !== v) set({ cameraFree: v })
   },
+  endEntering() {
+    if (state.entering) set({ entering: false })
+  },
   /** Selection never changes progress or chapter. */
   select(id: string | null, instanceKey: string | null = null) {
     if (id) actions.interrupt()
@@ -204,7 +215,7 @@ export function startEngine() {
     if (p >= 1) {
       if (continues) {
         const carry = (p - 1) * dur
-        enterChapter(state.chapter + 1, {})
+        enterChapter(state.chapter + 1, { entering: true })
         setProgress(carry / CHAPTERS[state.chapter].duration)
       } else {
         setProgress(1)
