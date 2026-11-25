@@ -11,12 +11,14 @@ import {
   shellGeometry,
   shellRimGeometry,
   smoothstep,
+  sweep,
   tube,
   type ShellOptions,
 } from "../three/helpers"
 import { MOLECULAR_COLORS as C } from "../three/visuals"
 import { PRESETS } from "../SceneDirector"
-import { buildEnvelope, buildGolgi, GOLGI_CUT_X, mitoInnerMembrane, poreScaffoldGeometry, serNetwork } from "./cellParts"
+import { buildEnvelope, buildGolgi, erCutY, GOLGI_CUT_X, mitoInnerMembrane, poreScaffoldGeometry, serNetwork } from "./cellParts"
+export { ER_CUT, erCutY } from "./cellParts"
 import { firstHit, geoStats, isDev, logAudit } from "../three/geometryAudit"
 
 type V3 = THREE.Vector3
@@ -24,7 +26,7 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
 
 export const N = V(-0.75, 0.1, -0.55) // nucleus (off-centre)
 export const F = V(1.85, -0.65, 1.15) // featured free ribosome (enlarged for visibility)
-export const G = V(1.55, -0.35, -1.35) // Golgi
+export const G = V(1.6, -0.2, -1.4) // Golgi (beside the nucleus, near the centrosome)
 export const CENT = V(0.45, 1.3, -0.95) // centrosome (near the nucleus, as in cells)
 export const MEM: [number, number, number] = [4.1, 3.0, 3.7]
 export const TSEG = 120
@@ -33,14 +35,34 @@ export const MEM_IN = 0.965
 /** Inner nuclear leaflet: a narrow perinuclear space, so pores stay small relative to the nucleus. */
 export const NUC_IN = 0.96
 
-/** Golgi frame: cis face (local −y) towards the nucleus / ER, trans face (+y) towards the cell surface. */
+/** Golgi stack scale: modest, so it reads clearly without overpowering the nucleus / ER. */
+export const GOLGI_SCALE = 0.8
+/**
+ * Golgi frame: cis face (local −y) towards the nucleus / ER, trans face (+y) towards the cell surface.
+ * The cisternae's long axis (local x) lies across the default view and is turned ~26° towards the
+ * camera, so the stack reads as curved stacked sacs from front and oblique views (previously the
+ * long axis was vertical, which read as a ribbed slab) and the cut end faces the viewer.
+ */
 export const G_QUAT = (() => {
   const y = G.clone().sub(N).normalize()
-  const x = V(0, 1, 0).addScaledVector(y, -y.y).normalize()
+  const cam = V(...PRESETS[0].dir).normalize()
+  const cPerp = cam.clone().addScaledVector(y, -cam.dot(y)).normalize()
+  const x0 = y.clone().cross(cam).normalize()
+  const a = 0.45
+  const x = x0.multiplyScalar(Math.cos(a)).addScaledVector(cPerp, Math.sin(a)).normalize()
   const z = x.clone().cross(y)
   return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z))
 })()
 export const G_ROT = new THREE.Euler().setFromQuaternion(G_QUAT)
+/**
+ * Soft local key on the Golgi, on its camera-facing side. (It used to sit beside mitochondrion 0, whose
+ * interior it over-lit; it is now closer to the Golgi with a short range.)
+ */
+export const GOLGI_LIGHT = G.clone().addScaledVector(V(...PRESETS[0].dir).normalize(), 0.68)
+
+/** Source pore of the illustrative RNA message (θ around the nucleus y axis, φ from +y). */
+const MSG_PORE = { th: -0.24, phi: 1.78 }
+const MSG_R = 0.036
 
 // Cut wedge faces the default camera (+x, +z quadrant).
 export const MEM_SHELL: ShellOptions = {
@@ -98,8 +120,6 @@ export const ER_LAYERS = [
   { R: 2.58, H: 0.7, a0: 3.7, a1: 2.1 },
 ]
 export const ER_T = 0.05
-/** Nucleus-relative height above which the ER is cut open (per pixel) to show its lumen. */
-export const ER_CLIP_Y = 0.3
 const ER_ATTACH = 0.45
 const TURN_DENSITY = 3
 
@@ -338,21 +358,65 @@ export function buildCell() {
     add("er", A, B, ER_T * 1.45 + 0.09)
   }
   const golgi = buildGolgi()
-  const golgiCenter = golgi.geo.boundingSphere!.center.clone().applyQuaternion(G_QUAT).add(G)
-  add("golgi", golgiCenter, golgiCenter, golgi.geo.boundingSphere!.radius)
+  const golgiCenter = golgi.geo.boundingSphere!.center.clone().multiplyScalar(GOLGI_SCALE).applyQuaternion(G_QUAT).add(G)
+  add("golgi", golgiCenter, golgiCenter, golgi.geo.boundingSphere!.radius * GOLGI_SCALE)
   add("centrosome", CENT, CENT, 0.28)
   add("featured", F, F, 0.3)
 
-  const dir = F.clone().sub(N).normalize()
-  const start = N.clone().addScaledVector(dir, 1.38)
-  const curve = new THREE.CatmullRomCurve3([
-    start,
-    start.clone().lerp(F, 0.3).add(V(0, 0.5, 0.3)),
-    start.clone().lerp(F, 0.66).add(V(0, 0.22, 0.42)),
-    F.clone().add(V(-0.16, 0.12, 0.05)),
-  ])
+  // ---- nucleus: pore sites (the message's source pore first), then one continuous envelope opened at every pore
+  const r = rng(42)
+  const poreDirs: V3[] = []
+  // Deterministic source pore for the message: on the side facing the featured ribosome, just outside
+  // the nuclear cutaway (≥ 0.3 rad from its lip) and facing the default camera.
+  poreDirs.push(V(Math.cos(MSG_PORE.th) * Math.sin(MSG_PORE.phi), Math.cos(MSG_PORE.phi), Math.sin(MSG_PORE.th) * Math.sin(MSG_PORE.phi)))
+  const msgPore = 0
+  // The pore label points at the same pore the message leaves through.
+  const porePick = msgPore
+  const pt0 = NUC_SHELL.gapStart! + NUC_SHELL.gapLength! + 0.2
+  const span = Math.PI * 2 - NUC_SHELL.gapLength! - 0.4
+  for (let attempts = 0; poreDirs.length < PORE_COUNT && attempts < 4000; attempts++) {
+    const th = pt0 + r() * span
+    const phi = Math.acos(THREE.MathUtils.clamp(1 - 2 * r(), -0.88, 0.88))
+    const d = V(Math.cos(th) * Math.sin(phi), Math.cos(phi), Math.sin(th) * Math.sin(phi))
+    // No pore where the rough ER joins the outer membrane.
+    const thw = ((th % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)
+    if (thw > 1.72 && thw < 2.35 && Math.abs(d.y * 1.38) < 0.66) continue
+    if (poreDirs.some((q) => q.dot(d) > Math.cos(0.42))) continue
+    poreDirs.push(d)
+  }
+  const env = buildEnvelope(NUC_SHELL, NUC_IN, poreDirs, { outer: C.nucleus, inner: "#3F5F78", rim: "#A9C2D3", lip: "#A7C3D4" })
+  const nucleus = env.geo
+  const nucParts = { shellTris: env.shellTris }
+  const pores = env.frames.map((f) => f.o.clone())
+  const H0 = env.frames.reduce((s, f) => s + f.H, 0) / Math.max(1, env.frames.length)
+  const Ravg = env.frames.reduce((s, f) => s + f.o.length(), 0) / Math.max(1, env.frames.length)
+  const channelR = env.dims.aCh * Ravg
+  const poreScaffold = poreScaffoldGeometry(H0, channelR)
+  const poreMatrices = env.frames.map((f) =>
+    new THREE.Matrix4().makeBasis(f.t, f.b, f.n).setPosition(f.o).multiply(new THREE.Matrix4().makeScale(1, 1, f.H / H0)),
+  )
+
+  // ---- illustrative message: starts inside the source pore's channel, emerges along the pore axis,
+  // then arcs out over the nuclear cutaway to the featured ribosome.
+  const src = env.frames[msgPore]
+  const pO = src.o.clone().add(N)
+  const toF = F.clone().sub(pO)
+  const side = toF.clone().addScaledVector(src.n, -toF.dot(src.n)).normalize()
+  const curve = new THREE.CatmullRomCurve3(
+    [
+      pO.clone().addScaledVector(src.n, -src.H * 0.6),
+      pO.clone().addScaledVector(src.n, 0.14),
+      pO.clone().addScaledVector(src.n, 0.42).addScaledVector(side, 0.32).add(V(0, 0.12, 0)),
+      pO.clone().lerp(F, 0.62).addScaledVector(src.n, 0.3).add(V(0, 0.22, 0.1)),
+      F.clone().add(V(-0.16, 0.12, 0.05)),
+    ],
+    false,
+    "centripetal",
+  )
   for (let i = 0; i < 16; i++) add("thread", curve.getPointAt(i / 16), curve.getPointAt((i + 1) / 16), 0.05)
-  const thread = new THREE.TubeGeometry(curve, TSEG, 0.036, TRAD, false)
+  // Thin where it threads the pore channel, full width once out in the cytoplasm. Uncapped: same
+  // ring/index layout as a TubeGeometry, so the growth draw range is unchanged.
+  const thread = sweep(curve, (t) => MSG_R * (0.42 + 0.58 * smoothstep(0, 0.07, t)), TSEG, TRAD, false)
 
   // ---- mitochondria: resolve positions with the full movement envelope (DRIFT) as clearance
   const mitoP = MITO.map((mi) => V(...mi.p))
@@ -442,7 +506,8 @@ export function buildCell() {
   })
   const mito = MITO.map((_, i) => {
     const o = mitoOptions(i)
-    const inner = mitoInnerMembrane(o, MITO_INNER_K, i + 1, { wall: "#9A6A55", crista: "#E3BC9F" })
+    // Toned down from the earlier bright crista colour, which read as an over-lit interior slab.
+    const inner = mitoInnerMembrane(o, MITO_INNER_K, i + 1, { wall: "#8C5E4B", crista: "#C99A7E" })
     return {
       outer: shellGeometry(o, 1),
       outerIn: shellGeometry(o, MITO_OUTER_IN, true),
@@ -452,40 +517,6 @@ export function buildCell() {
     }
   })
 
-  // ---- nucleus: pore sites, then one continuous envelope opened at every pore
-  const r = rng(42)
-  const camDir = V(...PRESETS[0].dir).normalize()
-  const poreDirs: V3[] = []
-  let porePick = 0
-  let poreBest = -Infinity
-  const pt0 = NUC_SHELL.gapStart! + NUC_SHELL.gapLength! + 0.2
-  const span = Math.PI * 2 - NUC_SHELL.gapLength! - 0.4
-  for (let attempts = 0; poreDirs.length < PORE_COUNT && attempts < 4000; attempts++) {
-    const th = pt0 + r() * span
-    const phi = Math.acos(THREE.MathUtils.clamp(1 - 2 * r(), -0.88, 0.88))
-    const d = V(Math.cos(th) * Math.sin(phi), Math.cos(phi), Math.sin(th) * Math.sin(phi))
-    // No pore where the rough ER joins the outer membrane.
-    const thw = ((th % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)
-    if (thw > 1.72 && thw < 2.35 && Math.abs(d.y * 1.38) < 0.66) continue
-    if (poreDirs.some((q) => q.dot(d) > Math.cos(0.42))) continue
-    poreDirs.push(d)
-    const score = d.dot(camDir)
-    if (score > poreBest) {
-      poreBest = score
-      porePick = poreDirs.length - 1
-    }
-  }
-  const env = buildEnvelope(NUC_SHELL, NUC_IN, poreDirs, { outer: C.nucleus, inner: "#3F5F78", rim: "#A9C2D3", lip: "#A7C3D4" })
-  const nucleus = env.geo
-  const nucParts = { shellTris: env.shellTris }
-  const pores = env.frames.map((f) => f.o.clone())
-  const H0 = env.frames.reduce((s, f) => s + f.H, 0) / Math.max(1, env.frames.length)
-  const Ravg = env.frames.reduce((s, f) => s + f.o.length(), 0) / Math.max(1, env.frames.length)
-  const channelR = env.dims.aCh * Ravg
-  const poreScaffold = poreScaffoldGeometry(H0, channelR)
-  const poreMatrices = env.frames.map((f) =>
-    new THREE.Matrix4().makeBasis(f.t, f.b, f.n).setPosition(f.o).multiply(new THREE.Matrix4().makeScale(1, 1, f.H / H0)),
-  )
   const nucleolus = blobGeometry({ detail: 6, scale: [0.46, 0.4, 0.43], amp: 0.14, freq: 2.6, seed: 8 })
 
   const chromatin: THREE.BufferGeometry[] = []
@@ -598,15 +629,16 @@ export function buildCell() {
       }
     }
   }
-  const gW = (l: V3) => l.clone().applyQuaternion(G_QUAT).add(G)
+  const gW = (l: V3) => l.clone().multiplyScalar(GOLGI_SCALE).applyQuaternion(G_QUAT).add(G)
   for (const l of [...golgi.incoming, ...golgi.outgoing]) {
     tryVesicle(() => gW(l.clone().add(V((r() - 0.5) * 0.06, (r() - 0.5) * 0.04, (r() - 0.5) * 0.06))), 0.085 + r() * 0.02, ["golgi"])
   }
-  erMid(0.99, 0.5, A).add(N)
-  const cisW = gW(V(0, -0.9, 0))
+  // Carriers gathered in the gap between the nucleus / ER and the cis face (a straight line from the far
+  // ER margin used to pass through the nucleus, so those carriers were silently rejected).
+  const cisW = gW(V(0, -0.95, 0))
+  const toNuc = N.clone().sub(cisW).normalize()
   for (let i = 0; i < 3; i++) {
-    const f = 0.3 + i * 0.2
-    tryVesicle(() => A.clone().lerp(cisW, f).add(V((r() - 0.5) * 0.3, (r() - 0.5) * 0.3, (r() - 0.5) * 0.3)), 0.085)
+    tryVesicle(() => cisW.clone().addScaledVector(toNuc, 0.04 + i * 0.07).add(V((r() - 0.5) * 0.5, (r() - 0.5) * 0.4, (r() - 0.5) * 0.5)), 0.08)
   }
   for (const d of [
     [-0.55, 0.6, -0.58],
@@ -645,7 +677,7 @@ export function buildCell() {
     const layer = e.layer
     const v = 0.12 + r() * 0.76
     erMid(u, v, P)
-    if (P.y > ER_CLIP_Y - 0.08) continue
+    if (P.y > erCutY(Math.atan2(P.z, P.x)) - 0.1) continue
     erMid(Math.min(1, u + 0.0015), v, Pu).sub(P)
     erMid(u, v + 0.004, Pv).sub(P)
     Nn.crossVectors(Pu, Pv).normalize()
@@ -729,10 +761,11 @@ export function buildCell() {
     blobGeometry({ detail: 2, scale: [0.8, 0.44, 0.66], amp: 0.16, freq: 2.6, seed: 72, cavity: 1.6 }).translate(0.05, -0.5, 0.04),
   ])!
 
-  // Per-pixel cut planes (world space): ER top slice and Golgi end slice expose the lumen.
-  const erClip = [new THREE.Plane(V(0, -1, 0), N.y + ER_CLIP_Y)]
+  // Per-pixel Golgi end slice (world space) exposes the lumen; the ER reveal is a scooped window (erCutMaterial).
   const gx = V(1, 0, 0).applyQuaternion(G_QUAT)
-  const golgiClip = [new THREE.Plane().setFromNormalAndCoplanarPoint(gx.clone().negate(), G.clone().addScaledVector(gx, GOLGI_CUT_X))]
+  const golgiClip = [
+    new THREE.Plane().setFromNormalAndCoplanarPoint(gx.clone().negate(), G.clone().addScaledVector(gx, GOLGI_CUT_X * GOLGI_SCALE)),
+  ]
 
   // ---- diagnostics (dev only)
   if (isDev()) {
@@ -763,6 +796,8 @@ export function buildCell() {
       `Pore through-channel: nearest envelope hit along each pore axis starting 0.30 outside = ${minChannel.toFixed(3)} (> 0.4 means the channel is open; the next hit is the far side of the nucleus).`,
       `Pore scaffold axis ray: ${Number.isFinite(scaffoldHit) ? `blocked at ${scaffoldHit.toFixed(3)}` : "open"}.`,
       `Pores: ${pores.length}, channel radius ${channelR.toFixed(3)}, leaflet half-gap ${H0.toFixed(3)}, nuclear diameter ≈ ${(2 * Ravg).toFixed(2)}.`,
+      `Message source: pore ${msgPore}; curve starts ${curve.getPointAt(0).distanceTo(pO).toFixed(3)} inside its channel (thread radius there ${(MSG_R * 0.42).toFixed(3)} < channel ${channelR.toFixed(3)}).`,
+      `Golgi: scale ${GOLGI_SCALE}, clearance radius ${(golgi.geo.boundingSphere!.radius * GOLGI_SCALE).toFixed(2)}, distance to nucleus centre ${golgiCenter.distanceTo(N).toFixed(2)}.`,
       `Ribosomes: ${nBound} ER-bound (normal-aligned), ${ribos.length - nBound} free; objects breaching the membrane by extent: ${outside}.`,
       `Vesicles ${vesicles.length}, lysosomes ${lysosomes.length}. Mitochondria envelope DRIFT = ${DRIFT.toFixed(3)}.`,
       `Build time ${(performance.now() - t0).toFixed(0)} ms.`,
@@ -780,7 +815,6 @@ export function buildCell() {
     nucleolus,
     chromatin,
     er,
-    erClip,
     ser,
     serAnchor,
     golgi: golgi.geo,
@@ -788,6 +822,7 @@ export function buildCell() {
     pores,
     poreDirs,
     porePick,
+    msgPore,
     poreScaffold,
     poreMatrices,
     ribos,

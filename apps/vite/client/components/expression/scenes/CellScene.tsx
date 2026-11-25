@@ -4,13 +4,13 @@ import * as THREE from "three"
 import { anchorRef, occluderRef, registerResolver, worldVisible, type Target } from "../labels"
 import { actions, store, useXState } from "../store"
 import { ease, seg } from "../timeline"
-import { hotspotHandlers, instancedTarget, lumenMaterial, mat, noRaycast, objectTarget, rng, type PickEvent } from "../three/helpers"
+import { hotspotHandlers, instancedTarget, lumenMaterial, mat, noRaycast, objectTarget, rng, smoothstep, type PickEvent } from "../three/helpers"
 import { MOLECULAR_COLORS as C } from "../three/visuals"
-import { buildCell, CENT, F, G, G_ROT, MITO, MITO_SWAY, N, NUC_SHELL, PORE_PICK, TRAD, TSEG } from "./cellBuild"
+import { buildCell, CENT, erCutY, F, G, G_ROT, GOLGI_LIGHT, GOLGI_SCALE, MITO, MITO_SWAY, N, NUC_SHELL, PORE_PICK, TRAD, TSEG } from "./cellBuild"
+import { erCutMaterial, nearFade } from "./cellParts"
 
 const IDX = 0
 const bell = (p: number, a: number, b: number) => Math.sin(Math.PI * seg(p, a, b))
-const GOLGI_LIGHT: [number, number, number] = [G.x + 0.9, G.y + 1.1, G.z + 1.0]
 const UP = new THREE.Vector3(0, 1, 0)
 
 export function CellScene() {
@@ -24,9 +24,10 @@ export function CellScene() {
 
   const m = useMemo(
     () => ({
-      memOuter: mat(C.membrane, { roughness: 0.3, clearcoat: 0.85, clearcoatRoughness: 0.12, vertexColors: true }),
-      memRim: mat("#B7D7C9", { roughness: 0.5, side: THREE.DoubleSide }),
-      memInner: mat("#CFE2DA", { roughness: 0.7, vertexColors: true }),
+      // Cutaway membrane: only the patch right in front of a very close camera fades (see nearFade).
+      memOuter: nearFade(mat(C.membrane, { roughness: 0.3, clearcoat: 0.85, clearcoatRoughness: 0.12, vertexColors: true })),
+      memRim: nearFade(mat("#B7D7C9", { roughness: 0.5, side: THREE.DoubleSide })),
+      memInner: nearFade(mat("#CFE2DA", { roughness: 0.7, vertexColors: true })),
       memWhole: mat(C.membrane, { roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.08, transparent: true, opacity: 0.34, depthWrite: false }),
       cytoskeleton: mat("#A9BCC7", { roughness: 0.45 }),
       // Lysosomes: quiet, muted mauve — present but never competing with the nucleus, Golgi or mitochondria.
@@ -35,11 +36,13 @@ export function CellScene() {
       // Nuclear envelope: one continuous surface (leaflets, fusion rims, cut lip) coloured per vertex.
       nucleus: mat("#ffffff", { roughness: 0.5, side: THREE.DoubleSide, vertexColors: true, emissive: C.nucleus }),
       // Nuclear pore complexes: protein machinery (violet family), eightfold rings around open channels.
-      pore: mat(C.machineryAlt, { roughness: 0.5, clearcoat: 0.3 }),
+      // Mid violet-grey close in value to the envelope, so the complexes read as embedded, not pasted on.
+      pore: mat("#8D90B4", { roughness: 0.6, clearcoat: 0.1 }),
       nucleolus: mat("#5B6788", { roughness: 0.7 }),
       chromatin: mat(C.dnaAlt, { roughness: 0.55 }),
       // Rough ER: periwinkle membrane, deeper lumen where the top slice opens it.
-      er: lumenMaterial(C.er, "#3E5578", { roughness: 0.48, clearcoat: 0.4, clippingPlanes: g.erClip }),
+      // Rough ER: periwinkle membrane; a scooped reveal window in the top shows the deeper lumen.
+      er: erCutMaterial(C.er, "#3E5578", N, { roughness: 0.48, clearcoat: 0.4 }),
       ser: mat(C.er, { roughness: 0.48, clearcoat: 0.35 }),
       ribo: mat(C.machinery, { roughness: 0.55, vertexColors: true }),
       golgi: lumenMaterial(C.golgi, "#664C66", { roughness: 0.42, clearcoat: 0.55, clearcoatRoughness: 0.2, clippingPlanes: g.golgiClip }),
@@ -47,12 +50,17 @@ export function CellScene() {
       vesicle: mat("#B89DB6", { roughness: 0.15, clearcoat: 1, clearcoatRoughness: 0.08, transparent: true, opacity: 0.5, depthWrite: false }),
       cargo: mat("#D7C2D4", { roughness: 0.6 }),
       mitoOuter: MITO.map(() => mat(C.mitochondria, { roughness: 0.52 })),
-      mitoOuterIn: mat("#A06E57", { roughness: 0.75 }),
-      mitoRim: mat("#D9AE92", { roughness: 0.55, side: THREE.DoubleSide }),
-      // Inner membrane: wall and cristae share one surface; colour per vertex marks the folds.
+      // Intermembrane face of the outer membrane: a touch lighter than the inner wall so the two
+      // membranes separate; the cut lip is a muted tone instead of a bright outline.
+      mitoOuterIn: mat("#A57560", { roughness: 0.78, clearcoat: 0, sheen: 0 }),
+      mitoRim: mat("#C49880", { roughness: 0.62, clearcoat: 0, sheen: 0, side: THREE.DoubleSide }),
+      // Inner membrane: wall and cristae share one surface; colour per vertex marks the folds. Matte
+      // (no clearcoat / sheen) so the folds take soft form shading instead of hot highlights.
       mitoInner: MITO.map((_, i) =>
         mat("#ffffff", {
-          roughness: 0.62,
+          roughness: 0.76,
+          clearcoat: 0,
+          sheen: 0,
           side: THREE.DoubleSide,
           vertexColors: true,
           emissive: C.mitochondria,
@@ -71,6 +79,7 @@ export function CellScene() {
   )
 
   const riboRef = useRef<THREE.InstancedMesh>(null)
+  const erRef = useRef<THREE.Mesh>(null)
   const poreRef = useRef<THREE.InstancedMesh>(null)
   const threadRef = useRef<THREE.Mesh>(null)
   const headRef = useRef<THREE.Mesh>(null)
@@ -118,6 +127,20 @@ export function CellScene() {
       })
       rm.instanceMatrix.needsUpdate = true
       rm.computeBoundingSphere()
+    }
+    // ER picking ignores the part removed by the reveal window (discarded per pixel, still in the mesh).
+    const em = erRef.current
+    if (em) {
+      const tmp: THREE.Intersection[] = []
+      const q = new THREE.Vector3()
+      em.raycast = (rc, hits) => {
+        tmp.length = 0
+        THREE.Mesh.prototype.raycast.call(em, rc, tmp)
+        for (const hit of tmp) {
+          q.copy(hit.point).sub(N)
+          if (q.y <= erCutY(Math.atan2(q.z, q.x))) hits.push(hit)
+        }
+      }
     }
     const pm = poreRef.current
     if (pm) {
@@ -224,6 +247,8 @@ export function CellScene() {
     if (headRef.current) {
       headRef.current.visible = f > 0.002
       g.curve.getPointAt(f, headRef.current.position)
+      // Small while it threads the pore channel, full size once out in the cytoplasm.
+      headRef.current.scale.setScalar(0.065 * (0.3 + 0.7 * smoothstep(0, 0.08, f)))
     }
 
     // Ambient: slow, independent sway per mitochondrion (within the audited envelope), off under reduced motion.
@@ -343,7 +368,7 @@ export function CellScene() {
   return (
     <group visible={visible}>
       {/* Soft local key on the Golgi so its curved stack and buds read clearly */}
-      <pointLight color="#FFE7D6" intensity={1.1} distance={2.8} decay={2} position={GOLGI_LIGHT} />
+      <pointLight color="#FFE7D6" intensity={0.8} distance={1.3} decay={2} position={GOLGI_LIGHT} />
 
       {/* Cell membrane: cutaway (two leaflets + rounded lip, open wedge) or whole translucent overview.
           In Whole mode the translucent shell is not pickable, so interior organelles stay selectable. */}
@@ -398,8 +423,8 @@ export function CellScene() {
 
       {/* Rough ER: one continuous folded sheet beside the nucleus, continuous with its outer membrane; top slice shows the lumen */}
       <group position={N} {...h("cell.er")}>
-        <mesh geometry={g.er} material={m.er} />
-        <object3D ref={erAnchor} position={[-2.0, 0.3, 0.9]} />
+        <mesh ref={erRef} geometry={g.er} material={m.er} />
+        <object3D ref={erAnchor} position={[-2.08, 0.0, 0.96]} />
       </group>
 
       {/* Smooth ER: ribosome-free network of continuous tubules leaving the rough ER */}
@@ -409,7 +434,7 @@ export function CellScene() {
       </group>
 
       {/* Golgi apparatus: curved cis → trans stack, fenestrated trans network and budding vesicles; end slice shows the lumen */}
-      <group ref={golgiRef} position={G} rotation={G_ROT} {...h("cell.golgi")}>
+      <group ref={golgiRef} position={G} rotation={G_ROT} scale={GOLGI_SCALE} {...h("cell.golgi")}>
         <mesh geometry={g.golgi} material={m.golgi} />
       </group>
       {g.vesicles.map((v, i) => (

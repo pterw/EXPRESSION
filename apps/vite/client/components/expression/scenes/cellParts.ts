@@ -1,7 +1,7 @@
 // Continuous-membrane builders for the cell scene: nuclear envelope with genuine pores, the Golgi
 // stack, the mitochondrial inner membrane and the smooth ER network. Pure geometry (no React).
 import * as THREE from "three"
-import { noise3, shellPoint, shellRimGeometry, smoothstep, type ShellOptions } from "../three/helpers"
+import { mat, noise3, shellPoint, shellRimGeometry, smoothstep, type ShellOptions } from "../three/helpers"
 import { capsulePrim, curvePrims, meshImplicit, smax, smin, spherePrim, type Prim } from "../three/implicit"
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js"
 import { rng } from "../three/helpers"
@@ -314,9 +314,11 @@ function lobedRing(R0: number, rT: number, rA: number, z: number, lobes: number,
  */
 export function poreScaffoldGeometry(H0: number, channelR: number) {
   return mergeGeometries([
-    lobedRing(channelR + 0.026, 0.0115, 0.0095, H0 + 0.006, 8, 0.32, 32, 5),
-    lobedRing(channelR + 0.024, 0.0105, 0.009, -H0 - 0.006, 8, 0.32, 32, 5),
-    lobedRing(channelR + 0.004, 0.0072, 0.0135, 0, 8, 0.28, 32, 5),
+    // Slightly smaller and seated lower than before: each face ring sinks ~1/3 of its height into the
+    // leaflet / fusion rim, so the complex reads as embedded in the envelope rather than placed on it.
+    lobedRing(channelR + 0.023, 0.0098, 0.0078, H0 + 0.0015, 8, 0.3, 32, 6),
+    lobedRing(channelR + 0.022, 0.009, 0.0074, -H0 - 0.0015, 8, 0.3, 32, 6),
+    lobedRing(channelR + 0.004, 0.0064, 0.012, 0, 8, 0.26, 32, 6),
   ])!
 }
 
@@ -339,15 +341,17 @@ interface Cis {
   seed: number
 }
 export const GOLGI_CIS: Cis[] = [
-  { y: -0.38, a: 0.44, b: 0.24, ox: 0.04, cx: 0.85, cz: 0.32, tb: 0.026, rr: 0.038, holes: 3, seed: 1 },
-  { y: -0.23, a: 0.53, b: 0.28, ox: 0.0, cx: 0.88, cz: 0.3, tb: 0.027, rr: 0.04, holes: 2, seed: 2 },
-  { y: -0.08, a: 0.6, b: 0.31, ox: -0.02, cx: 0.92, cz: 0.28, tb: 0.027, rr: 0.042, holes: 1, seed: 3 },
-  { y: 0.07, a: 0.6, b: 0.3, ox: 0.0, cx: 0.97, cz: 0.28, tb: 0.028, rr: 0.044, holes: 2, seed: 4 },
-  { y: 0.22, a: 0.53, b: 0.27, ox: 0.04, cx: 1.03, cz: 0.3, tb: 0.029, rr: 0.047, holes: 4, seed: 5 },
-  { y: 0.37, a: 0.45, b: 0.24, ox: 0.08, cx: 1.1, cz: 0.32, tb: 0.03, rr: 0.048, holes: 6, seed: 6 },
+  // Thinner sacs, slimmer rims and a slightly wider, even pitch (0.165) keep every cisterna distinct;
+  // curvature grows gently cis → trans so the stack forms one elegant cup instead of a ribbed slab.
+  { y: -0.41, a: 0.42, b: 0.22, ox: 0.04, cx: 0.8, cz: 0.3, tb: 0.022, rr: 0.034, holes: 3, seed: 1 },
+  { y: -0.245, a: 0.52, b: 0.26, ox: 0.0, cx: 0.84, cz: 0.29, tb: 0.022, rr: 0.035, holes: 2, seed: 2 },
+  { y: -0.08, a: 0.6, b: 0.29, ox: -0.02, cx: 0.88, cz: 0.28, tb: 0.022, rr: 0.036, holes: 1, seed: 3 },
+  { y: 0.085, a: 0.61, b: 0.29, ox: 0.0, cx: 0.92, cz: 0.28, tb: 0.023, rr: 0.038, holes: 2, seed: 4 },
+  { y: 0.25, a: 0.55, b: 0.26, ox: 0.04, cx: 0.97, cz: 0.29, tb: 0.024, rr: 0.04, holes: 4, seed: 5 },
+  { y: 0.415, a: 0.46, b: 0.23, ox: 0.08, cx: 1.02, cz: 0.3, tb: 0.025, rr: 0.041, holes: 5, seed: 6 },
 ]
-/** Local x beyond which the stack is cut open to show the lumen (per-pixel clip plane). */
-export const GOLGI_CUT_X = 0.3
+/** Local x beyond which the stack is cut open to show the lumen (a modest end reveal). */
+export const GOLGI_CUT_X = 0.36
 const GN = 2.6
 
 const golgiH = (c: Cis, x: number, z: number) =>
@@ -444,7 +448,7 @@ export function buildGolgi() {
     for (const psi of [2.2, Math.PI, 4.1]) {
       const { p, out } = rimPoint(c, psi, 0.93)
       const dir = out.clone().add(V(0, 0.35, 0)).normalize()
-      groups[4].push(...budPrims(p, dir, 0.024, 0.06, 0.055))
+      groups[4].push(...budPrims(p, dir, 0.021, 0.06, 0.05))
     }
   }
 
@@ -460,11 +464,11 @@ export function buildGolgi() {
       const p1 = p.clone().addScaledVector(out, 0.12).addScaledVector(up, 0.03)
       const p2 = p1.clone().addScaledVector(out, 0.09).addScaledVector(side, 0.05).addScaledVector(up, 0.035)
       const curve = new THREE.CatmullRomCurve3([p.clone().addScaledVector(out, -0.02), p1, p2])
-      groups[5].push(...curvePrims(curve, (t) => 0.031 - 0.004 * t, 0.03))
+      groups[5].push(...curvePrims(curve, (t) => 0.026 - 0.003 * t, 0.03))
       tips.push(p2)
       if (i % 2 === 0) {
         const dir = p2.clone().sub(p1).normalize()
-        groups[5].push(...budPrims(p2, dir, 0.023, 0.05, 0.056))
+        groups[5].push(...budPrims(p2, dir, 0.02, 0.05, 0.05))
       }
     })
     for (let i = 1; i < tips.length - 1; i += 2) {
@@ -472,7 +476,7 @@ export function buildGolgi() {
       const b = tips[i + 1]
       if (a.distanceTo(b) > 0.36) continue
       const m = a.clone().lerp(b, 0.5).add(V(0, 0.04, 0))
-      groups[5].push(...curvePrims(new THREE.CatmullRomCurve3([a, m, b]), () => 0.027, 0.03))
+      groups[5].push(...curvePrims(new THREE.CatmullRomCurve3([a, m, b]), () => 0.023, 0.03))
     }
   }
 
@@ -510,23 +514,32 @@ export function mitoInnerMembrane(o: ShellOptions, kIn: number, seed: number, co
   const r = rng(seed * 101 + 7)
   const halfL = sy * kIn
   const rxz = ((sx + sz) / 2) * kIn
-  const TC = 0.024
+  const TC = 0.021
   const cristae = [-0.4, -0.24, -0.08, 0.08, 0.24, 0.4].map((y0, i) => {
     const yi = y0 * (halfL / 0.6) + (r() - 0.5) * 0.03
     const psi = seed * 1.3 + i * 2.4 + (r() - 0.5) * 0.5
     const R = rxz * Math.sqrt(Math.max(0.05, 1 - (yi / halfL) ** 2))
     const depth = (i % 2 ? 0.6 : 0.76) + (r() - 0.5) * 0.08
-    return { yi, ux: Math.cos(psi), uz: Math.sin(psi), c: R * (1 - 2 * depth), tilt: (r() - 0.5) * 0.25, ph: r() * 6 }
+    return { yi, R, ux: Math.cos(psi), uz: Math.sin(psi), c: R * (1 - 2 * depth), tilt: (r() - 0.5) * 0.2, bow: (r() - 0.5) * 0.6, ph: r() * 6 }
   })
+  /** 1 at the free edge of the nearest crista → 0 at its junction with the wall (set by cU). */
+  let tipK = 0
   const cU = (x: number, y: number, z: number) => {
     let d = 1e3
     for (const c of cristae) {
       const s = x * c.ux + z * c.uz
       const sp = -x * c.uz + z * c.ux
-      const yc = c.yi + c.tilt * s + 0.016 * Math.sin(9 * sp + c.ph)
+      const ds = s - c.c
+      // Gently bowed folds (not flat shelves) with a soft ripple.
+      const yc = c.yi + c.tilt * s + c.bow * ds * ds + 0.01 * Math.sin(8 * sp + c.ph)
       const dy = Math.abs(y - yc)
-      const dx = c.c - s
-      d = Math.min(d, (dx > 0 ? Math.hypot(dx, dy) : dy) - TC)
+      // Free edge slightly dilated and rounded; the fold thins a little towards the crista junction.
+      const tc = TC * (0.88 + 0.42 * Math.exp(-((ds / 0.04) ** 2)))
+      const dc = (ds < 0 ? Math.hypot(ds, dy) : dy) - tc
+      if (dc < d) {
+        d = dc
+        tipK = Math.exp(-Math.max(ds, 0) / Math.max(0.05, (c.R - c.c) * 0.6))
+      }
     }
     return d
   }
@@ -542,7 +555,8 @@ export function mitoInnerMembrane(o: ShellOptions, kIn: number, seed: number, co
     min: [-bx, -by, -bz],
     max: [bx, by, bz],
     f: (x, y, z) => {
-      const m = smax(fe(x, y, z), -cU(x, y, z), 0.022)
+      // Wider blend at the crista junctions: folds flow out of the wall instead of meeting it at a crease.
+      const m = smax(fe(x, y, z), -cU(x, y, z), 0.028)
       // Skip the part that is clipped away anyway (cap stays inside the clipped wedge).
       const w = Math.min(x * nA.x + z * nA.z, x * nB.x + z * nB.z)
       return Math.max(m, w - inset)
@@ -550,11 +564,18 @@ export function mitoInnerMembrane(o: ShellOptions, kIn: number, seed: number, co
   }
   const wall = new THREE.Color(colors.wall)
   const cr = new THREE.Color(colors.crista)
+  // Folds shade from a deeper root (where they join the wall and are partly occluded) to a lighter free
+  // edge, so they read as the same membrane folding inwards rather than bright inserted panels. The
+  // root tone sits halfway to the wall tone, so the wall → crista transition carries no seam.
+  const root = cr.clone().lerp(wall, 0.5)
+  const fold = new THREE.Color()
   const geo = meshImplicit([prim], {
     voxel,
     color: (p, out) => {
-      const t = smoothstep(-0.012, 0.012, -cU(p.x, p.y, p.z) - fe(p.x, p.y, p.z))
-      out.copy(wall).lerp(cr, t)
+      const c = cU(p.x, p.y, p.z)
+      const t = smoothstep(-0.014, 0.014, -c - fe(p.x, p.y, p.z))
+      fold.copy(root).lerp(cr, tipK)
+      out.copy(wall).lerp(fold, t)
     },
   })
   const planes = [new THREE.Plane(nA.clone().negate(), 0), new THREE.Plane(nB.clone().negate(), 0)]
@@ -564,6 +585,85 @@ export function mitoInnerMembrane(o: ShellOptions, kIn: number, seed: number, co
 /* =====================================================================================
  * Smooth ER: one interconnected tubular network (smoothly varying radius, organic junctions).
  * ===================================================================================== */
+
+/* =====================================================================================
+ * Rough-ER reveal window and close-range occluder fade (cell-scene materials).
+ * ===================================================================================== */
+
+/**
+ * Rough-ER reveal (nucleus-relative): a curved scoop cut into the top of the stack, deepest around
+ * angle `a` and rising smoothly above the sheet outside the window — an intentional cutaway window
+ * rather than a flat slice across the whole stack. Mirrored per pixel by erCutMaterial.
+ */
+export const ER_CUT = { a: 2.55, half: 0.36, fall: 0.34, y0: 0.1, y1: 0.85, bowl: 0.1 }
+
+/** Height of the reveal cut at angle a (nucleus-relative, a = atan2(z, x)); the sheet above is not drawn. */
+export function erCutY(a: number) {
+  const d = Math.abs(Math.atan2(Math.sin(a - ER_CUT.a), Math.cos(a - ER_CUT.a)))
+  const t = Math.min(1, d / ER_CUT.half)
+  return ER_CUT.y0 + ER_CUT.bowl * t * t + (ER_CUT.y1 - ER_CUT.y0) * smoothstep(ER_CUT.half, ER_CUT.half + ER_CUT.fall, d)
+}
+
+/** ER membrane material: front faces = membrane, back faces = lumen, with the scooped reveal window. */
+export function erCutMaterial(color: string, lumen: string, center: V3, o: THREE.MeshPhysicalMaterialParameters = {}) {
+  const m = mat(color, { side: THREE.DoubleSide, ...o })
+  const u = {
+    uLumen: { value: new THREE.Color(lumen) },
+    uErC: { value: center.clone() },
+    uCut: { value: new THREE.Vector4(ER_CUT.a, ER_CUT.half, ER_CUT.fall, ER_CUT.bowl) },
+    uCutY: { value: new THREE.Vector2(ER_CUT.y0, ER_CUT.y1) },
+  }
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, u)
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vErW;")
+      .replace("#include <project_vertex>", "#include <project_vertex>\nvErW = (modelMatrix * vec4(transformed, 1.0)).xyz;")
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        "#include <common>",
+        "#include <common>\nuniform vec3 uLumen;\nuniform vec3 uErC;\nuniform vec4 uCut;\nuniform vec2 uCutY;\nvarying vec3 vErW;",
+      )
+      .replace(
+        "#include <clipping_planes_fragment>",
+        `#include <clipping_planes_fragment>
+{
+  vec3 q = vErW - uErC;
+  float a = atan(q.z, q.x);
+  float d = abs(atan(sin(a - uCut.x), cos(a - uCut.x)));
+  float t = min(1.0, d / uCut.y);
+  float yc = uCutY.x + uCut.w * t * t + (uCutY.y - uCutY.x) * smoothstep(uCut.y, uCut.y + uCut.z, d);
+  if (q.y > yc) discard;
+}`,
+      )
+      .replace("#include <color_fragment>", "#include <color_fragment>\nif (!gl_FrontFacing) diffuseColor.rgb = uLumen;")
+  }
+  m.customProgramCacheKey = () => "er-cut-v1"
+  return m
+}
+
+/**
+ * Close-range occluder fade: fragments nearer than `far` to the camera become gradually more
+ * transparent (down to `min` at `near`). At normal viewing distances nothing changes; only when the
+ * camera is pushed right up against a large surface does that local patch let the view through.
+ * Geometry and raycasting are untouched, so picking is unaffected.
+ */
+export function nearFade<T extends THREE.Material>(m: T, near = 0.9, far = 2.2, min = 0.42): T {
+  m.transparent = true
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vNfW;")
+      .replace("#include <project_vertex>", "#include <project_vertex>\nvNfW = (modelMatrix * vec4(transformed, 1.0)).xyz;")
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vNfW;")
+      .replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+diffuseColor.a *= mix(${min.toFixed(3)}, 1.0, smoothstep(${near.toFixed(3)}, ${far.toFixed(3)}, distance(vNfW, cameraPosition)));`,
+      )
+  }
+  m.customProgramCacheKey = () => `near-fade-${near}-${far}-${min}`
+  return m
+}
 
 export function serNetwork(paths: { pts: V3[]; r0: number; flare?: boolean }[], voxel = 0.016) {
   const prims: Prim[] = []
