@@ -16,6 +16,7 @@ const UP = new THREE.Vector3(0, 1, 0)
 export function CellScene() {
   const visible = useXState((s) => s.chapter === IDX)
   const whole = useXState((s) => s.views[IDX] === "b")
+  const cytoOn = useXState((s) => s.cytoskeleton)
 
   const g = useMemo(() => buildCell(), [])
   // World-space copies of each mitochondrion's cut planes (updated every frame as they sway).
@@ -34,6 +35,11 @@ export function CellScene() {
       lyso: g.lysosomes.map(() => roleMat("membrane", "#A03F6C", { roughness: 0.48, clearcoat: 0.22, clearcoatRoughness: 0.3, vertexColors: true })),
       // Centrioles: clear gold, apart from the tan mitochondria (microtubule bundles: fibre-matte).
       centriole: roleMat("fibre", "#D2AE58", { roughness: 0.6 }),
+      // Cytoskeleton (toggle): fibre-matte. Microtubules cool grey-blue, microfilaments pale silver; the
+      // pericentriolar cloud is a faint gold haze around the centrioles that the filaments grow out of.
+      microtubule: roleMat("fibre", "#8FAFC8", { roughness: 0.7 }),
+      microfilament: roleMat("fibre", "#D3DBE3", { roughness: 0.72 }),
+      pcm: mat("#E2C98A", { roughness: 0.6, clearcoat: 0, sheen: 0, transparent: true, opacity: 0.32, depthWrite: false }),
       // Nuclear envelope: one continuous surface (leaflets, fusion rims, cut lip) coloured per vertex.
       nucleus: roleMat("membrane", "#ffffff", { roughness: 0.52, clearcoat: 0.12, side: THREE.DoubleSide, vertexColors: true, emissive: C.nucleus }),
       // Nuclear pore complexes: protein machinery (violet family), eightfold rings around open channels.
@@ -374,6 +380,13 @@ export function CellScene() {
         <mesh geometry={g.centriole} material={m.centriole} />
         <mesh geometry={g.centriole} material={m.centriole} position={[0.12, 0.12, 0]} rotation={[0, 0, Math.PI / 2]} />
         <mesh geometry={g.sphere} material={m.hit} scale={0.26} />
+      </group>
+
+      {/* Cytoskeleton (toggle, off by default): every filament grows out of the centrosome's cloud */}
+      <group visible={cytoOn}>
+        <mesh geometry={g.microtubules} material={m.microtubule} raycast={noRaycast} />
+        <mesh geometry={g.microfilaments} material={m.microfilament} raycast={noRaycast} />
+        <mesh geometry={g.pcm} material={m.pcm} position={CENT} renderOrder={2} raycast={noRaycast} />
       </group>
 
       {/* Lysosomes: small digestive vesicles */}

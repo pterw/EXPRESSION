@@ -7,9 +7,23 @@ export const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * 
 export const easeOut = (t: number) => 1 - Math.pow(1 - t, 3)
 export const smooth = (t: number) => t * t * (3 - 2 * t)
 
-// Translation (24 s): 4 elongation cycles, then stop codon + release, then a clear end hold (p ≥ 0.92).
-export const CYCLE_START = 0.04
-export const CYCLE_LEN = 0.165
+// Translation (40 s): initiation (no tRNA at first → the initiator tRNA joins the small subunit at the
+// 5′ cap, the pair scans to AUG, the large subunit locks on), 4 elongation cycles, stop codon + release,
+// the two subunits let go of the message, then a clear end hold (p ≥ 0.89).
+export const TL_INIT_TRNA = [0.035, 0.1] as const
+export const TL_SCAN = [0.1, 0.17] as const
+export const TL_JOIN = [0.17, 0.225] as const
+/** Initiator tRNA (Met) arriving at the small subunit's P site (0 → 1). */
+export const tlInitArrive = (p: number) => easeOut(seg(p, TL_INIT_TRNA[0], TL_INIT_TRNA[1]))
+/** Scanning from the cap to the AUG start codon (0 at the cap → 1 at AUG). */
+export const tlScan = (p: number) => ease(seg(p, TL_SCAN[0], TL_SCAN[1]))
+/** Large subunit joining the initiation complex (0 away → 1 docked). */
+export const tlJoin = (p: number) => ease(seg(p, TL_JOIN[0], TL_JOIN[1]))
+/** Subunits separating from the message after termination (0 → 1). */
+export const tlSplit = (p: number) => ease(seg(p, 0.82, 0.89))
+
+export const CYCLE_START = 0.235
+export const CYCLE_LEN = 0.1
 
 export function tlU(k: number, p: number) {
   const s = CYCLE_START + (k - 1) * CYCLE_LEN
@@ -23,19 +37,19 @@ export function tlShift(p: number) {
   for (let k = 1; k <= 4; k++) s += tlMove(k, p)
   return s
 }
-export const tlRelease = (p: number) => ease(seg(p, 0.78, 0.86))
+export const tlRelease = (p: number) => ease(seg(p, 0.69, 0.75))
 
-// Termination (after the fourth cycle ends at 0.70): stop codon in the A site, a release factor
+// Termination (after the fourth cycle ends at 0.635): stop codon in the A site, a release factor
 // binds, the chain is freed, and the two remaining tRNAs leave. No amino acid for the stop codon.
 export const TL_CYCLES_END = CYCLE_START + 4 * CYCLE_LEN
-export const TL_RELEASE_START = 0.78
-export const tlFactorIn = (p: number) => easeOut(seg(p, 0.72, 0.78))
-export const tlFactorOut = (p: number) => ease(seg(p, 0.86, 0.91))
+export const TL_RELEASE_START = 0.69
+export const tlFactorIn = (p: number) => easeOut(seg(p, 0.645, 0.69))
+export const tlFactorOut = (p: number) => ease(seg(p, 0.765, 0.81))
 /** Released chain moves out to an unobstructed presentation pose beside the ribosome. */
-export const tlPresent = (p: number) => ease(seg(p, 0.85, 0.92))
+export const tlPresent = (p: number) => ease(seg(p, 0.75, 0.82))
 /** Departure of the tRNA left in the E site (j = 3) and the P site (j = 4). */
 export const tlTerminalExit = (j: number, p: number) =>
-  j === 3 ? ease(seg(p, 0.74, 0.83)) : j === 4 ? ease(seg(p, 0.83, 0.9)) : 0
+  j === 3 ? ease(seg(p, 0.655, 0.72)) : j === 4 ? ease(seg(p, 0.745, 0.8)) : 0
 
 /** Codon index currently in the P site (0 = AUG initiator). */
 export const pSiteCodon = (p: number) => Math.min(4, Math.round(tlShift(p)))

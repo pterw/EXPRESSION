@@ -10,6 +10,8 @@ export interface XState {
   guided: boolean
   views: ViewMode[]
   labels: boolean
+  /** Cell chapter: show the cytoskeleton (microtubules + microfilaments). Off by default. */
+  cytoskeleton: boolean
   /** Structure type id (metadata lookup). */
   selected: string | null
   /** Specific instance of that type, e.g. "2" for the third mitochondrion; null for single structures. */
@@ -35,6 +37,7 @@ let state: XState = {
   // Reveal by default for the two molecular close-ups; a user's choice is kept on revisit.
   views: CHAPTERS.map((c): ViewMode => (c.id === "transcription" || c.id === "translation" ? "b" : "a")),
   labels: true,
+  cytoskeleton: false,
   selected: null,
   selectedInstance: null,
   hovered: null,
@@ -145,6 +148,9 @@ export const actions = {
   },
   toggleLabels() {
     set({ labels: !state.labels })
+  },
+  toggleCytoskeleton() {
+    set({ cytoskeleton: !state.cytoskeleton })
   },
   /** Selection never changes progress or chapter. */
   select(id: string | null, instanceKey: string | null = null) {

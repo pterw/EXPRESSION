@@ -369,9 +369,9 @@ export const CHAPTERS: Chapter[] = [
     stageView: "molecular view",
     stageViews: ["molecular view · coding region", "molecular view · front see-through"],
     scale: "Schematic · nm · coding region magnified",
-    copy: "A ribosome clamps around the mRNA and reads it three letters at a time. Each three-letter codon is matched by a transfer RNA carrying one amino acid. The ribosome links each new amino acid to the chain, then moves one codon along.",
-    note: "Sites in the ribosome: A accepts the incoming tRNA, P holds the growing chain and E is where the empty tRNA exits. Reveal makes the front of the large subunit see-through. This is a close-up of the same message's coding region; its cap, other regions and tail lie beyond the frame.",
-    duration: 24,
+    copy: "A small ribosomal subunit binds the mRNA near its 5′ cap, and an initiator tRNA carrying methionine joins it. Together they scan to the AUG start codon, where the large subunit locks on. The ribosome then reads the message three letters at a time: each codon is matched by a transfer RNA carrying one amino acid, which is linked to the chain before the ribosome moves one codon along. At the stop codon the chain is released and the two subunits let go.",
+    note: "Sites in the ribosome: A accepts the incoming tRNA, P holds the growing chain and E is where the empty tRNA exits. Reveal makes the front of the large subunit see-through. This is a close-up of the same message: its 5′ cap leads on the left and its poly(A) tail trails off to the right.",
+    duration: 40,
     views: ["Overview", "Reveal"],
     hotspots: [
       {
@@ -396,6 +396,7 @@ export const CHAPTERS: Chapter[] = [
     extraLabels: [
       { id: "tl.peptide", text: "Polypeptide chain", priority: 1.5 },
       { id: "tl.factor", text: "Release factor", priority: 1.6 },
+      { id: "tl.cap", text: "5′ cap", priority: 1.7 },
     ],
     legend: [
       { label: "mRNA", kind: "rna" },

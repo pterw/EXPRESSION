@@ -2,7 +2,7 @@
 // Captions read the same phase descriptors as the scenes (message.ts / timeline.ts), so a caption can
 // never announce an event the animation has not reached.
 import { exportPhaseId, processingPhase, txPhase } from "./message"
-import { CODONS, CYCLE_LEN, CYCLE_START, TL_CYCLES_END, TL_RELEASE_START, tlPresent, tlU } from "./timeline"
+import { CODONS, CYCLE_LEN, CYCLE_START, TL_CYCLES_END, TL_INIT_TRNA, TL_RELEASE_START, TL_SCAN, tlPresent, tlSplit, tlU } from "./timeline"
 
 const TX_CAPTION = {
   assemble: "RNA polymerase and its helper factors engage the start of the gene",
@@ -47,7 +47,10 @@ export function eventCaption(chapter: number, p: number): string {
     case 3:
       return EX_CAPTION[exportPhaseId(p)]
     default: {
-      if (p < CYCLE_START) return "Zoomed in on the same message's coding region: AUG sits in the P site"
+      if (p < TL_INIT_TRNA[0]) return "The same capped, tailed message: a small ribosomal subunit binds near the 5′ cap, no tRNA yet"
+      if (p < TL_SCAN[0]) return "The initiator tRNA, carrying Met, joins the small subunit"
+      if (p < TL_SCAN[1]) return "The small subunit scans along the message to the AUG start codon"
+      if (p < CYCLE_START) return "The large subunit locks on: AUG and Met sit in the P site"
       if (p < TL_CYCLES_END) {
         const k = Math.min(4, Math.floor((p - CYCLE_START) / CYCLE_LEN) + 1)
         const u = tlU(k, p)
@@ -56,7 +59,9 @@ export function eventCaption(chapter: number, p: number): string {
         return "The ribosome moves one codon along; the empty tRNA exits"
       }
       if (p < TL_RELEASE_START) return "Stop codon UAA codes for no amino acid; a release factor binds instead"
-      if (tlPresent(p) < 1) return "The release factor frees the finished chain"
+      if (tlPresent(p) <= 0) return "The release factor frees the finished chain"
+      if (tlPresent(p) < 1) return "The last tRNA and the release factor leave; the chain drifts free"
+      if (tlSplit(p) < 1) return "The two subunits let go of the message, ready to be reused"
       return "Released polypeptide: five amino acids, ready to fold"
     }
   }

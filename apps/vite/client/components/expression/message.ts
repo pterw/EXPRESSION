@@ -209,8 +209,11 @@ export function guidedShot(chapter: number, p: number, home: [number, number, nu
       return mix(channel, emerge, ease(seg(p, 0.4, 0.62)))
     }
     case 4: {
+      // Initiation: frame the cap end and the arriving initiator tRNA, then settle on the full ribosome.
+      const init: Shot = { target: [-0.4, 0.5, 0.2], k: 0.9 }
       const release: Shot = { target: [-0.7, 1.9, 0.3], k: 1.02 }
-      return mix(base, release, ease(seg(p, 0.76, 0.88)))
+      if (p < 0.2) return mix(init, base, ease(seg(p, 0.15, 0.2)))
+      return mix(base, release, ease(seg(p, 0.74, 0.84)))
     }
     default:
       return null
