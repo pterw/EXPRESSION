@@ -84,6 +84,8 @@ export function SceneDirector() {
    */
   /** Frames rendered since the last chapter change (lifts the journey's post-cut cover). */
   const enterFrames = useRef(0)
+  /** Chapter shown before the latest camera event (same chapter ⇒ no cover, so never snap). */
+  const prevChapter = useRef(chapter)
   const focusHold = useRef(false)
 
   const applyLimits = (d: number, p: Preset) => {
@@ -114,6 +116,8 @@ export function SceneDirector() {
     const { cameraKind, reducedMotion, selected, selectedInstance, guided, playing } = store.get()
     if (cameraKind === "focus") focusHold.current = true
     else focusHold.current = false
+    const sameChapter = prevChapter.current === chapter
+    prevChapter.current = chapter
     if (cameraKind === "chapter") enterFrames.current = 0
 
     if (cameraKind === "focus") {
@@ -152,8 +156,12 @@ export function SceneDirector() {
       // camera never jumps back to the default frame and then swings over to the shot.
       const shot = guidedEntry ? guidedShot(chapter, store.getProgress(), p.target) : null
       if (shot) target.set(...shot.target)
-      camera.position.copy(target).addScaledVector(dir, d * (shot ? shot.k : 1) * (shot ? 1.05 : 1.15))
-      c.target.copy(target)
+      // Re-entering the chapter already on screen (e.g. Start journey from the cell while panned away):
+      // nothing covers the stage, so glide from the user's current view instead of snapping.
+      if (!sameChapter) {
+        camera.position.copy(target).addScaledVector(dir, d * (shot ? shot.k : 1) * (shot ? 1.05 : 1.15))
+        c.target.copy(target)
+      }
       if (shot) pos.copy(target).addScaledVector(dir, d * shot.k)
     }
     tween.current = {
