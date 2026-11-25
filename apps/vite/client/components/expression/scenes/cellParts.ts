@@ -667,7 +667,18 @@ diffuseColor.a *= mix(${min.toFixed(3)}, 1.0, smoothstep(${near.toFixed(3)}, ${f
   return m
 }
 
-export function serNetwork(paths: { pts: V3[]; r0: number; r1?: number; flare?: boolean }[], voxel = 0.016, k = 0.045) {
+/**
+ * Smooth-ER network: one implicit surface for all tubules plus budding vesicles (sphere + narrow neck).
+ * Optional `tint`: vertices near the roots take the rough-ER colour and blend into the SER colour,
+ * so the sheet → tubule transition reads as one continuous membrane rather than a colour seam.
+ */
+export function serNetwork(
+  paths: { pts: V3[]; r0: number; r1?: number; flare?: boolean }[],
+  voxel = 0.016,
+  k = 0.045,
+  buds: { p: V3; r: number; neck: V3 }[] = [],
+  tint?: { roots: V3[]; from: string; to: string; near: number; far: number },
+) {
   const prims: Prim[] = []
   paths.forEach((p, i) => {
     if (p.pts.length < 2) return
@@ -677,11 +688,27 @@ export function serNetwork(paths: { pts: V3[]; r0: number; r1?: number; flare?: 
         curve,
         (t) =>
           THREE.MathUtils.lerp(p.r0, p.r1 ?? p.r0, t) *
-          (1 + 0.1 * Math.sin(t * 7 + i * 1.7)) *
-          (p.flare ? 1 + 0.45 * (1 - smoothstep(0, 0.18, t)) : 1),
-        0.03,
+          (1 + 0.06 * Math.sin(t * 7 + i * 1.7)) *
+          (p.flare ? 1 + 0.2 * (1 - smoothstep(0, 0.18, t)) : 1),
+        0.028,
       ),
     )
   })
-  return meshImplicit(prims, { voxel, k })
+  for (const b of buds) {
+    prims.push(capsulePrim(b.neck, b.p, b.r * 0.32, b.r * 0.4))
+    prims.push(spherePrim(b.p, b.r))
+  }
+  const cFrom = new THREE.Color(tint?.from ?? "#ffffff")
+  const cTo = new THREE.Color(tint?.to ?? "#ffffff")
+  return meshImplicit(prims, {
+    voxel,
+    k,
+    color: tint
+      ? (p, out) => {
+          let d = Infinity
+          for (const r of tint.roots) d = Math.min(d, p.distanceTo(r))
+          out.copy(cFrom).lerp(cTo, smoothstep(tint.near, tint.far, d))
+        }
+      : undefined,
+  })
 }

@@ -45,7 +45,8 @@ export function CellScene() {
       // Rough ER: periwinkle sheets (no reveal cut; the folded margins show the thin lumen).
       er: lumenMaterial(C.er, "#3E5578", { roughness: 0.48, clearcoat: 0.4 }),
       // Smooth ER: same membrane family, shifted towards cyan so the tubular network reads apart.
-      ser: mat("#78B6D2", { roughness: 0.46, clearcoat: 0.35 }),
+      // Vertex-coloured: rough-ER periwinkle at the sheet margin blending into SER cyan (no colour seam).
+      ser: mat("#ffffff", { roughness: 0.46, clearcoat: 0.35, vertexColors: true, emissive: "#78B6D2", sheenColor: new THREE.Color("#78B6D2") }),
       // Ribosomes: deep violet (machinery family), dark enough to stand out as dots on the ER.
       ribo: mat("#5D5A9E", { roughness: 0.55, vertexColors: true }),
       // Golgi: warmer rose-mauve, its lumen a deep wine tone.
