@@ -50,6 +50,8 @@ const _dirB = new THREE.Vector3()
 const _dir = new THREE.Vector3()
 const _tgt = new THREE.Vector3()
 const _home = new THREE.Vector3()
+const _qD = new THREE.Quaternion()
+const _qT = new THREE.Quaternion()
 /** Guided-follow velocities (critically damped spring: no velocity jumps when a shot starts or ends). */
 const _vL = { v: 0 }
 const FOLLOW_TIME = 1.1
@@ -171,7 +173,8 @@ export function SceneDirector() {
       tt: target,
       t0: performance.now(),
       // Autoplay gets a slower, calmer dolly between scenes.
-      dur: cameraKind === "chapter" ? (guided && playing ? 2600 : 1150) : 700,
+      // Reset glides at a calm, unhurried pace from wherever the user left the camera.
+      dur: cameraKind === "chapter" ? (guided && playing ? 2600 : 1150) : cameraKind === "reset" ? 1400 : 700,
       guided: guidedEntry,
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -225,7 +228,12 @@ export function SceneDirector() {
       _offB.subVectors(tw.tp, tw.tt)
       const len = THREE.MathUtils.lerp(_offA.length(), _offB.length(), e)
       _dirB.copy(_offB).normalize()
-      _dir.copy(_offA).normalize().lerp(_dirB, e)
+      // Orbit direction is slerped (not lerped), so a reset from a far-side / behind view swings smoothly
+      // around the subject instead of collapsing through the target and jumping.
+      _dir.copy(_offA).normalize()
+      _qD.setFromUnitVectors(_dir, _dirB)
+      _qT.identity().slerp(_qD, e)
+      _dir.applyQuaternion(_qT)
       if (_dir.lengthSq() < 1e-6) _dir.copy(_dirB)
       _dir.normalize()
       _tgt.lerpVectors(tw.ft, tw.tt, e)
