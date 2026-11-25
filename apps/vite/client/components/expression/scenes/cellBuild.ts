@@ -9,6 +9,7 @@ import {
   pillowGeometry,
   rng,
   shellGeometry,
+  shellPoint,
   shellRimGeometry,
   smoothstep,
   sweep,
@@ -201,6 +202,27 @@ export function erPath(u: number): ErSample {
   return _es
 }
 
+const _np = V()
+/**
+ * Horizontal radius of the REAL (noisy) outer nuclear membrane at azimuth a and height y, relative to N —
+ * the same surface the envelope mesh is built from, so the buried ER end follows its bumps exactly.
+ */
+function nucOuterR(a: number, y: number) {
+  const [sx, sy, sz] = NUC_SHELL.scale
+  let f = 1
+  let phi = Math.acos(THREE.MathUtils.clamp(y / sy, -1, 1))
+  for (let i = 0; i < 3; i++) {
+    shellPoint(NUC_SHELL, a, phi, 1, _np)
+    f = Math.hypot(_np.x / sx, _np.y / sy, _np.z / sz)
+    phi = Math.acos(THREE.MathUtils.clamp(y / (sy * f), -1, 1))
+  }
+  return Math.sin(phi) * f * Math.max(sx, sz)
+}
+/** Depth of the buried ER centreline below the outer nuclear membrane (inside the perinuclear space). */
+const ER_BURY = 0.029
+/** Thickness factor of the buried end: thin enough to sit wholly between the two nuclear leaflets. */
+const ER_BURY_T = 0.6
+
 export function erMid(u: number, v: number, out: V3) {
   const e = erPath(u)
   const a = e.a
@@ -210,8 +232,8 @@ export function erMid(u: number, v: number, out: V3) {
   let wav = 1
   if (e.s < ER_ATTACH) {
     // Starts on the outer nuclear membrane (continuity), then peels away to the first cisterna.
-    const rn = 1.45 * Math.sqrt(Math.max(0.05, 1 - (y / 1.38) ** 2)) - 0.03
     const s = smoothstep(0, ER_ATTACH, e.s)
+    const rn = nucOuterR(a, y) - ER_BURY
     R = THREE.MathUtils.lerp(rn, R, s)
     wav = s
   }
@@ -223,19 +245,30 @@ export const ER_TAPER = 0.16
 /**
  * Flat body, rounded (slightly dilated) margins — the cross-section of an ER cisterna. Band widths and
  * margins are the same everywhere; the free margin is sheathed by the smooth ER's rim tube (buildCell).
- * The attached end has no rounded lip: it is buried inside the nuclear envelope (the ER lumen is
- * continuous with the perinuclear space) and flares gently where it emerges, like a fillet, so the
- * sheet grows out of the outer nuclear membrane instead of butting against it.
+ * The attached end has no rounded lip: it is buried, thinned, between the two nuclear leaflets (the ER
+ * lumen is continuous with the perinuclear space), following the envelope's real bumps so it never
+ * shows through. Where it emerges, the inner face is held just below the outer membrane while the
+ * centreline lifts away, so the sheet grows out of the membrane as a solid fillet with no slit.
  */
+const _pm = V()
 export function erProfile(u: number, v: number) {
   const e = erPath(u)
+  const s = e.s
   const w = ER_T * 1.4
-  const du = (ER_LEN - e.s) / w
+  const du = (ER_LEN - s) / w
   const dv = (Math.min(v, 1 - v) * e.H) / w
   const q = Math.min(1, Math.hypot(Math.max(0, 1 - du), Math.max(0, 1 - dv)))
   const edge = Math.sqrt(Math.max(0, 1 - q * q))
-  const fillet = 1 + 0.45 * smoothstep(0, 0.05, e.s) * (1 - smoothstep(0.05, 0.32, e.s))
-  return edge * fillet * (1 + 0.3 * (1 - smoothstep(1, 3.5, Math.min(du, dv))))
+  let prof = edge * (1 + 0.3 * (1 - smoothstep(1, 3.5, Math.min(du, dv))))
+  if (s < ER_ATTACH + 0.05) {
+    prof *= THREE.MathUtils.lerp(ER_BURY_T, 1, smoothstep(0, 0.14, s))
+    erMid(u, v, _pm)
+    const lift = Math.hypot(_pm.x, _pm.z) - nucOuterR(Math.atan2(_pm.z, _pm.x), _pm.y)
+    const need = (lift + 0.012) / ER_T // inner face 0.012 under the outer membrane
+    const fade = 1 - smoothstep(0.04, 0.16, lift)
+    prof = Math.max(prof, need * fade)
+  }
+  return prof
 }
 /** Clusters samples near the sheet margins so the rounded rims stay smooth. */
 const remap = (t: number) => t - (0.85 * Math.sin(2 * Math.PI * t)) / (2 * Math.PI)
@@ -747,7 +780,7 @@ export function buildCell() {
   const riboFree = (p: V3) => ribos.every((q) => q.distanceTo(p) > 0.11)
   // Rough ER: even studding — every face (4 cisternae × outer / inner side) and the convex side of
   // every fold gets a quota in proportion to its area, right up to the folds. Free of the smooth-ER mesh.
-  const RIBO_BOUND = 145
+  const RIBO_BOUND = 115
   const TURN_RHO = (ER_LAYERS[1].R - ER_LAYERS[0].R) / 2
   const faceArea = ER_LAYERS.map((L) => Math.abs(L.a1 - L.a0) * L.R * L.H * 2)
   const turnArea = ER_LAYERS.slice(0, -1).map((L, k) => Math.PI * TURN_RHO * ((L.H + ER_LAYERS[k + 1].H) / 2) * 1.5)
@@ -758,7 +791,12 @@ export function buildCell() {
   const turnCount = turnArea.map(() => 0)
   const Pa = V()
   const Pb = V()
-  for (let tries = 0; tries < 40000 && ribos.length < RIBO_BOUND; tries++) {
+  // Even spacing: a minimum distance between ribosomes on the same side of the sheet (dart throwing),
+  // relaxed slowly only if the count cannot be reached.
+  let minD = 0.75 * Math.sqrt(areaSum / RIBO_BOUND)
+  const nBefore = ribos.length
+  for (let tries = 0; tries < 80000 && ribos.length < RIBO_BOUND; tries++) {
+    if (tries > 0 && tries % 3000 === 0) minD *= 0.94
     const u = r()
     const e = erPath(u)
     if (e.s < ER_ATTACH + 0.1 || ER_LEN - e.s < ER_TAPER) continue
@@ -807,6 +845,15 @@ export function buildCell() {
     if (!turn && ER_LAYERS.some((L, j) => j !== layer && Math.abs(rq - L.R) < ER_T * 1.35 + s + 0.03)) continue
     if (q.distanceTo(N) < 1.5 + s) continue
     if (!riboFree(q) || clearance(q, ["er"]) < s + 0.02) continue
+    let crowded = false
+    for (let i = nBefore; i < ribos.length; i++) {
+      const ni = riboN[i]
+      if (ni && ni.dot(n) > 0.3 && ribos[i].distanceTo(q) < minD) {
+        crowded = true
+        break
+      }
+    }
+    if (crowded) continue
     ribos.push(q)
     riboS.push(s)
     riboN.push(n)
