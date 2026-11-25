@@ -5,7 +5,7 @@ import { anchorRef } from "../labels"
 import { store, useXState } from "../store"
 import { seg } from "../timeline"
 import { MESSAGE, PR, processingPhase } from "../message"
-import { blobGeometry, cylinderMatrix, hotspotHandlers, mat, noRaycast, sphereMatrix, useHighlight } from "../three/helpers"
+import { blobGeometry, cylinderMatrix, hotspotHandlers, mat, noRaycast, roleMat, sphereMatrix, useHighlight } from "../three/helpers"
 import { MOLECULAR_COLORS as C } from "../three/visuals"
 
 const IDX = 2
@@ -56,19 +56,19 @@ export function ProcessingScene() {
 
   const m = useMemo(
     () => ({
-      exon: mat(C.rna, { roughness: 0.42, emissiveIntensity: 0.06 }),
-      intron: mat(C.intron, { roughness: 0.5, transparent: true, opacity: 1 }),
-      intronAlt: mat("#8F74AE", { roughness: 0.55, transparent: true, opacity: 1 }),
+      exon: roleMat("nucleic", C.rna, { roughness: 0.44, emissiveIntensity: 0.06 }),
+      intron: roleMat("nucleic", C.intron, { roughness: 0.5, transparent: true, opacity: 1 }),
+      intronAlt: roleMat("nucleic", "#8F74AE", { roughness: 0.55, transparent: true, opacity: 1 }),
       marker: mat("#EFE6FA", { roughness: 0.4, transparent: true, opacity: 1, emissive: "#C9B2E6" }),
-      tail: mat(MESSAGE.colors.tail, { roughness: 0.45, emissiveIntensity: 0.05 }),
-      cap: mat(MESSAGE.colors.cap, { roughness: 0.4 }),
-      receptor: mat(C.receptor, { roughness: 0.5, clearcoat: 0.4 }),
-      adaptor: mat(MESSAGE.colors.adaptor, { roughness: 0.55 }),
-      pap: mat(MESSAGE.colors.pap, { roughness: 0.55 }),
+      tail: roleMat("nucleic", MESSAGE.colors.tail, { roughness: 0.46, emissiveIntensity: 0.05 }),
+      cap: roleMat("nucleic", MESSAGE.colors.cap, { roughness: 0.42 }),
+      receptor: roleMat("protein", C.receptor, { roughness: 0.56 }),
+      adaptor: roleMat("protein", MESSAGE.colors.adaptor, { roughness: 0.6 }),
+      pap: roleMat("protein", MESSAGE.colors.pap, { roughness: 0.6 }),
       // U1 (5′ site) and U2 (branch point) in their own colours, distinct from the body and the intron.
-      u1: mat(C.u1, { roughness: 0.52, clearcoat: 0.3, transparent: true, opacity: 0 }),
-      u2: mat(C.u2, { roughness: 0.52, clearcoat: 0.3, transparent: true, opacity: 0 }),
-      splBody: mat(C.machineryAlt, { roughness: 0.6, transparent: true, opacity: 0, depthWrite: false }),
+      u1: roleMat("protein", C.u1, { roughness: 0.56, transparent: true, opacity: 0 }),
+      u2: roleMat("protein", C.u2, { roughness: 0.56, transparent: true, opacity: 0 }),
+      splBody: roleMat("protein", C.machineryAlt, { roughness: 0.62, transparent: true, opacity: 0, depthWrite: false }),
       flash: new THREE.MeshBasicMaterial({ color: "#FFF1C9", transparent: true, opacity: 0, depthWrite: false }),
     }),
     [],

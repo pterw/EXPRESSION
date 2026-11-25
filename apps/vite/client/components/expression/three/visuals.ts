@@ -26,6 +26,28 @@ export const MOLECULAR_COLORS = {
 
 export type MolecularRole = keyof typeof MOLECULAR_COLORS
 
+/**
+ * Optical A/B switches, read once from the URL (no UI). Defaults: refined materials + sculpted light,
+ * ambient occlusion OFF until approved in preview.
+ *   ?xp-mat=baseline    previous uniform satin materials
+ *   ?xp-light=baseline  previous light multipliers (SHAPE_BASELINE)
+ *   ?xp-ao=1            experimental GTAO pass (EffectComposer → GTAO → OutputPass)
+ */
+function readFlags() {
+  let q: URLSearchParams | null = null
+  try {
+    q = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null
+  } catch {
+    q = null
+  }
+  return {
+    roleMaterials: q?.get("xp-mat") !== "baseline",
+    sculptLight: q?.get("xp-light") !== "baseline",
+    ao: q?.get("xp-ao") === "1",
+  }
+}
+export const RENDER_FLAGS = readFlags()
+
 export interface SceneLook {
   backgroundCenter: string
   backgroundEdge: string

@@ -4,7 +4,7 @@ import * as THREE from "three"
 import { anchorRef } from "../labels"
 import { store, useXState } from "../store"
 import { clamp01, smooth, tlArrive, tlFactorIn, tlFactorOut, tlMove, tlPresent, tlRelease, tlShift, tlTerminalExit, tlTransfer } from "../timeline"
-import { blobGeometry, cylinderMatrix, hotspotHandlers, mat, noRaycast, smoothstep, sphereMatrix, useHighlight } from "../three/helpers"
+import { blobGeometry, cylinderMatrix, hotspotHandlers, mat, noRaycast, roleMat, roleParams, smoothstep, sphereMatrix, useHighlight } from "../three/helpers"
 import { capsulePrim, curvePrims, meshImplicit, spherePrim, type Prim } from "../three/implicit"
 import { geoStats, isDev, logAudit } from "../three/geometryAudit"
 import { MOLECULAR_COLORS as C } from "../three/visuals"
@@ -258,24 +258,24 @@ export function TranslationScene() {
     }
   }, [])
 
-  const reveal = useMemo(() => revealMaterial(C.machineryAlt, { roughness: 0.5, vertexColors: true }), [])
+  const reveal = useMemo(() => revealMaterial(C.machineryAlt, roleParams("protein", C.machineryAlt, { roughness: 0.56, vertexColors: true })), [])
   const m = useMemo(
     () => ({
       // Ribosome subunits: baked cavity shading defines the tRNA groove, lobes and tunnel mouth.
-      small: mat(C.machinery, { roughness: 0.54, vertexColors: true }),
+      small: roleMat("protein", C.machinery, { roughness: 0.58, vertexColors: true }),
       // Large subunit: one material whose front fades softly in Reveal (no hard slice).
       large: reveal.m,
       // Interior wall seen through the faded front: a slightly deeper tone (drawn only in Reveal).
-      largeInner: mat("#77749E", { roughness: 0.75, side: THREE.BackSide, vertexColors: true }),
+      largeInner: roleMat("protein", "#77749E", { roughness: 0.75, clearcoat: 0, side: THREE.BackSide, vertexColors: true }),
       // Side / back lobes stay opaque in both modes: they never cover the A/P/E sites, and keeping them
       // out of the transparent pass removes the lobe-vs-body sorting and self-occlusion artefacts.
-      lobe: mat(C.machineryAlt, { roughness: 0.5, vertexColors: true }),
-      bond: mat(C.peptide, { roughness: 0.5, emissiveIntensity: 0.03 }),
-      coding: mat(C.rna, { roughness: 0.42, emissiveIntensity: 0.06 }),
-      utr: mat("#B98E5C", { roughness: 0.52, emissiveIntensity: 0.03 }),
-      trna: mat("#ffffff", { roughness: 0.48, clearcoat: 0.35, vertexColors: true, emissive: C.trna }),
-      peptide: mat(C.peptide, { roughness: 0.42, emissiveIntensity: 0.04 }),
-      factor: mat("#C9B6DD", { roughness: 0.55 }),
+      lobe: roleMat("protein", C.machineryAlt, { roughness: 0.56, vertexColors: true }),
+      bond: roleMat("protein", C.peptide, { roughness: 0.55, emissiveIntensity: 0.03 }),
+      coding: roleMat("nucleic", C.rna, { roughness: 0.44, emissiveIntensity: 0.06 }),
+      utr: roleMat("nucleic", "#B98E5C", { roughness: 0.54, emissiveIntensity: 0.03 }),
+      trna: roleMat("nucleic", "#ffffff", { roughness: 0.5, clearcoat: 0.12, vertexColors: true, emissive: C.trna }),
+      peptide: roleMat("protein", C.peptide, { roughness: 0.5, emissiveIntensity: 0.04 }),
+      factor: roleMat("protein", "#C9B6DD", { roughness: 0.6 }),
     }),
     [reveal],
   )

@@ -5,7 +5,7 @@ import { anchorRef } from "../labels"
 import { store, useXState } from "../store"
 import { clamp01, easeOut, lerp } from "../timeline"
 import { exportTravel, MESSAGE } from "../message"
-import { blobGeometry, hotspotHandlers, mat, rng, sphereMatrix, tube, useHighlight } from "../three/helpers"
+import { blobGeometry, hotspotHandlers, rng, roleMat, sphereMatrix, tube, useHighlight } from "../three/helpers"
 import { MOLECULAR_COLORS as C } from "../three/visuals"
 
 const IDX = 3
@@ -212,19 +212,19 @@ export function ExportScene() {
 
   const m = useMemo(
     () => ({
-      membrane: mat(C.nucleus, { roughness: 0.55, side: THREE.DoubleSide }),
+      membrane: roleMat("membrane", C.nucleus, { roughness: 0.55, side: THREE.DoubleSide }),
       // Cut face: a deeper tone so the phospholipid heads and tails read clearly on it.
-      cut: mat("#56788A", { roughness: 0.75, side: THREE.DoubleSide }),
+      cut: roleMat("lipid", "#56788A", { roughness: 0.75, side: THREE.DoubleSide }),
       // Hydrophilic heads (aqueous faces) and hydrophobic tails (bilayer core) in distinct colours.
-      lipidHead: mat("#6BB5C5", { roughness: 0.48 }),
-      lipidTail: mat("#D6B176", { roughness: 0.58 }),
-      ring: mat(C.machineryAlt, { roughness: 0.55 }),
-      strand: mat(C.machinery, { roughness: 0.6 }),
-      fg: mat(C.machinery, { roughness: 0.7, transparent: true, opacity: 0.45, depthWrite: false }),
-      rna: mat(C.rna, { roughness: 0.42, emissiveIntensity: 0.06 }),
-      tail: mat(MESSAGE.colors.tail, { roughness: 0.45, emissiveIntensity: 0.04 }),
-      capM: mat(MESSAGE.colors.cap, { roughness: 0.4 }),
-      carrier: mat(C.receptor, { roughness: 0.5, clearcoat: 0.4 }),
+      lipidHead: roleMat("lipid", "#6BB5C5", { roughness: 0.5 }),
+      lipidTail: roleMat("lipid", "#D6B176", { roughness: 0.62 }),
+      ring: roleMat("protein", C.machineryAlt, { roughness: 0.6 }),
+      strand: roleMat("fibre", C.machinery, { roughness: 0.66 }),
+      fg: roleMat("fibre", C.machinery, { roughness: 0.7, transparent: true, opacity: 0.45, depthWrite: false }),
+      rna: roleMat("nucleic", C.rna, { roughness: 0.44, emissiveIntensity: 0.06 }),
+      tail: roleMat("nucleic", MESSAGE.colors.tail, { roughness: 0.46, emissiveIntensity: 0.04 }),
+      capM: roleMat("nucleic", MESSAGE.colors.cap, { roughness: 0.42 }),
+      carrier: roleMat("protein", C.receptor, { roughness: 0.56 }),
     }),
     [],
   )

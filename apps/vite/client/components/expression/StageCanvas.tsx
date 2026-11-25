@@ -10,7 +10,8 @@ import { ProcessingScene } from "./scenes/ProcessingScene"
 import { ExportScene } from "./scenes/ExportScene"
 import { TranslationScene } from "./scenes/TranslationScene"
 import { useXState } from "./store"
-import { SCENE_LOOKS } from "./three/visuals"
+import { RENDER_FLAGS, SCENE_LOOKS } from "./three/visuals"
+import { AOComposer } from "./three/AOComposer"
 
 /**
  * Soft pixel budget from the measured stage: d = min(device, cap, max(0.7, √(3M / area))).
@@ -55,12 +56,17 @@ function LocalEnvironment() {
 }
 
 /**
- * Contrast shaping applied to every chapter look: a stronger key, a weaker fill and much less
- * omnidirectional light (hemisphere / ambient / environment), so curved surfaces show a real
- * light-to-shadow gradient (~4:1 key:fill) instead of reading as flat colour; a stronger rim
- * separates silhouettes from the background. Exposure compensates for the removed fill.
+ * Light multipliers applied on top of each chapter look.
+ * BASELINE (previous pass, kept for ?xp-light=baseline A/B): key 1.5 / fill 0.5 gave a configured
+ * key:fill of ~7:1 in the cell (3.0 / 0.425) and ~8.4:1 in transcription, so shadow sides went flat and
+ * dark while lit sides blew towards white on the glossier materials.
+ * SCULPT (default): key down, fill and environment up, rim slightly softer → configured key:fill ~3.6:1
+ * (cell 2.6 / 0.72) and ~4.3:1 (transcription), with the soft PMREM room carrying the turn of form.
+ * These are intensity settings, not measured irradiance. Exposure is unchanged.
  */
-const SHAPE = { key: 1.5, fill: 0.5, rim: 1.9, hemi: 0.42, ambient: 0.35, env: 0.65, exposure: 1.04 }
+const SHAPE_BASELINE = { key: 1.5, fill: 0.5, rim: 1.9, hemi: 0.42, ambient: 0.35, env: 0.65, exposure: 1.04 }
+const SHAPE_SCULPT = { key: 1.3, fill: 0.85, rim: 1.6, hemi: 0.42, ambient: 0.35, env: 0.85, exposure: 1.04 }
+const SHAPE = RENDER_FLAGS.sculptLight ? SHAPE_SCULPT : SHAPE_BASELINE
 
 /** One shared key / fill / rim / hemisphere rig; values switch per chapter look. */
 function Rig() {
@@ -150,6 +156,7 @@ export default function StageCanvas({ onReady, onLost }: { onReady: () => void; 
       <ExportScene />
       <TranslationScene />
       <LabelProjector />
+      {RENDER_FLAGS.ao && <AOComposer />}
     </Canvas>
   )
 }

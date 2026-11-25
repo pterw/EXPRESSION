@@ -4,7 +4,7 @@ import * as THREE from "three"
 import { anchorRef, occluderRef, registerResolver, worldVisible, type Target } from "../labels"
 import { actions, store, useXState } from "../store"
 import { ease, seg } from "../timeline"
-import { hotspotHandlers, instancedTarget, lumenMaterial, mat, noRaycast, objectTarget, rng, smoothstep, type PickEvent } from "../three/helpers"
+import { hotspotHandlers, instancedTarget, lumenMaterial, mat, noRaycast, objectTarget, rng, roleMat, roleParams, smoothstep, type PickEvent } from "../three/helpers"
 import { MOLECULAR_COLORS as C } from "../three/visuals"
 import { buildCell, CENT, F, G, G_ROT, GOLGI_LIGHT, GOLGI_SCALE, MITO, MITO_K, MITO_SWAY, N, NUC_SHELL, PORE_PICK, TRAD, TSEG } from "./cellBuild"
 import { nearFade } from "./cellParts"
@@ -24,37 +24,39 @@ export function CellScene() {
   const m = useMemo(
     () => ({
       // Cutaway membrane: only the patch right in front of a very close camera fades (see nearFade).
-      memOuter: nearFade(mat(C.membrane, { roughness: 0.3, clearcoat: 0.85, clearcoatRoughness: 0.12, vertexColors: true })),
-      memRim: nearFade(mat("#B7D7C9", { roughness: 0.5, side: THREE.DoubleSide })),
-      memInner: nearFade(mat("#CFE2DA", { roughness: 0.7, vertexColors: true })),
+      // Optical roles (helpers.ROLE): membranes keep a soft wet coat, protein machinery is matte, the
+      // cutaway shell no longer reads as glazed plastic (was clearcoat 0.85 / roughness 0.3).
+      memOuter: nearFade(roleMat("membrane", C.membrane, { roughness: 0.42, clearcoat: 0.2, clearcoatRoughness: 0.3, vertexColors: true })),
+      memRim: nearFade(roleMat("membrane", "#B7D7C9", { roughness: 0.56, side: THREE.DoubleSide })),
+      memInner: nearFade(roleMat("membrane", "#CFE2DA", { roughness: 0.72, clearcoat: 0, vertexColors: true })),
       memWhole: mat(C.membrane, { roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.08, transparent: true, opacity: 0.34, depthWrite: false }),
       // Lysosomes: deep berry with a satin finish — a hue no other organelle uses, so they read at a glance.
-      lyso: g.lysosomes.map(() => mat("#A03F6C", { roughness: 0.48, clearcoat: 0.35, clearcoatRoughness: 0.25, vertexColors: true })),
-      // Centrioles: clear gold, apart from the tan mitochondria.
-      centriole: mat("#D2AE58", { roughness: 0.45 }),
+      lyso: g.lysosomes.map(() => roleMat("membrane", "#A03F6C", { roughness: 0.48, clearcoat: 0.22, clearcoatRoughness: 0.3, vertexColors: true })),
+      // Centrioles: clear gold, apart from the tan mitochondria (microtubule bundles: fibre-matte).
+      centriole: roleMat("fibre", "#D2AE58", { roughness: 0.6 }),
       // Nuclear envelope: one continuous surface (leaflets, fusion rims, cut lip) coloured per vertex.
-      nucleus: mat("#ffffff", { roughness: 0.5, side: THREE.DoubleSide, vertexColors: true, emissive: C.nucleus }),
+      nucleus: roleMat("membrane", "#ffffff", { roughness: 0.52, clearcoat: 0.12, side: THREE.DoubleSide, vertexColors: true, emissive: C.nucleus }),
       // Nuclear pore complexes: protein machinery (violet family), eightfold rings around open channels.
       // Mid violet-grey close in value to the envelope, so the complexes read as embedded, not pasted on.
-      pore: mat("#8D90B4", { roughness: 0.6, clearcoat: 0.1 }),
-      nucleolus: mat("#5B6788", { roughness: 0.7 }),
+      pore: roleMat("protein", "#8D90B4", { roughness: 0.62 }),
+      nucleolus: roleMat("protein", "#5B6788", { roughness: 0.72 }),
       // Chromatin: luminous cobalt (DNA blue family) — saturated and bluer than the pale-cyan smooth ER,
       // and bright against the dark nucleoplasm.
-      chromatin: mat("#7C9BFF", { roughness: 0.4, clearcoat: 0.3 }),
+      chromatin: roleMat("nucleic", "#7C9BFF", { roughness: 0.46, clearcoat: 0.12 }),
       // Rough ER: periwinkle membrane, deeper lumen where the top slice opens it.
       // Rough ER: periwinkle sheets (no reveal cut; the folded margins show the thin lumen).
-      er: lumenMaterial(C.er, "#3E5578", { roughness: 0.48, clearcoat: 0.4 }),
+      er: lumenMaterial(C.er, "#3E5578", roleParams("membrane", C.er, { roughness: 0.48, clearcoat: 0.18 })),
       // Smooth ER: same membrane family, shifted towards cyan so the tubular network reads apart.
       // Vertex-coloured: rough-ER periwinkle at the sheet margin blending into SER cyan (no colour seam).
-      ser: mat("#ffffff", { roughness: 0.46, clearcoat: 0.35, vertexColors: true, emissive: "#78B6D2", sheenColor: new THREE.Color("#78B6D2") }),
+      ser: roleMat("membrane", "#ffffff", { roughness: 0.46, clearcoat: 0.18, vertexColors: true, emissive: "#78B6D2", sheenColor: new THREE.Color("#78B6D2") }),
       // Ribosomes: deep violet (machinery family), dark enough to stand out as dots on the ER.
-      ribo: mat("#5D5A9E", { roughness: 0.55, vertexColors: true }),
+      ribo: roleMat("protein", "#5D5A9E", { roughness: 0.6, vertexColors: true }),
       // Golgi: warmer rose-mauve, its lumen a deep wine tone.
-      golgi: lumenMaterial("#C3829F", "#76405E", { roughness: 0.42, clearcoat: 0.55, clearcoatRoughness: 0.2, clippingPlanes: g.golgiClip }),
+      golgi: lumenMaterial("#C3829F", "#76405E", roleParams("membrane", "#C3829F", { roughness: 0.44, clearcoat: 0.22, clearcoatRoughness: 0.3, clippingPlanes: g.golgiClip })),
       // Vesicles: thin, glassy membrane bubbles (Golgi family) with visible cargo inside.
       vesicle: mat("#D6A8C2", { roughness: 0.15, clearcoat: 1, clearcoatRoughness: 0.08, transparent: true, opacity: 0.5, depthWrite: false }),
-      cargo: mat("#F0D6E4", { roughness: 0.6 }),
-      mitoOuter: MITO.map(() => mat(C.mitochondria, { roughness: 0.52 })),
+      cargo: roleMat("protein", "#F0D6E4", { roughness: 0.6 }),
+      mitoOuter: MITO.map(() => roleMat("membrane", C.mitochondria, { roughness: 0.55, clearcoat: 0.12 })),
       // Intermembrane face of the outer membrane: a touch lighter than the inner wall so the two
       // membranes separate; the cut lip is a muted tone instead of a bright outline.
       mitoOuterIn: mat("#A57560", { roughness: 0.78, clearcoat: 0, sheen: 0 }),
@@ -73,10 +75,10 @@ export function CellScene() {
           clipIntersection: true,
         }),
       ),
-      featured: mat(C.machineryAlt, { roughness: 0.5, vertexColors: true }),
-      featuredSmall: mat(C.machinery, { roughness: 0.52, vertexColors: true }),
+      featured: roleMat("protein", C.machineryAlt, { roughness: 0.58, vertexColors: true }),
+      featuredSmall: roleMat("protein", C.machinery, { roughness: 0.6, vertexColors: true }),
       hit: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
-      rna: mat(C.rna, { roughness: 0.42, emissiveIntensity: 0.08 }),
+      rna: roleMat("nucleic", C.rna, { roughness: 0.45, emissiveIntensity: 0.08 }),
       // Selection halo for small instanced structures (design-system primary teal).
       sel: new THREE.MeshBasicMaterial({ color: "#78D9D0", transparent: true, opacity: 0.55, side: THREE.BackSide, depthWrite: false }),
     }),

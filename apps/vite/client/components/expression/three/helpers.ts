@@ -3,6 +3,7 @@ import { useFrame, type ThreeEvent } from "@react-three/fiber"
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js"
 import { actions, store } from "../store"
 import { worldVisible, type Target } from "../labels"
+import { RENDER_FLAGS } from "./visuals"
 
 /* ---------- seeded randomness + cheap smooth noise ---------- */
 export function rng(seed: number) {
@@ -387,7 +388,7 @@ export function sphereMatrix(p: THREE.Vector3, s: number, out: THREE.Matrix4) {
 /**
  * Satin biological surface: zero metalness, a tight clearcoat highlight that traces curvature and
  * a light sheen tinted with the base colour (white sheen washed out silhouettes).
- * Emissive is reserved for highlight cues.
+ * Emissive is reserved for highlight cues. This is the BASELINE response; role presets below refine it.
  */
 export function mat(color: string, o: THREE.MeshPhysicalMaterialParameters = {}): THREE.MeshStandardMaterial {
   return new THREE.MeshPhysicalMaterial({
@@ -403,6 +404,32 @@ export function mat(color: string, o: THREE.MeshPhysicalMaterialParameters = {})
     emissiveIntensity: 0,
     ...o,
   })
+}
+
+/**
+ * Optical roles (opt-in at each callsite; call-site overrides still win). Biological surfaces are not
+ * all satin plastic: protein machinery is matte with a faint broad sheen, membranes keep a soft wet
+ * coat, nucleic acids sit between the two, fibres and lipid tails are fully matte.
+ * Vertex-coloured materials on a white base get no sheen (a white sheen would wash silhouettes).
+ */
+export type MaterialRole = "protein" | "membrane" | "nucleic" | "fibre" | "lipid"
+export const ROLE: Record<MaterialRole, THREE.MeshPhysicalMaterialParameters> = {
+  protein: { roughness: 0.64, clearcoat: 0.06, clearcoatRoughness: 0.5, sheen: 0.1, sheenRoughness: 0.75 },
+  membrane: { roughness: 0.5, clearcoat: 0.16, clearcoatRoughness: 0.34, sheen: 0.12, sheenRoughness: 0.6 },
+  nucleic: { roughness: 0.52, clearcoat: 0.08, clearcoatRoughness: 0.42, sheen: 0.06, sheenRoughness: 0.6 },
+  fibre: { roughness: 0.72, clearcoat: 0, sheen: 0 },
+  lipid: { roughness: 0.58, clearcoat: 0.04, clearcoatRoughness: 0.5, sheen: 0 },
+}
+
+export function roleParams(role: MaterialRole, color: string, o: THREE.MeshPhysicalMaterialParameters = {}) {
+  if (!RENDER_FLAGS.roleMaterials) return o
+  const white = color.toLowerCase() === "#ffffff" && !!o.vertexColors && o.sheenColor === undefined
+  return { ...ROLE[role], ...(white ? { sheen: 0 } : {}), ...o }
+}
+
+/** Role-differentiated material; with ?xp-mat=baseline it returns the baseline mat() for A/B. */
+export function roleMat(role: MaterialRole, color: string, o: THREE.MeshPhysicalMaterialParameters = {}) {
+  return mat(color, roleParams(role, color, o))
 }
 
 /**

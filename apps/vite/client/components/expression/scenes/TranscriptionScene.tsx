@@ -5,7 +5,7 @@ import { anchorRef } from "../labels"
 import { store, useXState } from "../store"
 import { clamp01, easeOut, lerp, seg } from "../timeline"
 import { MESSAGE, regionOfBead, TX, txPhase } from "../message"
-import { blobGeometry, cylinderMatrix, fadeMaterial, hotspotHandlers, mat, noRaycast, rng, smoothstep, sphereMatrix, useHighlight } from "../three/helpers"
+import { blobGeometry, cylinderMatrix, fadeMaterial, hotspotHandlers, mat, noRaycast, rng, roleMat, smoothstep, sphereMatrix, useHighlight } from "../three/helpers"
 import { MOLECULAR_COLORS as C } from "../three/visuals"
 
 const IDX = 1
@@ -133,26 +133,28 @@ export function TranscriptionScene() {
 
   const m = useMemo(
     () => ({
-      strandA: mat(C.dnaAlt, { roughness: 0.48 }),
-      strandB: mat(C.dna, { roughness: 0.48 }),
-      rungA: mat("#ffffff", { roughness: 0.45, clearcoat: 0.5, emissive: "#5FB3C4" }),
-      rungB: mat("#ffffff", { roughness: 0.45, clearcoat: 0.5, emissive: "#5FB3C4" }),
+      // Roles keep this scene's roughness (its contrast is the regression reference) but drop the
+      // glazed clearcoat; the white-based rungs (instance-coloured) get no white sheen.
+      strandA: roleMat("nucleic", C.dnaAlt, { roughness: 0.48 }),
+      strandB: roleMat("nucleic", C.dna, { roughness: 0.48 }),
+      rungA: roleMat("nucleic", "#ffffff", { roughness: 0.45, clearcoat: 0.14, sheen: 0, emissive: "#5FB3C4" }),
+      rungB: roleMat("nucleic", "#ffffff", { roughness: 0.45, clearcoat: 0.14, sheen: 0, emissive: "#5FB3C4" }),
       // Polymerase domains: baked cavity shading (vertex colours) carves clefts and lobes.
-      core: mat(C.machinery, { roughness: 0.52, vertexColors: true }),
-      jaw: mat("#767C9E", { roughness: 0.56, vertexColors: true }),
-      clamp: mat(C.machineryAlt, { roughness: 0.5, transparent: true, opacity: 1, vertexColors: true }),
-      stalk: mat("#9A98BC", { roughness: 0.52, vertexColors: true }),
-      knob: mat("#8C90B0", { roughness: 0.54, vertexColors: true }),
-      rna: mat(C.rna, { roughness: 0.42, emissiveIntensity: 0.06 }),
+      core: roleMat("protein", C.machinery, { roughness: 0.55, vertexColors: true }),
+      jaw: roleMat("protein", "#767C9E", { roughness: 0.58, vertexColors: true }),
+      clamp: roleMat("protein", C.machineryAlt, { roughness: 0.54, transparent: true, opacity: 1, vertexColors: true }),
+      stalk: roleMat("protein", "#9A98BC", { roughness: 0.55, vertexColors: true }),
+      knob: roleMat("protein", "#8C90B0", { roughness: 0.57, vertexColors: true }),
+      rna: roleMat("nucleic", C.rna, { roughness: 0.44, emissiveIntensity: 0.06 }),
       // Same logical regions as in processing: intron beads in the intron violet from the start.
-      rnaIntron: mat(C.intron, { roughness: 0.5, emissiveIntensity: 0.04 }),
-      downstream: mat("#B98E5C", { roughness: 0.55, emissiveIntensity: 0.03 }),
-      cap: mat(MESSAGE.colors.cap, { roughness: 0.4 }),
-      capEnzyme: mat(MESSAGE.colors.capping, { roughness: 0.55, vertexColors: false }),
+      rnaIntron: roleMat("nucleic", C.intron, { roughness: 0.5, emissiveIntensity: 0.04 }),
+      downstream: roleMat("nucleic", "#B98E5C", { roughness: 0.56, emissiveIntensity: 0.03 }),
+      cap: roleMat("nucleic", MESSAGE.colors.cap, { roughness: 0.42 }),
+      capEnzyme: roleMat("protein", MESSAGE.colors.capping, { roughness: 0.6 }),
       flash: new THREE.MeshBasicMaterial({ color: "#FFF1C9", transparent: true, opacity: 0, depthWrite: false }),
       nuc: mat("#F3D29E", { roughness: 0.5, emissiveIntensity: 0.05, transparent: true, opacity: 0.9 }),
-      histone: mat("#6E7090", { roughness: 0.8 }),
-      wrap: mat(C.dna, { roughness: 0.6 }),
+      histone: roleMat("protein", "#6E7090", { roughness: 0.8 }),
+      wrap: roleMat("nucleic", C.dna, { roughness: 0.6 }),
     }),
     [],
   )
