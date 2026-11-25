@@ -6,7 +6,7 @@ import { actions, store, useXState } from "../store"
 import { ease, seg } from "../timeline"
 import { hotspotHandlers, instancedTarget, lumenMaterial, mat, noRaycast, objectTarget, rng, smoothstep, type PickEvent } from "../three/helpers"
 import { MOLECULAR_COLORS as C } from "../three/visuals"
-import { buildCell, CENT, F, G, G_ROT, GOLGI_LIGHT, GOLGI_SCALE, MITO, MITO_SWAY, N, NUC_SHELL, PORE_PICK, TRAD, TSEG } from "./cellBuild"
+import { buildCell, CENT, F, G, G_ROT, GOLGI_LIGHT, GOLGI_SCALE, MITO, MITO_K, MITO_SWAY, N, NUC_SHELL, PORE_PICK, TRAD, TSEG } from "./cellBuild"
 import { nearFade } from "./cellParts"
 
 const IDX = 0
@@ -16,7 +16,6 @@ const UP = new THREE.Vector3(0, 1, 0)
 export function CellScene() {
   const visible = useXState((s) => s.chapter === IDX)
   const whole = useXState((s) => s.views[IDX] === "b")
-  const showCyto = useXState((s) => s.cytoskeleton)
 
   const g = useMemo(() => buildCell(), [])
   // World-space copies of each mitochondrion's cut planes (updated every frame as they sway).
@@ -29,7 +28,6 @@ export function CellScene() {
       memRim: nearFade(mat("#B7D7C9", { roughness: 0.5, side: THREE.DoubleSide })),
       memInner: nearFade(mat("#CFE2DA", { roughness: 0.7, vertexColors: true })),
       memWhole: mat(C.membrane, { roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.08, transparent: true, opacity: 0.34, depthWrite: false }),
-      cytoskeleton: mat("#A9BCC7", { roughness: 0.45 }),
       // Lysosomes: deep berry with a satin finish — a hue no other organelle uses, so they read at a glance.
       lyso: g.lysosomes.map(() => mat("#A03F6C", { roughness: 0.48, clearcoat: 0.35, clearcoatRoughness: 0.25, vertexColors: true })),
       // Centrioles: clear gold, apart from the tan mitochondria.
@@ -40,7 +38,9 @@ export function CellScene() {
       // Mid violet-grey close in value to the envelope, so the complexes read as embedded, not pasted on.
       pore: mat("#8D90B4", { roughness: 0.6, clearcoat: 0.1 }),
       nucleolus: mat("#5B6788", { roughness: 0.7 }),
-      chromatin: mat(C.dnaAlt, { roughness: 0.55 }),
+      // Chromatin: luminous cobalt (DNA blue family) — saturated and bluer than the pale-cyan smooth ER,
+      // and bright against the dark nucleoplasm.
+      chromatin: mat("#7C9BFF", { roughness: 0.4, clearcoat: 0.3 }),
       // Rough ER: periwinkle membrane, deeper lumen where the top slice opens it.
       // Rough ER: periwinkle sheets (no reveal cut; the folded margins show the thin lumen).
       er: lumenMaterial(C.er, "#3E5578", { roughness: 0.48, clearcoat: 0.4 }),
@@ -98,7 +98,6 @@ export function CellScene() {
   const serAnchorRef = useRef<THREE.Object3D>(null)
   const lysoRefs = useRef<(THREE.Mesh | null)[]>([])
   const centRef = useRef<THREE.Group>(null)
-  const cytoAnchorRef = useRef<THREE.Object3D>(null)
   const chromatinAnchor = useRef<THREE.Object3D>(null)
   const envelopeAnchor = useRef<THREE.Object3D>(null)
   const erAnchor = useRef<THREE.Object3D>(null)
@@ -202,7 +201,6 @@ export function CellScene() {
         "0",
       ),
       registerResolver("cell.centrosome", () => cached("cent", () => objectTarget(() => centRef.current, 0.3, 0.25))),
-      registerResolver("cell.cytoskeleton", () => cached("cytosk", () => objectTarget(() => cytoAnchorRef.current, 1.2, 0.05))),
       registerResolver("cell.golgi", () => cached("golgi", () => objectTarget(() => golgiRef.current, 0.75, 0.75))),
       registerResolver(
         "cell.vesicle",
@@ -273,7 +271,6 @@ export function CellScene() {
     lift([m.er], 0.4 * on("cell.er"))
     lift([m.ser], 0.4 * on("cell.ser"))
     lift([m.centriole], 0.5 * on("cell.centrosome"))
-    lift([m.cytoskeleton], 0.5 * on("cell.cytoskeleton"))
     m.lyso.forEach((mm, i) => lift([mm], 0.45 * on("cell.lysosome", String(i))))
     lift([m.golgi], 0.4 * on("cell.golgi"))
     lift([m.featured, m.featuredSmall], 0.55 * on("cell.ribosome", "featured") + pulseRibo)
@@ -354,7 +351,6 @@ export function CellScene() {
       }
     : {}
   const cut = visible && !whole
-  const cytoOn = visible && showCyto
 
   return (
     <group visible={visible}>
@@ -369,12 +365,6 @@ export function CellScene() {
         <mesh userData={{ noCast: true }} geometry={g.memInner} material={m.memInner} {...(cut ? h("cell.cytoplasm") : {})} raycast={cut ? undefined : noRaycast} />
       </group>
       <mesh visible={whole} geometry={g.memWhole} material={m.memWhole} renderOrder={2} raycast={noRaycast} />
-
-      {/* Cytoskeleton (toggle, off by default): thin microtubules from the centrosome, actin under the membrane */}
-      <group visible={showCyto} {...(cytoOn ? h("cell.cytoskeleton") : {})}>
-        <mesh geometry={g.cytoskeleton} material={m.cytoskeleton} raycast={cytoOn ? undefined : noRaycast} />
-        <object3D ref={cytoAnchorRef} position={[CENT.x + 0.9, CENT.y + 0.35, CENT.z + 0.4]} />
-      </group>
 
       {/* Centrosome: two centrioles at right angles */}
       <group ref={centRef} position={CENT} rotation={[0.3, 0.5, 0]} {...h("cell.centrosome")}>
@@ -451,6 +441,7 @@ export function CellScene() {
           }}
           position={g.mitoP[i]}
           rotation={mi.r}
+          scale={MITO_K}
           {...h("cell.mitochondria", String(i))}
         >
           <mesh geometry={g.mito[i].outer} material={m.mitoOuter[i]} />

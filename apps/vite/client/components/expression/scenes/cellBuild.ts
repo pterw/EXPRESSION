@@ -266,7 +266,11 @@ export function erProfile(u: number, v: number) {
     const lift = Math.hypot(_pm.x, _pm.z) - nucOuterR(Math.atan2(_pm.z, _pm.x), _pm.y)
     const need = (lift + 0.012) / ER_T // inner face 0.012 under the outer membrane
     const fade = 1 - smoothstep(0.04, 0.16, lift)
-    prof = Math.max(prof, need * fade)
+    // The fillet keeps the sheet's rounded top / bottom margins (closing to zero at v = 0 / 1), so the
+    // emerging stretch stays a sealed sac with no open notch at its edges.
+    const mv = Math.max(0, 1 - dv)
+    const edgeV = Math.sqrt(Math.max(0, 1 - mv * mv))
+    prof = Math.max(prof, need * fade * edgeV)
   }
   return prof
 }
@@ -281,8 +285,10 @@ export const MITO: { p: [number, number, number]; r: [number, number, number] }[
 ]
 /** Ambient sway amplitudes used by CellScene (translation x / y, rotation y / z). */
 export const MITO_SWAY = { tx: 0.025, ty: 0.03, ry: 0.03, rz: 0.03 }
-const MITO_HL = 0.47 // half length of the capsule core
-const MITO_R = 0.35 // capsule radius (covers noise + shape)
+/** Mitochondrion display scale (shrunk ~15%); the collision capsule below shrinks with it. */
+export const MITO_K = 0.85
+const MITO_HL = 0.47 * MITO_K // half length of the capsule core
+const MITO_R = 0.35 * MITO_K // capsule radius (covers noise + shape)
 /** Movement envelope: translation amplitude + rotation sweep of the capsule tip. */
 const DRIFT = Math.hypot(MITO_SWAY.tx, MITO_SWAY.ty) + (MITO_HL + MITO_R) * Math.hypot(MITO_SWAY.ry, MITO_SWAY.rz) + 0.01
 export const MITO_OUTER_IN = 0.93

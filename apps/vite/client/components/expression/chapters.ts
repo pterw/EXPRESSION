@@ -148,11 +148,6 @@ export const CHAPTERS: Chapter[] = [
         description: "Two centrioles at right angles, each a short cylinder of nine microtubule triplets. The centrosome organises the microtubules and helps pull chromosomes apart when the cell divides.",
       },
       {
-        id: "cell.cytoskeleton",
-        name: "Cytoskeleton",
-        description: "A network of protein filaments. Microtubules radiate from the centrosome and act as tracks for moving vesicles; thinner actin filaments under the membrane give the cell its shape. Use the Cytoskeleton button to show or hide it.",
-      },
-      {
         id: "cell.cytoplasm",
         name: "Cytoplasm",
         description: "Everything inside the cell membrane but outside the nucleus: a crowded gel of water, proteins and organelles. Translation, the final step of making a protein, happens here.",
