@@ -369,7 +369,7 @@ export const CHAPTERS: Chapter[] = [
     stageView: "molecular view",
     stageViews: ["molecular view · coding region", "molecular view · front see-through"],
     scale: "Schematic · nm · coding region magnified",
-    copy: "A small ribosomal subunit binds the mRNA near its 5′ cap, and an initiator tRNA carrying methionine joins it. Together they scan to the AUG start codon, where the large subunit locks on. The ribosome then reads the message three letters at a time: each codon is matched by a transfer RNA carrying one amino acid, which is linked to the chain before the ribosome moves one codon along. At the stop codon the chain is released and the two subunits let go.",
+    copy: "A small ribosomal subunit, already carrying an initiator tRNA with methionine, binds the mRNA at its 5′ cap and scans along it to the AUG start codon, where the large subunit locks on. The ribosome then reads the message three letters at a time: each codon is matched by a transfer RNA carrying one amino acid, which is linked to the chain before the ribosome moves one codon along. At the stop codon a release factor frees the chain, and the two subunits separate, letting go of the last tRNA and the message.",
     note: "Sites in the ribosome: A accepts the incoming tRNA, P holds the growing chain and E is where the empty tRNA exits. Reveal makes the front of the large subunit see-through. This is a close-up of the same message: its 5′ cap leads on the left and its poly(A) tail trails off to the right.",
     duration: 40,
     views: ["Overview", "Reveal"],

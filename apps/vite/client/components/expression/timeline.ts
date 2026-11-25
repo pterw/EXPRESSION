@@ -7,13 +7,14 @@ export const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * 
 export const easeOut = (t: number) => 1 - Math.pow(1 - t, 3)
 export const smooth = (t: number) => t * t * (3 - 2 * t)
 
-// Translation (40 s): initiation (no tRNA at first → the initiator tRNA joins the small subunit at the
-// 5′ cap, the pair scans to AUG, the large subunit locks on), 4 elongation cycles, stop codon + release,
-// the two subunits let go of the message, then a clear end hold (p ≥ 0.89).
+// Translation (40 s): initiation (the free message has no ribosome or tRNA at first → the small subunit,
+// already carrying the initiator tRNA, loads at the 5′ cap and scans to AUG → the large subunit joins),
+// 4 elongation cycles, stop codon + release factor, chain release, then recycling: the subunits
+// separate and release the last (empty) tRNA and the message. Clear end hold from p = 0.89.
 export const TL_INIT_TRNA = [0.035, 0.1] as const
 export const TL_SCAN = [0.1, 0.17] as const
 export const TL_JOIN = [0.17, 0.225] as const
-/** Initiator tRNA (Met) arriving at the small subunit's P site (0 → 1). */
+/** Small subunit + initiator tRNA (pre-initiation complex) arriving at the 5′ cap (0 → 1). */
 export const tlInitArrive = (p: number) => easeOut(seg(p, TL_INIT_TRNA[0], TL_INIT_TRNA[1]))
 /** Scanning from the cap to the AUG start codon (0 at the cap → 1 at AUG). */
 export const tlScan = (p: number) => ease(seg(p, TL_SCAN[0], TL_SCAN[1]))
@@ -49,7 +50,7 @@ export const tlFactorOut = (p: number) => ease(seg(p, 0.765, 0.81))
 export const tlPresent = (p: number) => ease(seg(p, 0.75, 0.82))
 /** Departure of the tRNA left in the E site (j = 3) and the P site (j = 4). */
 export const tlTerminalExit = (j: number, p: number) =>
-  j === 3 ? ease(seg(p, 0.655, 0.72)) : j === 4 ? ease(seg(p, 0.745, 0.8)) : 0
+  j === 3 ? ease(seg(p, 0.655, 0.72)) : j === 4 ? ease(seg(p, 0.82, 0.88)) : 0
 
 /** Codon index currently in the P site (0 = AUG initiator). */
 export const pSiteCodon = (p: number) => Math.min(4, Math.round(tlShift(p)))

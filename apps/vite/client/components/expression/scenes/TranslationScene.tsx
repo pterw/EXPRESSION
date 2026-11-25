@@ -35,8 +35,13 @@ const SCAN_CODONS = 4
 const LARGE_AWAY = new THREE.Vector3(0.3, 2.0, -1.0)
 const LARGE_SPLIT = new THREE.Vector3(0.45, 1.5, -1.5)
 const SMALL_SPLIT = new THREE.Vector3(-0.1, -0.85, -0.75)
+/**
+ * Initiation: the small subunit arrives already carrying the initiator tRNA (the pre-initiation
+ * complex) from below-front-left, and loads onto the free message at its 5′ cap.
+ */
+const SMALL_AWAY = new THREE.Vector3(-1.7, -1.9, 1.4)
 /** Poly(A) tail beads after the last codon (same tail colour as processing / export). */
-const TAIL_N = 8
+const TAIL_N = MESSAGE.tailUnits
 /** Smooth surface bump towards unit direction d (for lobes fused into a subunit surface). */
 const lobe = (n: THREE.Vector3, d: THREE.Vector3, amp: number, w: number) => amp * Math.exp(-(1 - n.dot(d)) / w)
 const LOBE_CP = new THREE.Vector3(0.28, 0.88, -0.41).normalize()
@@ -204,7 +209,8 @@ function trnaSigma(j: number, p: number) {
  */
 export function trnaPose(j: number, p: number, out: THREE.Vector3, terminal = true) {
   const sig = trnaSigma(j, p)
-  // The initiator tRNA is not bound at p = 0: it arrives into the small subunit's P site first.
+  // No tRNA (and no ribosome) on the message at p = 0. The initiator tRNA rides in on the small subunit
+  // (same path, same scale-in), so it is never seen floating on its own.
   const a = j === 0 ? tlInitArrive(p) : tlArrive(j, p)
   const x = terminal ? tlTerminalExit(j, p) : 0
   if (a <= 0 || sig >= 2.98 || x >= 0.98) {
@@ -219,11 +225,11 @@ export function trnaPose(j: number, p: number, out: THREE.Vector3, terminal = tr
     sc = 1 - 0.85 * e
   }
   if (a < 1) {
-    out.addScaledVector(ARRIVE_OFF, 1 - a)
+    out.addScaledVector(j === 0 ? SMALL_AWAY : ARRIVE_OFF, 1 - a)
     sc *= 0.45 + 0.55 * a
   }
   if (x > 0) {
-    // E-site tRNA leaves like earlier ones; the last P-site tRNA departs after the chain is freed.
+    // E-site tRNA leaves like earlier ones; the last P-site tRNA is released as the subunits separate.
     out.addScaledVector(j === 3 ? EXIT_OFF : DEPART, x)
     sc *= 1 - 0.85 * x
   }
@@ -307,8 +313,8 @@ export function TranslationScene() {
       lobe: roleMat("protein", C.machineryAlt, { roughness: 0.56, vertexColors: true }),
       bond: roleMat("protein", C.peptide, { roughness: 0.55, emissiveIntensity: 0.03 }),
       coding: roleMat("nucleic", C.rna, { roughness: 0.44, emissiveIntensity: 0.06 }),
-      // Same message as in export: the non-coding regions keep the RNA amber (slightly smaller beads)
-      // rather than switching to a different hue at the chapter cut.
+      // Same message as in export: the non-coding regions keep the RNA amber and the same bead size
+      // rather than switching look at the chapter cut.
       utr: roleMat("nucleic", C.rna, { roughness: 0.5, emissiveIntensity: 0.03 }),
       // 5′ cap and poly(A) tail: identical colours to processing and export (one logical message).
       capM: roleMat("nucleic", MESSAGE.colors.cap, { roughness: 0.42 }),
@@ -403,7 +409,7 @@ export function TranslationScene() {
         const x = (c - shift) * CW + (k - 1) * 0.2
         P.set(x, mrnaY(x), 0.18 + mrnaY(x * 1.3) * 0.6)
         if (c >= 0 && c <= 5) cod.setMatrixAt(ci++, sphereMatrix(P, 0.1, M))
-        else utr.setMatrixAt(ui++, sphereMatrix(P, 0.09, M))
+        else utr.setMatrixAt(ui++, sphereMatrix(P, 0.1, M))
         // Continuous backbone, as in the earlier chapters' strands.
         if (lk && (c > C0 || k > 0)) lk.setMatrixAt(li++, cylinderMatrix(B, P, 0.035, M))
         if (c === C0 && k === 0) {
@@ -438,7 +444,12 @@ export function TranslationScene() {
     const lg = largeRef.current
     if (lg) lg.position.copy(LARGE_AWAY).multiplyScalar(1 - join).addScaledVector(LARGE_SPLIT, split)
     const sm = smallRef.current
-    if (sm) sm.position.copy(SMALL_SPLIT).multiplyScalar(split)
+    if (sm) {
+      const arr = tlInitArrive(p)
+      sm.visible = arr > 0
+      sm.position.copy(SMALL_AWAY).multiplyScalar(1 - arr).addScaledVector(SMALL_SPLIT, split)
+      sm.scale.setScalar(Math.max(0.001, 0.45 + 0.55 * arr))
+    }
     cod.instanceMatrix.needsUpdate = true
     utr.instanceMatrix.needsUpdate = true
 

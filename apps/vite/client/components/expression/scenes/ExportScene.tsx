@@ -16,7 +16,8 @@ const PORE_R = 0.95 // channel-side edge of the fused membrane lip
 const R_MAX = 6.8
 const NB = 34
 const BSP = 0.2
-const TAIL = 6
+/** Same poly(A) tail length as processing and translation (one logical message): 26 exon beads + 8. */
+const TAIL = MESSAGE.tailUnits
 const CARRIERS = [4, 14, 24]
 const RELEASE_AFTER = 1.3 // arc length past the pore centre where receptors let go
 // Cut-away sector (same as before, expressed as lathe angles).
