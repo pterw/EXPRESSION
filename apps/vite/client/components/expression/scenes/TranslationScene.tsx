@@ -12,8 +12,14 @@ import { MOLECULAR_COLORS as C } from "../three/visuals"
 
 const IDX = 4
 const CW = 0.66 // codon width; A site at +CW, P at 0, E at -CW (ribosome frame)
-const C0 = -6
-const C1 = 11
+/**
+ * The journey's mature message, bead for bead as in export: 5′ cap · 26 exon beads (exon 1 + exon 2
+ * spliced together) · poly(A) tail. In this close-up one bead is one nucleotide: a 6-nt 5′ UTR, the
+ * 18-nt coding region AUG GCU UUC GAA CUG UAA, then a 2-nt 3′ UTR before the tail.
+ */
+const NBODY = MESSAGE.regions.reduce((s, r) => (r.kind === "exon" ? s + r.units : s), 0)
+const U5 = 6
+const NCODING = 18
 const NT = 5 // tRNAs: initiator (0) + four elongation tRNAs
 const ACC = new THREE.Vector3(0.3, 1.52, -0.2) // amino-acid end, tRNA local
 const ARRIVE_OFF = new THREE.Vector3(1.5, 2.3, 2.4)
@@ -30,7 +36,7 @@ const TUNNEL = [new THREE.Vector3(0.45, 1.95, -0.3), new THREE.Vector3(0.3, 2.45
 const EXT = new THREE.Vector3(-0.3, 0.95, -0.1).normalize()
 const RES_SP = 0.32
 /** Initiation: the small subunit + initiator tRNA start this many codons upstream (at the 5′ cap) and scan to AUG. */
-const SCAN_CODONS = 4
+const SCAN_CODONS = 1.25
 /** Large subunit pose offsets: waiting above / behind before it joins, and leaving after termination. */
 const LARGE_AWAY = new THREE.Vector3(0.3, 2.0, -1.0)
 const LARGE_SPLIT = new THREE.Vector3(0.45, 1.5, -1.5)
@@ -39,7 +45,7 @@ const SMALL_SPLIT = new THREE.Vector3(-0.1, -0.85, -0.75)
  * Initiation: the small subunit arrives already carrying the initiator tRNA (the pre-initiation
  * complex) from below-front-left, and loads onto the free message at its 5′ cap.
  */
-const SMALL_AWAY = new THREE.Vector3(-1.7, -1.9, 1.4)
+const SMALL_AWAY = new THREE.Vector3(-1.0, -0.15, 2.6)
 /** Poly(A) tail beads after the last codon (same tail colour as processing / export). */
 const TAIL_N = MESSAGE.tailUnits
 /** Smooth surface bump towards unit direction d (for lobes fused into a subunit surface). */
@@ -226,7 +232,7 @@ export function trnaPose(j: number, p: number, out: THREE.Vector3, terminal = tr
   }
   if (a < 1) {
     out.addScaledVector(j === 0 ? SMALL_AWAY : ARRIVE_OFF, 1 - a)
-    sc *= 0.45 + 0.55 * a
+    sc *= 0.25 + 0.75 * a
   }
   if (x > 0) {
     // E-site tRNA leaves like earlier ones; the last P-site tRNA is released as the subunits separate.
@@ -319,15 +325,17 @@ export function TranslationScene() {
       // 5′ cap and poly(A) tail: identical colours to processing and export (one logical message).
       capM: roleMat("nucleic", MESSAGE.colors.cap, { roughness: 0.42 }),
       tail: roleMat("nucleic", MESSAGE.colors.tail, { roughness: 0.46, emissiveIntensity: 0.04 }),
-      trna: roleMat("nucleic", "#ffffff", { roughness: 0.5, clearcoat: 0.12, vertexColors: true, emissive: C.trna }),
+      // One material per tRNA so each can fade in as it arrives and out as it leaves (no pop-in).
+      trnas: Array.from({ length: NT }, () => roleMat("nucleic", "#ffffff", { roughness: 0.5, clearcoat: 0.12, vertexColors: true, emissive: C.trna })),
       peptide: roleMat("protein", C.peptide, { roughness: 0.5, emissiveIntensity: 0.04 }),
-      factor: roleMat("protein", "#C9B6DD", { roughness: 0.6 }),
+      // Release factor: coral, clearly apart from the lavender ribosome and the green tRNAs.
+      factor: roleMat("protein", "#E07A5F", { roughness: 0.6 }),
     }),
     [reveal],
   )
 
   useHighlight("tl.ribosome", [m.small, m.large, m.largeInner, m.lobe], 0.3)
-  useHighlight("tl.trna", [m.trna], 0.45)
+  useHighlight("tl.trna", m.trnas, 0.45)
   useHighlight("tl.mrna", [m.coding, m.utr, m.capM, m.tail], 0.5, 0.05)
 
   const codingRef = useRef<THREE.InstancedMesh>(null)
@@ -404,15 +412,18 @@ export function TranslationScene() {
     let ui = 0
     let li = 0
     const lk = linkRef.current
-    for (let c = C0; c <= C1; c++) {
-      for (let k = 0; k < 3; k++) {
+    for (let i = 0; i < NBODY; i++) {
+      const q = i - U5 // nucleotide index from the A of AUG
+      const c = Math.floor(q / 3)
+      const k = q - 3 * c
+      {
         const x = (c - shift) * CW + (k - 1) * 0.2
         P.set(x, mrnaY(x), 0.18 + mrnaY(x * 1.3) * 0.6)
-        if (c >= 0 && c <= 5) cod.setMatrixAt(ci++, sphereMatrix(P, 0.1, M))
+        if (q >= 0 && q < NCODING) cod.setMatrixAt(ci++, sphereMatrix(P, 0.1, M))
         else utr.setMatrixAt(ui++, sphereMatrix(P, 0.1, M))
         // Continuous backbone, as in the earlier chapters' strands.
-        if (lk && (c > C0 || k > 0)) lk.setMatrixAt(li++, cylinderMatrix(B, P, 0.035, M))
-        if (c === C0 && k === 0) {
+        if (lk && i > 0) lk.setMatrixAt(li++, cylinderMatrix(B, P, 0.035, M))
+        if (i === 0) {
           const cap = capRef.current
           if (cap) cap.position.set(P.x - 0.19, P.y, P.z)
         }
@@ -448,7 +459,16 @@ export function TranslationScene() {
       const arr = tlInitArrive(p)
       sm.visible = arr > 0
       sm.position.copy(SMALL_AWAY).multiplyScalar(1 - arr).addScaledVector(SMALL_SPLIT, split)
-      sm.scale.setScalar(Math.max(0.001, 0.45 + 0.55 * arr))
+      sm.scale.setScalar(Math.max(0.001, 0.6 + 0.4 * arr))
+      // The pre-initiation complex fades in as it approaches (same ramp as the initiator tRNA).
+      const op = smoothstep(0, 0.45, arr)
+      m.small.opacity = op
+      const tr = op < 0.999
+      if (m.small.transparent !== tr) {
+        m.small.transparent = tr
+        m.small.needsUpdate = true
+      }
+      m.small.depthWrite = op > 0.9
     }
     cod.instanceMatrix.needsUpdate = true
     utr.instanceMatrix.needsUpdate = true
@@ -465,6 +485,18 @@ export function TranslationScene() {
         grp.visible = sc[j] > 0.001
         grp.position.copy(pose[j])
         grp.scale.setScalar(Math.max(0.001, sc[j]))
+        // Fade in while arriving, out while leaving (E-site exit or final release).
+        const arr = j === 0 ? tlInitArrive(p) : tlArrive(j, p)
+        const leave = Math.max(clamp01(trnaSigma(j, p) - 2), tlTerminalExit(j, p))
+        const op = smoothstep(0, 0.45, arr) * (1 - smoothstep(0.45, 1, leave))
+        const tm = m.trnas[j]
+        tm.opacity = op
+        const tr = op < 0.999
+        if (tm.transparent !== tr) {
+          tm.transparent = tr
+          tm.needsUpdate = true
+        }
+        tm.depthWrite = op > 0.9
       }
       if (sc[j] > 0.6 && trnaSigma(j, p) < 2) newest = j
     }
@@ -526,6 +558,13 @@ export function TranslationScene() {
       rf.visible = fin > 0.001 && fout < 0.98
       rf.position.set(CW, 0, 0.18).addScaledVector(ARRIVE_OFF, 1 - fin).addScaledVector(DEPART, fout)
       rf.scale.setScalar(Math.max(0.001, (0.45 + 0.55 * fin) * (1 - 0.85 * fout)))
+      const fop = smoothstep(0, 0.45, fin) * (1 - smoothstep(0.45, 1, fout))
+      m.factor.opacity = fop
+      if (m.factor.transparent !== fop < 0.999) {
+        m.factor.transparent = fop < 0.999
+        m.factor.needsUpdate = true
+      }
+      m.factor.depthWrite = fop > 0.9
       const fa = factorAnchor.current
       if (fa) {
         fa.visible = rf.visible && fin > 0.6 && fout < 0.3
@@ -591,9 +630,9 @@ export function TranslationScene() {
       </group>
 
       <group {...h("tl.mrna")}>
-        <instancedMesh ref={codingRef} args={[g.bead, m.coding, 18]} frustumCulled={false} />
-        <instancedMesh ref={utrRef} args={[g.bead, m.utr, (C1 - C0 + 1 - 6) * 3]} frustumCulled={false} />
-        <instancedMesh ref={linkRef} args={[g.link, m.coding, (C1 - C0 + 1) * 3 - 1]} frustumCulled={false} />
+        <instancedMesh ref={codingRef} args={[g.bead, m.coding, NCODING]} frustumCulled={false} />
+        <instancedMesh ref={utrRef} args={[g.bead, m.utr, NBODY - NCODING]} frustumCulled={false} />
+        <instancedMesh ref={linkRef} args={[g.link, m.coding, NBODY - 1]} frustumCulled={false} />
         <instancedMesh ref={tailRef} args={[g.bead, m.tail, TAIL_N]} frustumCulled={false} />
         <instancedMesh ref={tailLinkRef} args={[g.link, m.tail, TAIL_N]} frustumCulled={false} />
         {/* 5′ cap: same smooth dome as in export, leading the message towards −x. */}
@@ -602,7 +641,7 @@ export function TranslationScene() {
 
       {trnas.map((j) => (
         <group key={j} ref={(el) => (trnaRefs.current[j] = el)} visible={false} {...h("tl.trna")}>
-          <mesh geometry={g.trna} material={m.trna} />
+          <mesh geometry={g.trna} material={m.trnas[j]} />
         </group>
       ))}
 

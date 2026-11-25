@@ -165,7 +165,7 @@ export function Stage() {
       <div className="xp-vignette pointer-events-none absolute inset-0" />
 
       {live && (
-        <div className="absolute inset-0">
+        <div className="xp-canvas absolute inset-0" data-ready={mode === "ready"}>
           <CanvasBoundary onError={() => setMode("fallback")}>
             <Suspense fallback={null}>
               <StageCanvas onReady={() => setMode("ready")} onLost={() => setMode("fallback")} />
@@ -182,7 +182,10 @@ export function Stage() {
       {mode === "ready" && <StageLabels chapter={chapter} />}
       {mode === "loading" && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <p className="rounded-md bg-background px-ds-sm py-ds-xs font-caption text-caption text-muted-foreground">Preparing the cell…</p>
+          <p role="status" className="flex items-baseline rounded-lg border border-border bg-background px-ds-lg py-ds-md font-label text-label font-medium text-foreground shadow-md">
+            Loading the cell
+            <span className="xp-dots font-caption" aria-hidden="true">...</span>
+          </p>
         </div>
       )}
 

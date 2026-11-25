@@ -50,6 +50,21 @@ const _dirB = new THREE.Vector3()
 const _dir = new THREE.Vector3()
 const _tgt = new THREE.Vector3()
 const _home = new THREE.Vector3()
+/** Guided-follow velocities (critically damped spring: no velocity jumps when a shot starts or ends). */
+const _vL = { v: 0 }
+const FOLLOW_TIME = 1.1
+function damp(cur: number, target: number, vel: { v: number }, dt: number) {
+  const omega = 2 / FOLLOW_TIME
+  const x = omega * dt
+  const exp = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x)
+  const change = cur - target
+  const temp = (vel.v + omega * change) * dt
+  vel.v = (vel.v - omega * temp) * exp
+  return target + (change + temp) * exp
+}
+const _vx = { v: 0 }
+const _vy = { v: 0 }
+const _vz = { v: 0 }
 
 export function SceneDirector() {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
@@ -205,6 +220,7 @@ export function SceneDirector() {
       camera.position.copy(_tgt).addScaledVector(_dir, len)
       c.update()
       if (t >= 1) tween.current = null
+      _vL.v = _vx.v = _vy.v = _vz.v = 0
       return
     }
     // Guided shots: a few slow, authored moves sampled from the playhead (scrubbing pauses playback, so
@@ -214,15 +230,17 @@ export function SceneDirector() {
     if (st.guided && st.playing && !st.reducedMotion && !st.cameraFree && !focusHold.current && !dragging.current && fit.current > 0) {
       const shot = guidedShot(st.chapter, store.getProgress(), p.target)
       if (shot) {
-        const k = 1 - Math.exp(-Math.min(0.1, dt) * 1.1)
+        const h = Math.min(0.1, dt)
         _dir.subVectors(camera.position, c.target)
-        const len = THREE.MathUtils.lerp(_dir.length(), fit.current * shot.k, k)
+        const len = damp(_dir.length(), fit.current * shot.k, _vL, h)
         _dir.normalize()
-        _tgt.set(...shot.target)
-        c.target.lerp(_tgt, k)
+        c.target.set(damp(c.target.x, shot.target[0], _vx, h), damp(c.target.y, shot.target[1], _vy, h), damp(c.target.z, shot.target[2], _vz, h))
         camera.position.copy(c.target).addScaledVector(_dir, len)
         c.update()
       }
+    } else {
+      // Not following: the next follow starts from rest.
+      _vL.v = _vx.v = _vy.v = _vz.v = 0
     }
     // Keep panning bounded so Reset is always an easy way home.
     _home.set(...p.target)

@@ -52,11 +52,14 @@ export const tlPresent = (p: number) => ease(seg(p, 0.75, 0.82))
 export const tlTerminalExit = (j: number, p: number) =>
   j === 3 ? ease(seg(p, 0.655, 0.72)) : j === 4 ? ease(seg(p, 0.82, 0.88)) : 0
 
-/** Codon index currently in the P site (0 = AUG initiator). */
-export const pSiteCodon = (p: number) => Math.min(4, Math.round(tlShift(p)))
+/**
+ * Codon currently in the P site (0 = AUG initiator), or −1 when no ribosome sits on a codon: before
+ * scanning reaches AUG and after the subunits have separated.
+ */
+export const pSiteCodon = (p: number) => (p < TL_SCAN[1] || tlSplit(p) > 0.5 ? -1 : Math.min(4, Math.round(tlShift(p))))
 
-/** Index (0–5) of the codon currently in the reading (A) position. */
-export const readingCodon = (p: number) => Math.min(5, Math.round(tlShift(p)) + 1)
+/** Codon (0–5) in the reading (A) site; −1 until the large subunit has joined and after separation. */
+export const readingCodon = (p: number) => (p < TL_JOIN[1] || tlSplit(p) > 0.5 ? -1 : Math.min(5, Math.round(tlShift(p)) + 1))
 
 export const CODONS = [
   { codon: "AUG", aa: "Met" },

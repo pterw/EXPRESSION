@@ -1,4 +1,4 @@
-export type SwatchKind = "dna" | "dnaAlt" | "rna" | "machinery" | "peptide" | "intron" | "trna" | "receptor" | "u1" | "u2"
+export type SwatchKind = "dna" | "dnaAlt" | "rna" | "machinery" | "peptide" | "intron" | "trna" | "receptor" | "u1" | "u2" | "factor"
 export type FlowStep = "dna" | "rna" | "protein"
 
 export interface Hotspot {
@@ -402,6 +402,7 @@ export const CHAPTERS: Chapter[] = [
       { label: "mRNA", kind: "rna" },
       { label: "tRNA", kind: "trna" },
       { label: "Amino acids", kind: "peptide" },
+      { label: "Release factor", kind: "factor" },
     ],
   },
 ]

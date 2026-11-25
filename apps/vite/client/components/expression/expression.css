@@ -83,6 +83,7 @@
 .xp-swatch[data-kind="receptor"] { background: #D9768E; }
 .xp-swatch[data-kind="u1"] { background: #5466B0; }
 .xp-swatch[data-kind="u2"] { background: #7E9C6A; }
+.xp-swatch[data-kind="factor"] { background: #E07A5F; }
 .xp-swatch[data-kind="intron"] {
   background: repeating-linear-gradient(90deg, #AC91C9 0 4px, transparent 4px 7px);
 }
@@ -109,9 +110,28 @@
 .xp-exit[data-on="true"] { opacity: 1; }
 .xp-range { accent-color: var(--primary); }
 
+/* Loading: dots fill one by one (· → ·· → ···) to show work in progress. */
+@keyframes xp-dots {
+  from { width: 0; }
+  to { width: 3ch; }
+}
+.xp-dots {
+  display: inline-block;
+  width: 0;
+  overflow: hidden;
+  vertical-align: bottom;
+  white-space: nowrap;
+  animation: xp-dots 1.4s steps(4, jump-none) infinite;
+}
+/* Stage canvas fades in once the cell has rendered its first frame. */
+.xp-canvas { opacity: 0; transition: opacity 1200ms cubic-bezier(0.4, 0, 0.2, 1); }
+.xp-canvas[data-ready="true"] { opacity: 1; }
+
 @media (prefers-reduced-motion: reduce) {
   .xp-fade { animation-duration: 120ms; }
   .xp-exit { transition-duration: 120ms; }
   .xp-label { transition: none; }
   .xp-optic { transition: none; }
+  .xp-dots { animation: none; width: auto; }
+  .xp-canvas { transition-duration: 120ms; }
 }

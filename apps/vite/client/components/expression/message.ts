@@ -217,9 +217,12 @@ export function guidedShot(chapter: number, p: number, home: [number, number, nu
     case 2: {
       const splice: Shot = { target: [0, 0.65, 0], k: 0.84 }
       const tail: Shot = { target: [2.0, 0.35, 0], k: 0.88 }
+      // Mature message: a slow, wide settle that frames the whole escorted mRNA (no snap back to the
+      // opening frame) and holds through the chapter fade.
+      const mature: Shot = { target: [0.7, 0.45, 0], k: 0.97 }
       if (p < PR.DEPARTURE) return mix(base, splice, seg(p, PR.RECOGNITION, PR.ACTIVATION))
       if (p < PR.RECRUIT) return mix(splice, tail, ease(seg(p, PR.POLYA - 0.03, PR.POLYA + 0.03)))
-      return mix(tail, base, ease(seg(p, PR.RECRUIT, PR.RECRUIT + 0.05)))
+      return mix(tail, mature, ease(seg(p, PR.RECRUIT, 0.93)))
     }
     case 3: {
       const channel: Shot = { target: [0, 0, 0], k: 0.86 }
