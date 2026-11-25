@@ -116,10 +116,11 @@ export function paint(geo: THREE.BufferGeometry, hex: string) {
  * from the nuclear cutaway's edge round the back. Thin sheets with a narrow lumen; no reveal cut.
  */
 export const ER_LAYERS = [
-  { R: 1.56, H: 0.92, a0: 1.75, a1: 4.45 },
-  { R: 1.76, H: 0.86, a0: 4.45, a1: 1.85 },
-  { R: 1.96, H: 0.8, a0: 1.85, a1: 4.35 },
-  { R: 2.16, H: 0.72, a0: 4.35, a1: 1.95 },
+  // The back folds wrap further round the nucleus; the outer pair stops sooner than the inner pair.
+  { R: 1.56, H: 0.92, a0: 1.75, a1: 5.15 },
+  { R: 1.76, H: 0.86, a0: 5.15, a1: 1.85 },
+  { R: 1.96, H: 0.8, a0: 1.85, a1: 4.8 },
+  { R: 2.16, H: 0.72, a0: 4.8, a1: 1.95 },
 ]
 export const ER_T = 0.028
 const ER_ATTACH = 0.45
@@ -392,7 +393,7 @@ export function buildCell() {
     (u, v, out) => erMid(remap(u), remap(v), out),
     (u, v) => erProfile(remap(u), remap(v)),
     ER_T,
-    900,
+    1150,
     22,
   )
   const A = V()
@@ -400,8 +401,8 @@ export function buildCell() {
 
   // ---- fixed obstacles: nucleus, ER (+ its ribosomes), Golgi, centrosome, featured ribosome, message path
   add("nucleus", N, N, 1.53)
-  for (let i = 0; i <= 400; i++) {
-    const u = i / 400
+  for (let i = 0; i <= 520; i++) {
+    const u = i / 520
     erMid(u, 0.04, A).add(N)
     erMid(u, 0.96, B).add(N)
     add("er", A, B, ER_T * 1.45 + 0.09)
@@ -623,9 +624,20 @@ export function buildCell() {
    * with the bound ribosomes sitting beneath the mesh instead of colliding with it.
    */
   const HUG = ER_T * 1.3 + 0.088 + SER_R + 0.022
+  // Layer 3 spans 1.95 → 4.8; past its free end the network keeps going round (rotated copy of the end
+  // section), stepping in to hug the convex side of the 1–2 fold so it wraps round the stack's end.
+  const HUG_LO = 1.98
+  const HUG_HI = 4.74
+  const YAX = V(0, 1, 0)
   const hug = (a: number, v: number, extra = 0) => {
-    const p = erMid(uAt(3, a), v, V())
-    return p.addScaledVector(V(p.x, 0, p.z).normalize(), HUG + extra)
+    const ac = THREE.MathUtils.clamp(a, HUG_LO, HUG_HI)
+    const p = erMid(uAt(3, ac), v, V())
+    let pull = 0
+    if (a !== ac) {
+      p.applyAxisAngle(YAX, -(a - ac))
+      if (a < HUG_LO) pull = 0.15 * smoothstep(0, 0.12, HUG_LO - a)
+    }
+    return p.addScaledVector(V(p.x, 0, p.z).normalize(), HUG + extra - pull)
   }
   const okPt = (p: V3, rr: number) => contained(toW(p), rr + 0.02) && clearance(toW(p), ["er", "ser"]) > rr + 0.03
   const okSeg = (a: V3, b: V3, rr: number) => segClear(toW(a), toW(b), rr, ["er", "ser"], 0)
@@ -637,9 +649,10 @@ export function buildCell() {
   addPath(roots, ER_T * 1.22, ER_T * 1.22, false)
 
   // Junction nodes: columns wrapping round the back of the stack, staggered rows across the band.
-  const A0 = 2.12
-  const A1 = 4.1
-  const COLS = 12
+  // Runs the full length of the stack's outer face and wraps round its free end.
+  const A0 = 1.74
+  const A1 = 4.62
+  const COLS = 18
   const ROWS = 4
   const nodes: ({ p: V3; a: number; v: number } | null)[][] = []
   for (let c = 0; c < COLS; c++) {
@@ -669,7 +682,7 @@ export function buildCell() {
   }
   for (let c = 0; c < COLS; c++) {
     // Sparser towards the back, so the network thins out as it wraps round.
-    const fade = 1 - 0.4 * (c / (COLS - 1))
+    const fade = 1 - 0.2 * (c / (COLS - 1))
     for (let rI = 0; rI < ROWS; rI++) {
       if (rs() < 0.82 * fade) link(c, rI, c + 1, rI)
       if (rI < ROWS - 1 && rs() < 0.55 * fade) link(c, rI, c, rI + 1)
@@ -689,10 +702,10 @@ export function buildCell() {
     const p2 = hug(1.99, v)
     let best: V3 | null = null
     let bd = Infinity
-    for (const col of nodes.slice(0, 2)) {
+    for (const col of nodes.slice(0, 6)) {
       for (const n of col) {
         if (!n) continue
-        const dd = Math.abs(n.v - v) + 0.3 * (n.a - A0)
+        const dd = Math.abs(n.v - v) + 0.3 * Math.abs(n.a - 2.15)
         if (dd < bd) {
           bd = dd
           best = n.p
@@ -708,7 +721,7 @@ export function buildCell() {
   const buds: { p: V3; r: number; neck: V3 }[] = []
   const BUD_R = ER_T * 0.9
   let serTips = 0
-  for (let c = 1; c < COLS - 1 && serTips < 8; c += 2) {
+  for (let c = 1; c < COLS - 1 && serTips < 10; c += 2) {
     const rI = c % 4 === 1 ? 0 : ROWS - 1
     const n = nodes[c][rI]
     if (!n) continue
@@ -727,7 +740,7 @@ export function buildCell() {
     }
   }
   const ser = serNetwork(serPaths, 0.013, 0.03, buds, { roots, from: C.er, to: "#78B6D2", near: 0.06, far: 0.4 })
-  const anchorNode = nodes[2]?.find((n) => n) ?? nodes[0]?.find((n) => n)
+  const anchorNode = nodes[6]?.find((n) => n) ?? nodes[3]?.find((n) => n) ?? nodes[0]?.find((n) => n)
   const serAnchor = (anchorNode?.p ?? V(-1.2, 0, 2.2)).clone()
 
   // ---- vesicles: Golgi carriers (cis incoming, trans outgoing), ER → Golgi carriers, two near the surface
@@ -797,15 +810,14 @@ export function buildCell() {
   const turnCount = turnArea.map(() => 0)
   const Pa = V()
   const Pb = V()
-  // Even spacing: a minimum distance between ribosomes on the same side of the sheet (dart throwing),
-  // relaxed slowly only if the count cannot be reached.
-  let minD = 0.75 * Math.sqrt(areaSum / RIBO_BOUND)
+  // Even spacing along the bands: best-candidate sampling — each ribosome goes to whichever of ~20 valid
+  // candidate spots is farthest from the ribosomes already on the same side of the sheet.
   const nBefore = ribos.length
-  for (let tries = 0; tries < 80000 && ribos.length < RIBO_BOUND; tries++) {
-    if (tries > 0 && tries % 3000 === 0) minD *= 0.94
+  type RiboCand = { q: V3; s: number; n: V3; turn: boolean; tk: number; layer: number; side: number }
+  const riboCandidate = (strict: boolean): RiboCand | null => {
     const u = r()
     const e = erPath(u)
-    if (e.s < ER_ATTACH + 0.1 || ER_LEN - e.s < ER_TAPER) continue
+    if (e.s < ER_ATTACH + 0.1 || ER_LEN - e.s < ER_TAPER) return null
     const turn = e.layer < 0
     const layer = e.layer
     let tk = -1
@@ -818,10 +830,10 @@ export function buildCell() {
           tk = k
         }
       }
-      if (turnCount[tk] >= turnQuota[tk]) continue
+      if (strict && turnCount[tk] >= turnQuota[tk]) return null
     } else {
-      if (e.s - e.s0 < 0.03 || e.s1 - e.s < 0.03) continue
-      if (faceCount[layer][0] >= quota[layer] && faceCount[layer][1] >= quota[layer]) continue
+      if (e.s - e.s0 < 0.03 || e.s1 - e.s < 0.03) return null
+      if (strict && faceCount[layer][0] >= quota[layer] && faceCount[layer][1] >= quota[layer]) return null
     }
     const v = 0.12 + r() * 0.76
     erMid(u, v, P)
@@ -841,30 +853,53 @@ export function buildCell() {
       if (Nn.x * P.x + Nn.z * P.z < 0) Nn.negate() // Nn now points outwards (away from the nucleus)
       const fc = faceCount[layer]
       // The side lagging behind its quota is placed first.
-      faceSide = fc[0] >= quota[layer] ? 1 : fc[1] >= quota[layer] ? 0 : fc[0] <= fc[1] ? 0 : 1
+      faceSide = !strict ? (fc[0] <= fc[1] ? 0 : 1) : fc[0] >= quota[layer] ? 1 : fc[1] >= quota[layer] ? 0 : fc[0] <= fc[1] ? 0 : 1
       if (faceSide === 1) Nn.negate()
     }
     const s = 0.036 + r() * 0.008
     const n = Nn.clone()
     const q = P.clone().addScaledVector(n, ER_T * erProfile(u, v) + s * 1.0).add(N)
     const rq = Math.hypot(q.x - N.x, q.z - N.z)
-    if (!turn && ER_LAYERS.some((L, j) => j !== layer && Math.abs(rq - L.R) < ER_T * 1.35 + s + 0.03)) continue
-    if (q.distanceTo(N) < 1.5 + s) continue
-    if (!riboFree(q) || clearance(q, ["er"]) < s + 0.02) continue
-    let crowded = false
+    if (!turn && ER_LAYERS.some((L, j) => j !== layer && Math.abs(rq - L.R) < ER_T * 1.35 + s + 0.03)) return null
+    if (q.distanceTo(N) < 1.5 + s) return null
+    if (!riboFree(q) || clearance(q, ["er"]) < s + 0.02) return null
+    return { q, s, n, turn, tk, layer, side: faceSide }
+  }
+  const sideGap = (c: RiboCand) => {
+    let d = Infinity
     for (let i = nBefore; i < ribos.length; i++) {
       const ni = riboN[i]
-      if (ni && ni.dot(n) > 0.3 && ribos[i].distanceTo(q) < minD) {
-        crowded = true
-        break
+      if (ni && ni.dot(c.n) > 0.3) d = Math.min(d, ribos[i].distanceTo(c.q))
+    }
+    return d
+  }
+  let strictQuota = true
+  while (ribos.length - nBefore < RIBO_BOUND) {
+    let best: RiboCand | null = null
+    let bestGap = -1
+    for (let tries = 0, valid = 0; tries < 4000 && valid < 20; tries++) {
+      const c = riboCandidate(strictQuota)
+      if (!c) continue
+      valid++
+      const gap = sideGap(c)
+      if (gap > bestGap) {
+        bestGap = gap
+        best = c
       }
     }
-    if (crowded) continue
-    ribos.push(q)
-    riboS.push(s)
-    riboN.push(n)
-    if (turn) turnCount[tk]++
-    else faceCount[layer][faceSide]++
+    if (!best) {
+      // Quotas exhausted by rounding: fill the remainder anywhere on the sheet.
+      if (strictQuota) {
+        strictQuota = false
+        continue
+      }
+      break
+    }
+    ribos.push(best.q)
+    riboS.push(best.s)
+    riboN.push(best.n)
+    if (best.turn) turnCount[best.tk]++
+    else faceCount[best.layer][best.side]++
   }
   const nBound = ribos.length
   // Free ribosomes (35): best-candidate sampling — each one goes to the open-cytoplasm spot farthest from
