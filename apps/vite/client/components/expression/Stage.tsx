@@ -188,7 +188,7 @@ export function Stage() {
       <div className="pointer-events-none absolute inset-x-ds-md top-ds-md flex flex-wrap items-start justify-between gap-ds-sm" data-reserve="top">
         <div className="flex min-w-0 max-w-full flex-col gap-ds-xs rounded-lg border border-border bg-background px-ds-sm py-ds-xs">
           <p className="font-caption text-caption tracking-[0.08em] text-foreground">
-            {ch.location.toUpperCase()} <span className="text-muted-foreground">/ {ch.stageView}</span>
+            {ch.location.toUpperCase()} <span className="text-muted-foreground">/ {ch.stageViews && live ? ch.stageViews[view === "b" ? 1 : 0] : ch.stageView}</span>
           </p>
           <ul className="flex flex-wrap items-center gap-x-ds-md gap-y-ds-xs">
             <li className="xp-scale font-caption text-caption text-muted-foreground">{ch.scale}</li>

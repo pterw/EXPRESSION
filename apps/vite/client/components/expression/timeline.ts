@@ -7,9 +7,9 @@ export const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * 
 export const easeOut = (t: number) => 1 - Math.pow(1 - t, 3)
 export const smooth = (t: number) => t * t * (3 - 2 * t)
 
-// Translation: 4 elongation cycles, then stop codon + release.
-const CYCLE_START = 0.04
-const CYCLE_LEN = 0.18
+// Translation (24 s): 4 elongation cycles, then stop codon + release, then a clear end hold (p ≥ 0.92).
+export const CYCLE_START = 0.04
+export const CYCLE_LEN = 0.165
 
 export function tlU(k: number, p: number) {
   const s = CYCLE_START + (k - 1) * CYCLE_LEN
@@ -23,16 +23,19 @@ export function tlShift(p: number) {
   for (let k = 1; k <= 4; k++) s += tlMove(k, p)
   return s
 }
-export const tlRelease = (p: number) => ease(seg(p, 0.86, 1))
+export const tlRelease = (p: number) => ease(seg(p, 0.78, 0.86))
 
-// Termination (after the fourth cycle ends at 0.76): stop codon in the A site, a release factor
+// Termination (after the fourth cycle ends at 0.70): stop codon in the A site, a release factor
 // binds, the chain is freed, and the two remaining tRNAs leave. No amino acid for the stop codon.
 export const TL_CYCLES_END = CYCLE_START + 4 * CYCLE_LEN
-export const tlFactorIn = (p: number) => easeOut(seg(p, 0.8, 0.88))
-export const tlFactorOut = (p: number) => ease(seg(p, 0.95, 1))
+export const TL_RELEASE_START = 0.78
+export const tlFactorIn = (p: number) => easeOut(seg(p, 0.72, 0.78))
+export const tlFactorOut = (p: number) => ease(seg(p, 0.86, 0.91))
+/** Released chain moves out to an unobstructed presentation pose beside the ribosome. */
+export const tlPresent = (p: number) => ease(seg(p, 0.85, 0.92))
 /** Departure of the tRNA left in the E site (j = 3) and the P site (j = 4). */
 export const tlTerminalExit = (j: number, p: number) =>
-  j === 3 ? ease(seg(p, 0.84, 0.94)) : j === 4 ? ease(seg(p, 0.9, 0.99)) : 0
+  j === 3 ? ease(seg(p, 0.74, 0.83)) : j === 4 ? ease(seg(p, 0.83, 0.9)) : 0
 
 /** Codon index currently in the P site (0 = AUG initiator). */
 export const pSiteCodon = (p: number) => Math.min(4, Math.round(tlShift(p)))

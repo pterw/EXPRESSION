@@ -5,6 +5,7 @@ import * as THREE from "three"
 import { resolveTarget } from "./labels"
 import { store, useXState } from "./store"
 import { ease } from "./timeline"
+import { guidedShot } from "./message"
 
 type V3 = [number, number, number]
 export interface Preset {
@@ -59,6 +60,12 @@ export function SceneDirector() {
   const fit = useRef(0)
   const dragging = useRef(false)
   const moved = useRef(false)
+  /**
+   * Guided shots apply only during guided playback, and never after the user has orbited / zoomed or
+   * focused a structure in this chapter; that override lasts until Reset, Start or the next chapter.
+   */
+  const manual = useRef(false)
+  const focusHold = useRef(false)
 
   const applyLimits = (d: number, p: Preset) => {
     const c = ctl.current
@@ -84,6 +91,11 @@ export function SceneDirector() {
     fit.current = d
     applyLimits(d, p)
     const { cameraKind, reducedMotion, selected, selectedInstance, guided, playing } = store.get()
+    if (cameraKind === "focus") focusHold.current = true
+    else {
+      manual.current = false
+      focusHold.current = false
+    }
 
     if (cameraKind === "focus") {
       const t = selected ? resolveTarget(selected, selectedInstance) : undefined
@@ -153,7 +165,7 @@ export function SceneDirector() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [size.width, size.height])
 
-  useFrame(() => {
+  useFrame((_, dt) => {
     const c = ctl.current
     if (!c) return
     const tw = tween.current
@@ -174,8 +186,24 @@ export function SceneDirector() {
       if (t >= 1) tween.current = null
       return
     }
+    // Guided shots: a few slow, authored moves sampled from the playhead (scrubbing pauses playback, so
+    // a direct scrub never drifts the camera). Orbit direction is kept; only target and distance ease.
+    const st = store.get()
+    const p = PRESETS[st.chapter]
+    if (st.guided && st.playing && !st.reducedMotion && !manual.current && !focusHold.current && !dragging.current && fit.current > 0) {
+      const shot = guidedShot(st.chapter, store.getProgress(), p.target)
+      if (shot) {
+        const k = 1 - Math.exp(-Math.min(0.1, dt) * 1.1)
+        _dir.subVectors(camera.position, c.target)
+        const len = THREE.MathUtils.lerp(_dir.length(), fit.current * shot.k, k)
+        _dir.normalize()
+        _tgt.set(...shot.target)
+        c.target.lerp(_tgt, k)
+        camera.position.copy(c.target).addScaledVector(_dir, len)
+        c.update()
+      }
+    }
     // Keep panning bounded so Reset is always an easy way home.
-    const p = PRESETS[store.get().chapter]
     _home.set(...p.target)
     const limit = Math.max(fit.current * 0.55, 3)
     _offA.subVectors(c.target, _home)
@@ -199,6 +227,7 @@ export function SceneDirector() {
       onStart={() => {
         dragging.current = true
         moved.current = false
+        manual.current = true
         tween.current = null
       }}
       onChange={() => {

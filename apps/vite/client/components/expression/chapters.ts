@@ -37,6 +37,8 @@ export interface Chapter {
   flow: FlowStep[]
   location: string
   stageView: string
+  /** Stage metadata per view mode (a, b) when the chapter has views; overrides stageView. */
+  stageViews?: [string, string]
   scale: string
   copy: string
   note?: string
@@ -58,11 +60,12 @@ export const CHAPTERS: Chapter[] = [
     flow: ["dna"],
     location: "Animal cell",
     stageView: "cutaway view",
+    stageViews: ["cutaway view", "translucent membrane · organelles still cut away"],
     scale: "Cell scale · µm · illustrative",
     copy: "Your DNA holds the instructions for making proteins, but it never leaves the nucleus. Instead, the cell makes a temporary copy of a gene, a messenger RNA, and sends it out to a ribosome, which reads it and builds the protein. Follow one message on that journey.",
     note: "Select any structure to learn what it does. Sizes are exaggerated so small parts stay visible.",
-    duration: 10,
-    views: ["Cutaway", "Whole"],
+    duration: 11,
+    views: ["Cutaway", "Translucent"],
     hotspots: [
       {
         id: "cell.nucleus",
@@ -168,10 +171,11 @@ export const CHAPTERS: Chapter[] = [
     flow: ["dna", "rna"],
     location: "Nucleus",
     stageView: "molecular view",
+    stageViews: ["molecular view", "molecular view · clamp see-through"],
     scale: "Schematic · nm",
-    copy: "First, RNA polymerase assembles on the start of a gene. It then unzips a short stretch of the double helix and moves along one strand, the template, adding RNA letters that pair with each DNA base. Behind it, the DNA zips back together.",
-    note: "Base pairing: A pairs with T and G with C in DNA. In the RNA copy, U takes the place of T.",
-    duration: 18,
+    copy: "First, RNA polymerase engages the start of a gene. It then unzips a short stretch of the double helix and moves along one strand, the template, adding RNA letters that pair with each DNA base. Behind it, the DNA zips back together. Early on, a protective 5′ cap is added to the RNA's front end. At the end of the gene the RNA is cut free, and the polymerase soon lets go of the DNA.",
+    note: "Base pairing: A pairs with T and G with C in DNA. In the RNA copy, U takes the place of T. The copy already contains the exon · intron · exon pattern you will see spliced next. Shown in simplified order and scale.",
+    duration: 26,
     views: ["Overview", "Reveal"],
     hotspots: [
       {
@@ -189,13 +193,20 @@ export const CHAPTERS: Chapter[] = [
       {
         id: "tx.rna",
         name: "RNA",
-        description: "The new single-stranded copy. Each letter is chosen by pairing with the template strand, so the RNA matches the gene's other strand, except that it uses U instead of T. It peels away from the DNA as it grows.",
+        description: "The new single-stranded copy. Each letter is chosen by pairing with the template strand, so the RNA matches the gene's other strand, except that it uses U instead of T. It peels away from the DNA as it grows, and is cut free and released at the end of the gene.",
+        defaultLabel: true,
+      },
+      {
+        id: "tx.cap",
+        name: "5′ cap",
+        description: "A specially linked G nucleotide added by capping enzymes as soon as the RNA's front (5′) end leaves the polymerase. It protects the message and later helps it leave the nucleus and be read by ribosomes.",
         defaultLabel: true,
       },
     ],
     legend: [
       { label: "DNA", kind: "dna" },
-      { label: "RNA", kind: "rna" },
+      { label: "RNA exon", kind: "rna" },
+      { label: "RNA intron", kind: "intron", dashed: true },
       { label: "Polymerase", kind: "machinery" },
     ],
   },
@@ -210,9 +221,9 @@ export const CHAPTERS: Chapter[] = [
     location: "Nucleus",
     stageView: "RNA view",
     scale: "Schematic · nm",
-    copy: "The first RNA copy contains extra stretches, called introns, between the useful parts, called exons. A machine called the spliceosome finds short signal sequences at each end of an intron, cuts the intron out as a loop, and joins the exons together. Once the message is finished, export receptors bind it, ready for the trip out of the nucleus.",
-    note: "Splicing takes two cuts. Cut 1 frees the intron's start and ties it to a branch point, forming a loop called a lariat. Cut 2 frees the intron's end as the exons are joined. The cap is shown from the start because cells add it early.",
-    duration: 14,
+    copy: "The first RNA copy contains extra stretches, called introns, between the useful parts, called exons. A machine called the spliceosome finds short signal sequences at each end of an intron, cuts the intron out as a loop, and joins the exons together. A poly(A) tail is added to the 3′ end, and adaptor proteins load export receptors, ready for the trip out of the nucleus.",
+    note: "Splicing takes two cuts. Cut 1 frees the intron's start and ties it to a branch point, forming a loop called a lariat. Cut 2 frees the intron's end as the exons are joined. The cap was added during transcription. In cells these steps overlap; they are shown one after another for clarity.",
+    duration: 30,
     hotspots: [
       {
         id: "pr.exon",
@@ -251,9 +262,33 @@ export const CHAPTERS: Chapter[] = [
         defaultLabel: true,
       },
       {
+        id: "pr.cap",
+        name: "5′ cap",
+        description: "Added during transcription, as soon as the front end of the RNA emerged from the polymerase. It protects the message and is later recognised during export and translation.",
+        defaultLabel: true,
+      },
+      {
+        id: "pr.tail",
+        name: "Poly(A) tail",
+        description: "A run of A letters added to the 3′ end after the RNA has been cut free. Real tails are often around 200 letters long; a short tail is shown here.",
+        defaultLabel: true,
+      },
+      {
+        id: "pr.pap",
+        name: "Poly(A) polymerase",
+        description: "An enzyme that adds A letters one at a time to the 3′ end. Unlike RNA polymerase, it needs no template.",
+        defaultLabel: true,
+      },
+      {
+        id: "pr.adaptor",
+        name: "Export adaptor",
+        description: "Adaptor proteins (for example the TREX complex) are loaded onto the processed message and recruit the export receptor. Shown here as small grey-rose proteins.",
+        defaultLabel: true,
+      },
+      {
         id: "pr.receptor",
         name: "Export receptor",
-        description: "Escort proteins that bind the finished mRNA only after processing is complete. They mark it as ready to leave and will carry it through a nuclear pore in the next step.",
+        description: "Escort proteins (in humans NXF1–NXT1) recruited by the adaptors once processing is well under way. They mark the message as ready to leave and carry it through a nuclear pore in the next step.",
         defaultLabel: true,
       },
     ],
@@ -284,7 +319,7 @@ export const CHAPTERS: Chapter[] = [
     scale: "Pore ≈ 100 nm · approximate",
     copy: "The mature mRNA cannot cross the nuclear envelope on its own. Export receptor proteins bind it and carry it through a nuclear pore, 5′ cap first. On the cytoplasmic side, the receptors let go and the message is free to meet a ribosome.",
     note: "The pore's channel is filled with a loose mesh of flexible protein strands. It blocks large molecules unless they carry an export or import receptor.",
-    duration: 12,
+    duration: 16,
     hotspots: [
       {
         id: "ex.pore",
@@ -328,14 +363,15 @@ export const CHAPTERS: Chapter[] = [
     name: "Translation",
     subtitle: "Build a protein",
     headline: "Building a protein.",
-    takeaway: "Each three-letter codon adds one amino acid to the growing chain.",
+    takeaway: "Each sense codon adds one amino acid; a stop codon adds none and ends the chain.",
     flow: ["rna", "protein"],
     location: "Cytoplasm",
     stageView: "molecular view",
-    scale: "Schematic · nm",
+    stageViews: ["molecular view · coding region", "molecular view · front see-through"],
+    scale: "Schematic · nm · coding region magnified",
     copy: "A ribosome clamps around the mRNA and reads it three letters at a time. Each three-letter codon is matched by a transfer RNA carrying one amino acid. The ribosome links each new amino acid to the chain, then moves one codon along.",
-    note: "Sites in the ribosome: A accepts the incoming tRNA, P holds the growing chain and E is where the empty tRNA exits. Reveal makes the front of the large subunit see-through.",
-    duration: 20,
+    note: "Sites in the ribosome: A accepts the incoming tRNA, P holds the growing chain and E is where the empty tRNA exits. Reveal makes the front of the large subunit see-through. This is a close-up of the same message's coding region; its cap, other regions and tail lie beyond the frame.",
+    duration: 24,
     views: ["Overview", "Reveal"],
     hotspots: [
       {
@@ -357,7 +393,10 @@ export const CHAPTERS: Chapter[] = [
         defaultLabel: true,
       },
     ],
-    extraLabels: [{ id: "tl.peptide", text: "Amino acid chain", priority: 1.5 }],
+    extraLabels: [
+      { id: "tl.peptide", text: "Polypeptide chain", priority: 1.5 },
+      { id: "tl.factor", text: "Release factor", priority: 1.6 },
+    ],
     legend: [
       { label: "mRNA", kind: "rna" },
       { label: "tRNA", kind: "trna" },

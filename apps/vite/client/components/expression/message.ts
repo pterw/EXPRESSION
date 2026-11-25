@@ -1,0 +1,279 @@
+// One illustrative message followed through the whole journey, plus the deterministic phase contracts
+// that the scenes, captions and guided camera all read. Pure: no DOM, no Three.js, same p → same result.
+//
+// Representation: a single logical example (5′ cap · exon 1 · intron · exon 2 · poly(A) tail, then a
+// short coding window). Each scene samples it at its own scale, so one rendered bead is NOT one
+// nucleotide outside the translation close-up. Region order, polarity, cap, tail and colours stay fixed.
+import { clamp01, ease, easeOut, lerp, seg } from "./timeline"
+
+/* ---------- logical message ---------- */
+export type RegionId = "exon1" | "intron" | "exon2"
+export const MESSAGE = {
+  /** Relative region sizes of the pre-mRNA (processing samples them 1 : 1 as beads). */
+  regions: [
+    { id: "exon1" as RegionId, kind: "exon" as const, units: 14 },
+    { id: "intron" as RegionId, kind: "intron" as const, units: 16 },
+    { id: "exon2" as RegionId, kind: "exon" as const, units: 12 },
+  ],
+  tailUnits: 8,
+  colors: { cap: "#E8F0EC", tail: "#F1C88A", adaptor: "#B98A9C", pap: "#9C9AC0", capping: "#A3A1C4" },
+}
+export const PRE_UNITS = MESSAGE.regions.reduce((s, r) => s + r.units, 0)
+
+/** Region of the pre-mRNA at fraction f (0 = 5′ end, 1 = 3′ end). */
+export function regionAt(f: number): RegionId {
+  let acc = 0
+  for (const r of MESSAGE.regions) {
+    acc += r.units / PRE_UNITS
+    if (f < acc - 1e-9) return r.id
+  }
+  return "exon2"
+}
+/** Region of bead j when the pre-mRNA is drawn with n beads (5′ = bead 0). */
+export const regionOfBead = (j: number, n: number) => regionAt((j + 0.5) / Math.max(1, n))
+
+const bell = (p: number, a: number, b: number) => Math.sin(Math.PI * seg(p, a, b))
+
+/* ---------- transcription (26 s) ---------- */
+export const TX = {
+  ASSEMBLE_END: 0.12,
+  START: 0.14,
+  ELONG_END: 0.72,
+  CAP: [0.38, 0.47] as const,
+  CLEAVE: 0.72,
+  RELEASE: [0.73, 0.81] as const,
+  CONT: [0.78, 0.84] as const,
+  LIFT: [0.83, 0.89] as const,
+  HOLD: 0.89,
+}
+export type TxPhaseId = "assemble" | "open" | "elongate" | "cap" | "release" | "terminate" | "hold"
+export interface TxPhase {
+  id: TxPhaseId
+  /** Bubble opening (0 closed → 1 open), already including the final re-annealing. */
+  open: number
+  /** Elongation fraction along the gene (0 → 1). */
+  elong: number
+  /** Capping enzyme presence (0 → 1 → 0). */
+  capEnzyme: number
+  /** 5′ cap formed (0 → 1); stays 1. */
+  cap: number
+  /** True from the cleavage moment on: the product is cut free of the Pol II-bound RNA. */
+  cleaved: boolean
+  /** Released product: attached pose (0) → free pose (1). */
+  release: number
+  /** Brief downstream continuation of Pol II after cleavage (0 → 1). */
+  cont: number
+  /** Pol II leaving the DNA (0 → 1). */
+  lift: number
+  /** Incoming nucleotides are drawn only while Pol II is actually copying. */
+  copying: boolean
+}
+export function txPhase(p: number): TxPhase {
+  const close = ease(seg(p, 0.83, 0.88))
+  const id: TxPhaseId =
+    p < 0.11 ? "assemble" : p < 0.16 ? "open" : p >= TX.CAP[0] && p < TX.CAP[1] ? "cap" : p < TX.CLEAVE ? "elongate" : p < 0.78 ? "release" : p < TX.HOLD ? "terminate" : "hold"
+  return {
+    id,
+    open: ease(seg(p, TX.ASSEMBLE_END - 0.01, TX.START + 0.02)) * (1 - close),
+    elong: seg(p, TX.START, TX.ELONG_END),
+    capEnzyme: bell(p, TX.CAP[0], TX.CAP[1]),
+    cap: easeOut(seg(p, 0.4, 0.44)),
+    cleaved: p >= TX.CLEAVE,
+    release: seg(p, TX.RELEASE[0], TX.RELEASE[1]),
+    cont: ease(seg(p, TX.CONT[0], TX.CONT[1])),
+    lift: ease(seg(p, TX.LIFT[0], TX.LIFT[1])),
+    copying: (p > TX.START && p < TX.ELONG_END) || (p > TX.CONT[0] && p < TX.CONT[1]),
+  }
+}
+
+/* ---------- RNA processing (30 s) ---------- */
+export type PrPhaseId = "intact" | "recognition" | "activation" | "reaction1" | "reaction2" | "departure" | "polyA" | "recruitment" | "mature"
+export const PR = {
+  RECOGNITION: 0.08,
+  ACTIVATION: 0.22,
+  REACTION1: 0.31,
+  CUT1: 0.32,
+  REACTION2: 0.44,
+  CUT2: 0.45,
+  DEPARTURE: 0.57,
+  POLYA: 0.67,
+  RECRUIT: 0.79,
+  MATURE: 0.9,
+}
+export interface PrPhase {
+  id: PrPhaseId
+  signals: number
+  u1In: number
+  /** U1 leaving during activation (0 bound → 1 gone). */
+  u1Out: number
+  u2: number
+  body: number
+  /** Spliceosome rearranging into its active form (0 → 1 → 0 pulse). */
+  activate: number
+  /** First reaction: exon 1 – intron junction broken. */
+  cut1: boolean
+  /** Intron folding into the lariat (its free 5′ end swings to the branch A). */
+  swing: number
+  /** Branch bond (intron 5′ end – branch A) exists. */
+  branchBond: boolean
+  /** Second reaction: intron – exon 2 junction broken. */
+  cut2: boolean
+  /** Exons sliding together. */
+  join: number
+  /** Exon 1 – exon 2 bond exists. */
+  ligated: boolean
+  flash1: number
+  flash2: number
+  flashLig: number
+  /** Lariat + spliceosome leaving (0 → 1); shape is frozen, it is not shrunk. */
+  depart: number
+  /** Poly(A) polymerase present (0 → 1 → 0). */
+  pap: number
+  /** Adaptor bound at carrier site k. */
+  adaptor: (k: number) => number
+  /** Export receptor bound at carrier site k. */
+  receptor: (k: number) => number
+  /** Growth of tail bead j (0 → 1). */
+  tail: (j: number) => number
+}
+const TAIL_STEP = 0.0095
+export function processingPhase(p: number): PrPhase {
+  const id: PrPhaseId =
+    p < PR.RECOGNITION ? "intact" : p < PR.ACTIVATION ? "recognition" : p < PR.REACTION1 ? "activation" : p < PR.REACTION2 ? "reaction1" : p < PR.DEPARTURE ? "reaction2" : p < PR.POLYA ? "departure" : p < PR.RECRUIT ? "polyA" : p < PR.MATURE ? "recruitment" : "mature"
+  const swing = ease(seg(p, 0.33, 0.43))
+  const join = ease(seg(p, 0.46, 0.55))
+  return {
+    id,
+    signals: easeOut(seg(p, 0.08, 0.13)),
+    u1In: easeOut(seg(p, 0.09, 0.15)),
+    u1Out: ease(seg(p, 0.22, 0.29)),
+    u2: easeOut(seg(p, 0.13, 0.19)),
+    body: easeOut(seg(p, 0.17, 0.22)),
+    activate: bell(p, 0.24, 0.31),
+    cut1: p >= PR.CUT1,
+    swing,
+    branchBond: swing >= 0.97,
+    cut2: p >= PR.CUT2,
+    join,
+    ligated: join >= 0.98,
+    flash1: bell(p, 0.31, 0.35),
+    flash2: bell(p, 0.44, 0.48),
+    flashLig: bell(p, 0.53, 0.57),
+    depart: ease(seg(p, PR.DEPARTURE, 0.66)),
+    pap: easeOut(seg(p, 0.67, 0.695)) * (1 - ease(seg(p, 0.77, 0.79))),
+    adaptor: (k) => easeOut(seg(p, 0.79 + k * 0.012, 0.825 + k * 0.012)),
+    receptor: (k) => easeOut(seg(p, 0.83 + k * 0.014, 0.865 + k * 0.014)),
+    tail: (j) => easeOut(seg(p, 0.69 + j * TAIL_STEP, 0.69 + (j + 1) * TAIL_STEP)),
+  }
+}
+
+/* ---------- nuclear export (16 s) ---------- */
+/** Arc progress of the message through the pore (0 = waiting at the basket, 1 = free in the cytoplasm). */
+export const exportTravel = (p: number) => ease(seg(p, 0.04, 0.8))
+export type ExPhaseId = "basket" | "channel" | "emerge" | "release" | "free"
+export const exportPhaseId = (p: number): ExPhaseId => (p < 0.065 ? "basket" : p < 0.35 ? "channel" : p < 0.52 ? "emerge" : p < 0.78 ? "release" : "free")
+
+/* ---------- guided camera shots (target + distance factor of the chapter fit) ---------- */
+export interface Shot {
+  target: [number, number, number]
+  k: number
+}
+const mix = (a: Shot, b: Shot, t: number): Shot => ({
+  target: [lerp(a.target[0], b.target[0], t), lerp(a.target[1], b.target[1], t), lerp(a.target[2], b.target[2], t)],
+  k: lerp(a.k, b.k, t),
+})
+/** A few deliberate, slow moves per chapter, sampled by p (used only during guided playback). */
+export function guidedShot(chapter: number, p: number, home: [number, number, number]): Shot | null {
+  const base: Shot = { target: home, k: 1 }
+  switch (chapter) {
+    case 1: {
+      const tx = txPhase(p)
+      const ex = lerp(-2.6, 2.6, tx.elong)
+      const cleft: Shot = { target: [ex * 0.55, 0.15, 0], k: 0.86 }
+      const product: Shot = { target: [0.1, 1.15, 1.2], k: 0.92 }
+      if (p < TX.START) return mix(base, cleft, seg(p, 0.08, TX.START))
+      if (p < TX.CLEAVE) return cleft
+      return mix(cleft, product, ease(seg(p, TX.CLEAVE, 0.82)))
+    }
+    case 2: {
+      const splice: Shot = { target: [0, 0.65, 0], k: 0.84 }
+      const tail: Shot = { target: [2.0, 0.35, 0], k: 0.88 }
+      if (p < PR.DEPARTURE) return mix(base, splice, seg(p, PR.RECOGNITION, PR.ACTIVATION))
+      if (p < PR.RECRUIT) return mix(splice, tail, ease(seg(p, PR.POLYA - 0.03, PR.POLYA + 0.03)))
+      return mix(tail, base, ease(seg(p, PR.RECRUIT, PR.RECRUIT + 0.05)))
+    }
+    case 3: {
+      const channel: Shot = { target: [0, 0, 0], k: 0.86 }
+      const emerge: Shot = { target: [1.6, 1.9, 0], k: 0.95 }
+      if (p < 0.2) return mix(base, channel, seg(p, 0.04, 0.2))
+      return mix(channel, emerge, ease(seg(p, 0.4, 0.62)))
+    }
+    case 4: {
+      const release: Shot = { target: [-0.7, 1.9, 0.3], k: 1.02 }
+      return mix(base, release, ease(seg(p, 0.76, 0.88)))
+    }
+    default:
+      return null
+  }
+}
+
+/* ---------- dev-only contract checks (no test framework; results go to the console) ---------- */
+export function runPhaseAudit(): string[] {
+  const fails: string[] = []
+  const unit = (name: string, v: number) => {
+    if (!Number.isFinite(v) || v < -1e-9 || v > 1 + 1e-9) fails.push(`${name} out of [0,1]: ${v}`)
+  }
+  for (let i = 0; i <= 400; i++) {
+    const p = i / 400
+    const t = txPhase(p)
+    ;(["open", "elong", "capEnzyme", "cap", "release", "cont", "lift"] as const).forEach((k) => unit(`tx.${k}@${p}`, t[k]))
+    const r = processingPhase(p)
+    ;(["signals", "u1In", "u1Out", "u2", "body", "activate", "swing", "join", "depart", "pap"] as const).forEach((k) => unit(`pr.${k}@${p}`, r[k]))
+    for (let k = 0; k < 3; k++) unit(`pr.receptor${k}@${p}`, r.receptor(k))
+    for (let j = 0; j < MESSAGE.tailUnits; j++) unit(`pr.tail${j}@${p}`, r.tail(j))
+    unit(`ex.travel@${p}`, exportTravel(p))
+  }
+  const t1 = txPhase(1)
+  if (t1.open !== 0 || t1.lift !== 1 || t1.release !== 1 || t1.copying || t1.cap !== 1) fails.push("transcription terminal state incomplete")
+  const t0 = txPhase(0)
+  if (t0.open !== 0 || t0.elong !== 0 || t0.cleaved) fails.push("transcription initial state wrong")
+  const r1 = processingPhase(1)
+  if (!r1.ligated || !r1.branchBond || r1.u1Out !== 1 || r1.depart !== 1 || r1.pap !== 0) fails.push("processing terminal state incomplete")
+  if ([0, 1, 2].some((k) => r1.receptor(k) !== 1) || r1.tail(MESSAGE.tailUnits - 1) !== 1) fails.push("processing terminal carriers / tail incomplete")
+  // Continuity across phase boundaries (smooth fields must not jump).
+  const e = 1e-6
+  for (const b of [TX.START, TX.CLEAVE, TX.RELEASE[0], TX.RELEASE[1], TX.CONT[0], TX.LIFT[0], TX.HOLD]) {
+    const a = txPhase(b - e)
+    const c = txPhase(b + e)
+    ;(["open", "elong", "release", "cont", "lift"] as const).forEach((k) => {
+      if (Math.abs(a[k] - c[k]) > 0.01) fails.push(`tx.${k} jumps at ${b}`)
+    })
+  }
+  for (const b of Object.values(PR)) {
+    const a = processingPhase(b - e)
+    const c = processingPhase(b + e)
+    ;(["swing", "join", "depart", "u1Out"] as const).forEach((k) => {
+      if (Math.abs(a[k] - c[k]) > 0.01) fails.push(`pr.${k} jumps at ${b}`)
+    })
+  }
+  // Order independence: evaluating p in arbitrary order gives identical results.
+  const ps = [0.9, 0.1, 0.5, 1, 0, 0.73, 0.4]
+  const first = ps.map((p) => JSON.stringify(txPhase(p)))
+  const again = [...ps].reverse().map((p) => JSON.stringify(txPhase(p))).reverse()
+  if (first.some((s, i) => s !== again[i])) fails.push("txPhase is order dependent")
+  // Reaction ordering: the second cut never precedes the branch bond; ligation follows cut 2.
+  for (let i = 0; i <= 400; i++) {
+    const r = processingPhase(i / 400)
+    if (r.cut2 && !r.branchBond) fails.push(`cut 2 before branch bond at ${i / 400}`)
+    if (r.ligated && !r.cut2) fails.push(`ligation before cut 2 at ${i / 400}`)
+    if (r.branchBond && !r.cut1) fails.push(`branch bond before cut 1 at ${i / 400}`)
+  }
+  return fails
+}
+export const clampUnit = clamp01
+
+if ((import.meta as { env?: { DEV?: boolean } }).env?.DEV) {
+  const fails = runPhaseAudit()
+  if (fails.length) console.warn("[EXPRESSION] phase audit failures:", fails)
+  else console.info("[EXPRESSION] phase audit: all checks passed")
+}

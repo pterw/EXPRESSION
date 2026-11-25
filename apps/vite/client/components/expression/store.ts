@@ -10,8 +10,6 @@ export interface XState {
   guided: boolean
   views: ViewMode[]
   labels: boolean
-  /** Cell chapter: show the cytoskeleton filaments (off by default to keep the view uncluttered). */
-  cytoskeleton: boolean
   /** Structure type id (metadata lookup). */
   selected: string | null
   /** Specific instance of that type, e.g. "2" for the third mitochondrion; null for single structures. */
@@ -34,9 +32,9 @@ let state: XState = {
   chapter: 0,
   playing: false,
   guided: false,
-  views: CHAPTERS.map((c): ViewMode => (c.id === "transcription" ? "b" : "a")),
+  // Reveal by default for the two molecular close-ups; a user's choice is kept on revisit.
+  views: CHAPTERS.map((c): ViewMode => (c.id === "transcription" || c.id === "translation" ? "b" : "a")),
   labels: true,
-  cytoskeleton: false,
   selected: null,
   selectedInstance: null,
   hovered: null,
@@ -53,6 +51,8 @@ let progress = 0
 /**
  * Guided tour has no pause at chapter boundaries: the stage fades out over the last
  * FADE_OUT_SECONDS of a chapter, and the playhead carries its overflow into the next chapter.
+ * Every chapter's terminal event completes before 1 − (FADE_OUT_SECONDS + 1 s) / duration, so the
+ * concluding state is held in clear view before the fade (see message.ts / timeline.ts).
  */
 export const FADE_OUT_SECONDS = 1.5
 const LAST = CHAPTERS.length - 1
@@ -146,15 +146,10 @@ export const actions = {
   toggleLabels() {
     set({ labels: !state.labels })
   },
-  toggleCytoskeleton() {
-    set({ cytoskeleton: !state.cytoskeleton })
-  },
   /** Selection never changes progress or chapter. */
   select(id: string | null, instanceKey: string | null = null) {
     if (id) actions.interrupt()
-    // Picking the cytoskeleton from the catalog reveals it.
-    const reveal = id === "cell.cytoskeleton" && !state.cytoskeleton ? { cytoskeleton: true } : {}
-    set({ selected: id, selectedInstance: id ? instanceKey : null, ...reveal })
+    set({ selected: id, selectedInstance: id ? instanceKey : null })
   },
   /** Same specific instance toggles off; another instance of the same type moves the selection. */
   toggleSelect(id: string, instanceKey: string | null = null) {

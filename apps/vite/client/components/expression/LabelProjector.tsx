@@ -88,8 +88,11 @@ export function LabelProjector() {
       if (shown < max && t && t.isVisible()) {
         if (t.getLabelPosition) t.getLabelPosition(v)
         else t.getWorldPosition(v)
-        // Occlusion: one ray against registered opaque occluders, sampled every 4th frame.
-        if (sampleOcclusion) {
+        // Occlusion: one ray against registered opaque occluders, sampled every 4th frame. Cached per
+        // (chapter, label, instance), and computed at once for a key not seen yet, so a new selection or
+        // chapter never inherits another instance's occlusion.
+        const key = `${s.chapter}|${l.id}|${instance ?? ""}`
+        if (sampleOcclusion || !occluded.current.has(key)) {
           let hidden = false
           const dist = v.distanceTo(camera.position)
           c.copy(v).sub(camera.position).normalize()
@@ -104,9 +107,9 @@ export function LabelProjector() {
               break
             }
           }
-          occluded.current.set(l.id, hidden)
+          occluded.current.set(key, hidden)
         }
-        if (!occluded.current.get(l.id)) {
+        if (!occluded.current.get(key)) {
           v.project(camera)
           if (v.z > -1 && v.z < 1) {
             const x = (v.x * 0.5 + 0.5) * size.width

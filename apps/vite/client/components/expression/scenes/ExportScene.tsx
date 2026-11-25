@@ -3,7 +3,8 @@ import { useFrame } from "@react-three/fiber"
 import * as THREE from "three"
 import { anchorRef } from "../labels"
 import { store, useXState } from "../store"
-import { clamp01, ease, easeOut, lerp, seg } from "../timeline"
+import { clamp01, easeOut, lerp } from "../timeline"
+import { exportTravel, MESSAGE } from "../message"
 import { blobGeometry, hotspotHandlers, mat, rng, sphereMatrix, tube, useHighlight } from "../three/helpers"
 import { MOLECULAR_COLORS as C } from "../three/visuals"
 
@@ -117,7 +118,11 @@ export function ExportScene() {
   const visible = useXState((s) => s.chapter === IDX)
 
   const g = useMemo(() => {
+    // Long enough on the nuclear side that the whole capped message (body + tail) exists at p = 0.
     const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-8.0, -4.9, 2.6),
+      new THREE.Vector3(-6.4, -4.55, 2.2),
+      new THREE.Vector3(-4.9, -4.15, 1.75),
       new THREE.Vector3(-3.4, -3.6, 1.3),
       new THREE.Vector3(-1.9, -2.7, 0.7),
       new THREE.Vector3(-0.6, -1.6, 0.2),
@@ -217,8 +222,8 @@ export function ExportScene() {
       strand: mat(C.machinery, { roughness: 0.6 }),
       fg: mat(C.machinery, { roughness: 0.7, transparent: true, opacity: 0.45, depthWrite: false }),
       rna: mat(C.rna, { roughness: 0.42, emissiveIntensity: 0.06 }),
-      tail: mat("#F1C88A", { roughness: 0.45, emissiveIntensity: 0.04 }),
-      capM: mat("#E8F0EC", { roughness: 0.4 }),
+      tail: mat(MESSAGE.colors.tail, { roughness: 0.45, emissiveIntensity: 0.04 }),
+      capM: mat(MESSAGE.colors.cap, { roughness: 0.4 }),
       carrier: mat(C.receptor, { roughness: 0.5, clearcoat: 0.4 }),
     }),
     [],
@@ -272,7 +277,15 @@ export function ExportScene() {
     const amb = s.reducedMotion ? 0 : state.clock.elapsedTime
     const headStart = g.sPore - 2.0
     const headEnd = g.sPore + 1.5 + NB * BSP
-    const head = lerp(headStart, headEnd, ease(seg(p, 0.05, 0.95)))
+    // Travel completes at p = 0.8, leaving the free message in clear view before the chapter fade.
+    const head = lerp(headStart, headEnd, exportTravel(p))
+    const boundPose = (i: number, sArc: number, a: number, out: THREE.Vector3) => {
+      g.curve.getPointAt(clamp01(sArc / g.L), out)
+      const away = clamp01((Math.abs(sArc - g.sPore) - 1) / 1.5)
+      out.x += Math.sin(i * 0.8 + a * 1.2) * 0.06 * away
+      out.z += Math.cos(i * 0.6 + a) * 0.06 * away
+      return out
+    }
 
     // mRNP: the 5′ cap leads; the strand narrows to single file inside the channel.
     for (let i = 0; i < NB; i++) {
@@ -284,10 +297,7 @@ export function ExportScene() {
         positions[i].copy(P)
         continue
       }
-      g.curve.getPointAt(sArc / g.L, P)
-      const away = clamp01((Math.abs(sArc - g.sPore) - 1) / 1.5)
-      P.x += Math.sin(i * 0.8 + amb * 1.2) * 0.06 * away
-      P.z += Math.cos(i * 0.6 + amb) * 0.06 * away
+      boundPose(i, sArc, amb, P)
       mesh.setMatrixAt(idx, sphereMatrix(P, i >= NB - TAIL ? 0.08 : 0.1, M))
       positions[i].copy(P)
     }
@@ -320,7 +330,8 @@ export function ExportScene() {
         const q = positions[bi]
         c.position.set(q.x + 0.17, q.y + 0.04, q.z + 0.1)
       } else {
-        g.curve.getPointAt(clamp01((g.sPore + RELEASE_AFTER) / g.L), c.position)
+        // Departure starts from the exact last bound pose (same bead, same ambient offset): no jump.
+        boundPose(bi, g.sPore + RELEASE_AFTER, amb, c.position)
         c.position.x += 0.17 + d * (0.6 + 0.3 * k)
         c.position.y += 0.04 + d * (0.5 - 0.2 * k)
         c.position.z += 0.1 + d * (k - 1) * 0.6

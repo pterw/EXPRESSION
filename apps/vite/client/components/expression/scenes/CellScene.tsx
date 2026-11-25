@@ -231,7 +231,8 @@ export function CellScene() {
     const s = store.get()
     if (s.chapter !== IDX) return
     const p = store.getProgress()
-    const f = ease(seg(p, 0.1, 0.85))
+    // Overview preview of the journey: arrives at the ribosome by p = 0.72, then holds before the fade.
+    const f = ease(seg(p, 0.08, 0.72))
     threadRef.current?.geometry.setDrawRange(0, Math.floor(f * TSEG) * TRAD * 6)
     if (headRef.current) {
       headRef.current.visible = f > 0.002
@@ -261,7 +262,7 @@ export function CellScene() {
       for (const mm of mats) mm.emissiveIntensity += (target - mm.emissiveIntensity) * k
     }
     const pulseNuc = 0.25 * bell(p, 0.0, 0.16)
-    const pulseRibo = 0.35 * bell(p, 0.78, 1.0) + (p >= 0.9 ? 0.12 : 0)
+    const pulseRibo = 0.35 * bell(p, 0.66, 0.86) + (p >= 0.76 ? 0.12 : 0)
     lift([m.memOuter, m.memRim, m.memWhole], 0.22 * on("cell.membrane"))
     lift([m.memInner], 0.18 * on("cell.cytoplasm"))
     lift([m.nucleus], 0.32 * on("cell.nucleus") + 0.24 * on("cell.envelope") + pulseNuc)

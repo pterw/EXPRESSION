@@ -1,44 +1,63 @@
 // Discrete one-line captions derived only from chapter + progress (same p → same caption).
-// Thresholds mirror the scene choreography in scenes/*.tsx and timeline.ts.
-import { CODONS, TL_CYCLES_END, tlU } from "./timeline"
+// Captions read the same phase descriptors as the scenes (message.ts / timeline.ts), so a caption can
+// never announce an event the animation has not reached.
+import { exportPhaseId, processingPhase, txPhase } from "./message"
+import { CODONS, CYCLE_LEN, CYCLE_START, TL_CYCLES_END, TL_RELEASE_START, tlPresent, tlU } from "./timeline"
+
+const TX_CAPTION = {
+  assemble: "RNA polymerase and its helper factors engage the start of the gene",
+  open: "The double helix unzips at the polymerase",
+  elongate: "RNA letters pair with the template strand, one by one",
+  cap: "A 5′ cap is added as soon as the RNA's front end emerges",
+  release: "The RNA is cut free at the end of the gene and released",
+  terminate: "The polymerase runs on briefly, then lets go; the DNA zips closed",
+  hold: "The released, capped RNA copy is ready to be processed",
+} as const
+
+const PR_CAPTION = {
+  intact: "The capped first copy: exon · intron · exon",
+  recognition: "U1 binds the intron's GU start; U2 binds the branch-point A",
+  activation: "The spliceosome rearranges: U1 leaves and the machine becomes active",
+  reaction1: "Cut 1: the intron's start is cut and joined to the branch A, forming a loop",
+  reaction2: "Cut 2: the intron's end is cut and the two exons are joined",
+  departure: "The looped intron (lariat) leaves with the spliceosome",
+  polyA: "Poly(A) polymerase adds a tail of A letters at the 3′ end",
+  recruitment: "Adaptor proteins load export receptors onto the finished message",
+  mature: "Mature mRNA, escorted and ready to leave the nucleus",
+} as const
+
+const EX_CAPTION = {
+  basket: "Export receptors bring the mRNA to the pore's basket",
+  channel: "Cap first, the mRNA slips into the central channel",
+  emerge: "It emerges on the cytoplasmic side",
+  release: "The receptors let go of the message",
+  free: "The mRNA is free to meet a ribosome",
+} as const
 
 export function eventCaption(chapter: number, p: number): string {
   switch (chapter) {
     case 0:
-      if (p < 0.1) return "The gene's DNA stays inside the nucleus"
-      if (p < 0.85) return "A messenger RNA copy travels out to a ribosome"
-      return "The ribosome can now read the message"
+      if (p < 0.08) return "Overview: the gene's DNA stays inside the nucleus"
+      if (p < 0.72) return "Preview: a finished messenger RNA travels out to a ribosome"
+      return "Next, follow how that message is made, step by step"
     case 1:
-      if (p < 0.12) return "RNA polymerase assembles at the start of the gene"
-      if (p < 0.16) return "The double helix unzips at the polymerase"
-      if (p < 0.9) return "RNA letters pair with the template strand, one by one"
-      return "The RNA copy peels away; the DNA zips closed again"
+      return TX_CAPTION[txPhase(p).id]
     case 2:
-      if (p < 0.06) return "The first copy: exon · intron · exon"
-      if (p < 0.2) return "The spliceosome recognises GU, the branch A and AG"
-      if (p < 0.37) return "Cut 1: the intron's start is cut and looped to the branch A"
-      if (p < 0.53) return "Cut 2: the intron's end is cut and the exons are joined"
-      if (p < 0.69) return "The looped intron (lariat) is released and recycled"
-      if (p < 0.86) return "A poly(A) tail is added at the 3′ end"
-      if (p < 0.95) return "Export receptors bind the finished message"
-      return "Mature mRNA, escorted and ready to leave the nucleus"
+      return PR_CAPTION[processingPhase(p).id]
     case 3:
-      if (p < 0.08) return "Export receptors bring the mRNA to the pore's basket"
-      if (p < 0.42) return "Cap first, the mRNA slips into the central channel"
-      if (p < 0.62) return "It emerges on the cytoplasmic side"
-      if (p < 0.92) return "The receptors let go of the message"
-      return "The mRNA is free to meet a ribosome"
+      return EX_CAPTION[exportPhaseId(p)]
     default: {
-      if (p < 0.04) return "The start codon AUG sits in the P site with its tRNA"
+      if (p < CYCLE_START) return "Zoomed in on the same message's coding region: AUG sits in the P site"
       if (p < TL_CYCLES_END) {
-        const k = Math.min(4, Math.floor((p - 0.04) / 0.18) + 1)
+        const k = Math.min(4, Math.floor((p - CYCLE_START) / CYCLE_LEN) + 1)
         const u = tlU(k, p)
         if (u < 0.4) return `A tRNA matching ${CODONS[k].codon} brings ${CODONS[k].aa}`
         if (u < 0.6) return `A peptide bond adds ${CODONS[k].aa} to the chain`
         return "The ribosome moves one codon along; the empty tRNA exits"
       }
-      if (p < 0.86) return "Stop codon UAA: a release factor binds instead of a tRNA"
-      return "The finished chain is released"
+      if (p < TL_RELEASE_START) return "Stop codon UAA codes for no amino acid; a release factor binds instead"
+      if (tlPresent(p) < 1) return "The release factor frees the finished chain"
+      return "Released polypeptide: five amino acids, ready to fold"
     }
   }
 }

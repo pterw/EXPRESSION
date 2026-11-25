@@ -3,8 +3,8 @@ import { useFrame } from "@react-three/fiber"
 import * as THREE from "three"
 import { anchorRef } from "../labels"
 import { store, useXState } from "../store"
-import { clamp01, smooth, tlArrive, tlFactorIn, tlFactorOut, tlMove, tlRelease, tlShift, tlTerminalExit, tlTransfer } from "../timeline"
-import { blobGeometry, hotspotHandlers, mat, noRaycast, smoothstep, sphereMatrix, useHighlight } from "../three/helpers"
+import { clamp01, smooth, tlArrive, tlFactorIn, tlFactorOut, tlMove, tlPresent, tlRelease, tlShift, tlTerminalExit, tlTransfer } from "../timeline"
+import { blobGeometry, cylinderMatrix, hotspotHandlers, mat, noRaycast, smoothstep, sphereMatrix, useHighlight } from "../three/helpers"
 import { capsulePrim, curvePrims, meshImplicit, spherePrim, type Prim } from "../three/implicit"
 import { geoStats, isDev, logAudit } from "../three/geometryAudit"
 import { MOLECULAR_COLORS as C } from "../three/visuals"
@@ -19,7 +19,11 @@ const ARRIVE_OFF = new THREE.Vector3(1.5, 2.3, 2.4)
 const EXIT_OFF = new THREE.Vector3(-1.4, 1.5, 1.9)
 /** Departure of the deacylated tRNA left in the P site after release, and of the release factor. */
 const DEPART = new THREE.Vector3(-0.4, 1.8, 2.4)
-const RELEASE_TRAVEL = 2.2
+/** After release the chain clears the tunnel mouth, then settles in open space beside the ribosome. */
+const RELEASE_TRAVEL = 0.9
+const PRESENT_AT = new THREE.Vector3(-2.05, 3.0, 0.7)
+const PRESENT_DIR = new THREE.Vector3(-1, 0.25, 0.1).normalize()
+const PRESENT_SP = 0.38
 const TUNNEL_DIR = new THREE.Vector3(-0.075, 0.99, -0.09).normalize()
 const TUNNEL = [new THREE.Vector3(0.45, 1.95, -0.3), new THREE.Vector3(0.3, 2.45, -0.5), new THREE.Vector3(0.05, 2.95, -0.6)]
 const EXT = new THREE.Vector3(-0.3, 0.95, -0.1).normalize()
@@ -249,6 +253,7 @@ export function TranslationScene() {
         shape: (n) => 1 - 0.12 * smooth(clamp01((n.y - 0.5) / 0.3)) * smooth(clamp01((0.35 - Math.abs(n.z)) / 0.2)),
       }),
       bead: new THREE.SphereGeometry(1, 24, 18),
+      link: new THREE.CylinderGeometry(1, 1, 1, 10, 1),
       trna: auditTrna(trnaGeometry()),
     }
   }, [])
@@ -260,8 +265,12 @@ export function TranslationScene() {
       small: mat(C.machinery, { roughness: 0.54, vertexColors: true }),
       // Large subunit: one material whose front fades softly in Reveal (no hard slice).
       large: reveal.m,
-      // Interior wall seen through the faded front: a slightly deeper tone.
+      // Interior wall seen through the faded front: a slightly deeper tone (drawn only in Reveal).
       largeInner: mat("#77749E", { roughness: 0.75, side: THREE.BackSide, vertexColors: true }),
+      // Side / back lobes stay opaque in both modes: they never cover the A/P/E sites, and keeping them
+      // out of the transparent pass removes the lobe-vs-body sorting and self-occlusion artefacts.
+      lobe: mat(C.machineryAlt, { roughness: 0.5, vertexColors: true }),
+      bond: mat(C.peptide, { roughness: 0.5, emissiveIntensity: 0.03 }),
       coding: mat(C.rna, { roughness: 0.42, emissiveIntensity: 0.06 }),
       utr: mat("#B98E5C", { roughness: 0.52, emissiveIntensity: 0.03 }),
       trna: mat("#ffffff", { roughness: 0.48, clearcoat: 0.35, vertexColors: true, emissive: C.trna }),
@@ -271,7 +280,7 @@ export function TranslationScene() {
     [reveal],
   )
 
-  useHighlight("tl.ribosome", [m.small, m.large, m.largeInner], 0.3)
+  useHighlight("tl.ribosome", [m.small, m.large, m.largeInner, m.lobe], 0.3)
   useHighlight("tl.trna", [m.trna], 0.45)
   useHighlight("tl.mrna", [m.coding, m.utr], 0.5, 0.05)
 
@@ -282,6 +291,9 @@ export function TranslationScene() {
   const trnaAnchor = useRef<THREE.Object3D>(null)
   const pepAnchor = useRef<THREE.Object3D>(null)
   const factorRef = useRef<THREE.Group>(null)
+  const factorAnchor = useRef<THREE.Object3D>(null)
+  const innerRef = useRef<THREE.Mesh>(null)
+  const bondRef = useRef<THREE.InstancedMesh>(null)
   const t = useMemo(
     () => ({
       P: new THREE.Vector3(),
@@ -292,6 +304,8 @@ export function TranslationScene() {
       dock: Array.from({ length: NT }, () => new THREE.Vector3()),
       accDock: Array.from({ length: NT }, () => new THREE.Vector3()),
       sc: new Array<number>(NT).fill(0),
+      Q: new THREE.Vector3(),
+      Z: new THREE.Matrix4().makeScale(0, 0, 0),
     }),
     [],
   )
@@ -301,7 +315,7 @@ export function TranslationScene() {
     if (s.chapter !== IDX) return
     const cod = codingRef.current, utr = utrRef.current
     if (!cod || !utr) return
-    const { P, B, M, pose, acc, dock, accDock, sc } = t
+    const { P, B, M, pose, acc, dock, accDock, sc, Q, Z } = t
     const p = store.getProgress()
     const shift = tlShift(p)
 
@@ -359,6 +373,29 @@ export function TranslationScene() {
       }
       mesh.scale.setScalar(0.17 * (r > h ? Math.max(0.001, sc[r]) : 1))
     }
+    // Released chain: eases from its tunnel-exit pose to an unobstructed presentation beside the ribosome
+    // (N-terminus Met leading). A five-residue schematic chain: no folded protein is implied.
+    const pres = tlPresent(p)
+    if (pres > 0) {
+      for (let r = 0; r < NT; r++) {
+        const mesh = resRefs.current[r]
+        if (!mesh) continue
+        Q.copy(PRESENT_AT).addScaledVector(PRESENT_DIR, (2 - r) * PRESENT_SP)
+        Q.y += r % 2 === 0 ? 0.09 : -0.09
+        mesh.position.lerp(Q, pres)
+      }
+    }
+    // Peptide bonds only between residues that are actually linked (never between free charged tRNAs).
+    const bonds = bondRef.current
+    if (bonds) {
+      for (let r = 0; r < NT - 1; r++) {
+        const a = resRefs.current[r]
+        const b = resRefs.current[r + 1]
+        const linked = r + 1 < h || (r + 1 === h && tau > 0.5)
+        bonds.setMatrixAt(r, linked && a && b ? cylinderMatrix(a.position, b.position, 0.05, M) : Z)
+      }
+      bonds.instanceMatrix.needsUpdate = true
+    }
 
     // Release factor: a distinct protein (no amino acid) binds the stop codon in the A site, then leaves.
     const rf = factorRef.current
@@ -368,11 +405,26 @@ export function TranslationScene() {
       rf.visible = fin > 0.001 && fout < 0.98
       rf.position.set(CW, 0, 0.18).addScaledVector(ARRIVE_OFF, 1 - fin).addScaledVector(DEPART, fout)
       rf.scale.setScalar(Math.max(0.001, (0.45 + 0.55 * fin) * (1 - 0.85 * fout)))
+      const fa = factorAnchor.current
+      if (fa) {
+        fa.visible = rf.visible && fin > 0.6 && fout < 0.3
+        fa.position.copy(rf.position).add(P.set(0.05, 1.75 * rf.scale.x, 0.05))
+      }
     }
 
+    // Overview: the large subunit is a plain opaque surface. Reveal: a soft transparent front (no depth
+    // write, drawn after all opaque parts) over an opaque interior wall, so nothing self-occludes.
     const front = reveal.u.uFront
     const target = s.views[IDX] === "b" ? REVEAL_FRONT : 1
     front.value = s.reducedMotion ? target : front.value + (target - front.value) * Math.min(1, dt * 7)
+    if (Math.abs(front.value - target) < 0.002) front.value = target
+    const seeThrough = front.value < 0.999
+    if (m.large.transparent !== seeThrough || m.large.depthWrite === seeThrough) {
+      m.large.transparent = seeThrough
+      m.large.depthWrite = !seeThrough
+      m.large.needsUpdate = true
+    }
+    if (innerRef.current) innerRef.current.visible = seeThrough
 
     const ta = trnaAnchor.current
     if (ta) {
@@ -382,8 +434,8 @@ export function TranslationScene() {
     const pa = pepAnchor.current
     if (pa) {
       pa.visible = (h >= 1 && tau > 0.5) || rel > 0
-      const r0 = resRefs.current[0]
-      if (r0) pa.position.copy(r0.position).add(P.set(0, 0.25, 0))
+      const rr = resRefs.current[pres > 0.5 ? 2 : 0]
+      if (rr) pa.position.copy(rr.position).add(P.set(0, 0.27, 0))
     }
   })
 
@@ -398,11 +450,11 @@ export function TranslationScene() {
       {/* Ribosome: small subunit below the mRNA, larger subunit above with a carved front groove */}
       <group {...h("tl.ribosome")}>
         <mesh geometry={g.small} material={m.small} position={[0.1, -0.65, 0.05]} />
-        <mesh geometry={g.large} material={m.largeInner} position={[0.25, 1.35, -0.4]} />
+        <mesh ref={innerRef} geometry={g.large} material={m.largeInner} position={[0.25, 1.35, -0.4]} raycast={noRaycast} />
         <mesh geometry={g.large} material={m.large} position={[0.25, 1.35, -0.4]} renderOrder={3} />
-        <mesh geometry={g.cp} material={m.large} position={[0.7, 2.2, -0.95]} />
-        <mesh geometry={g.stalkL} material={m.large} position={[-1.55, 1.6, -0.55]} rotation={[0, 0, 0.5]} />
-        <mesh geometry={g.stalkP} material={m.large} position={[1.8, 1.5, -0.35]} rotation={[0, 0, -0.5]} />
+        <mesh geometry={g.cp} material={m.lobe} position={[0.7, 2.2, -0.95]} />
+        <mesh geometry={g.stalkL} material={m.lobe} position={[-1.55, 1.6, -0.55]} rotation={[0, 0, 0.5]} />
+        <mesh geometry={g.stalkP} material={m.lobe} position={[1.8, 1.5, -0.35]} rotation={[0, 0, -0.5]} />
         <mesh geometry={g.head} material={m.small} position={[-0.95, -0.66, 0.25]} />
         <mesh geometry={g.platform} material={m.small} position={[1.1, -0.75, -0.3]} />
       </group>
@@ -425,6 +477,8 @@ export function TranslationScene() {
       {trnas.map((r) => (
         <mesh key={r} ref={(el) => (resRefs.current[r] = el)} geometry={g.bead} material={m.peptide} visible={false} raycast={noRaycast} />
       ))}
+      <instancedMesh ref={bondRef} args={[g.link, m.bond, NT - 1]} frustumCulled={false} raycast={noRaycast} />
+      <object3D ref={(o: THREE.Object3D | null) => { factorAnchor.current = o; anchorRef("tl.factor")(o) }} />
 
       <object3D ref={anchorRef("tl.ribosome")} position={[0.3, 2.5, -0.4]} />
       <object3D ref={anchorRef("tl.mrna")} position={[2.7, 0.15, 0.18]} />

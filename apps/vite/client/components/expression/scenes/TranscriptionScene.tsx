@@ -3,7 +3,8 @@ import { useFrame } from "@react-three/fiber"
 import * as THREE from "three"
 import { anchorRef } from "../labels"
 import { store, useXState } from "../store"
-import { clamp01, ease, easeOut, lerp, seg } from "../timeline"
+import { clamp01, easeOut, lerp, seg } from "../timeline"
+import { MESSAGE, regionOfBead, TX, txPhase } from "../message"
 import { blobGeometry, cylinderMatrix, fadeMaterial, hotspotHandlers, mat, noRaycast, rng, smoothstep, sphereMatrix, useHighlight } from "../three/helpers"
 import { MOLECULAR_COLORS as C } from "../three/visuals"
 
@@ -26,9 +27,23 @@ const NUC_OFFSETS = [
 const D1 = new THREE.Vector3(-0.3, 1, 0.25).normalize()
 const D2 = new THREE.Vector3(-0.82, 0.38, 0.41).normalize()
 
-/** Assembly window: Pol II domains come together on the gene, then the DNA opens and copying begins. */
-const ASSEMBLE_END = 0.12
-const TX_START = 0.14
+/** Pol II runs on this far past the cleavage site before it lets go of the DNA. */
+const CONT_DX = 0.7
+/** Cleavage frozen configuration: bead count / fraction when Pol II reaches the end-of-gene signal. */
+const NC_F = (EX1 - EX0) / SP
+const NC = Math.floor(NC_F)
+const FRAC_C = NC_F - NC
+/** Downstream RNA still held by Pol II after cleavage (not part of the product). */
+const STUB = 3
+const NPROD = NC - STUB
+/** Pol II leaves the DNA backwards and up (out of the way of the released product). */
+const LIFT = new THREE.Vector3(1.2, 5.5, -3.5)
+const S0 = new THREE.Vector3(EX1 + 0.25, -0.28, 0.05)
+/** Released product: a free, gently curved strand in front of the DNA (s = arc length from its 3′ end). */
+function releasedPath(s: number, out: THREE.Vector3) {
+  // Kept in front of the clamp domain (z > 1.7) and above the DNA.
+  return out.set(1.9 - 0.93 * s, 1.55 + 0.2 * Math.sin(s * 1.15), 2.0 + 0.18 * Math.sin(s * 0.8 + 0.4))
+}
 /** Domain rest positions (enzyme space) and the direction each one arrives from. */
 const DOMAINS: { pos: [number, number, number]; from: [number, number, number] }[] = [
   { pos: [0.1, 0.15, -0.95], from: [0, 0.4, -3.2] }, // core
@@ -109,6 +124,9 @@ export function TranscriptionScene() {
       knob: blobGeometry({ detail: 8, scale: [0.55, 0.5, 0.55], amp: 0.16, freq: 2.5, seed: 15, cavity: 1.6 }),
       histone: new THREE.CylinderGeometry(0.5, 0.5, 0.55, 48),
       wrap: new THREE.TorusGeometry(0.6, 0.09, 16, 72),
+      // 5′ cap: same dome as in processing / export (flattened where it meets the RNA).
+      capDome: blobGeometry({ detail: 5, scale: [0.13, 0.14, 0.14], amp: 0.04, freq: 2, seed: 44, shape: (n) => (n.x < 0 ? 1 - 0.45 * -n.x : 1) }),
+      capEnzyme: blobGeometry({ detail: 7, scale: [0.3, 0.24, 0.27], amp: 0.14, freq: 2.4, seed: 18 }),
     }),
     [],
   )
@@ -126,6 +144,12 @@ export function TranscriptionScene() {
       stalk: mat("#9A98BC", { roughness: 0.52, vertexColors: true }),
       knob: mat("#8C90B0", { roughness: 0.54, vertexColors: true }),
       rna: mat(C.rna, { roughness: 0.42, emissiveIntensity: 0.06 }),
+      // Same logical regions as in processing: intron beads in the intron violet from the start.
+      rnaIntron: mat(C.intron, { roughness: 0.5, emissiveIntensity: 0.04 }),
+      downstream: mat("#B98E5C", { roughness: 0.55, emissiveIntensity: 0.03 }),
+      cap: mat(MESSAGE.colors.cap, { roughness: 0.4 }),
+      capEnzyme: mat(MESSAGE.colors.capping, { roughness: 0.55, vertexColors: false }),
+      flash: new THREE.MeshBasicMaterial({ color: "#FFF1C9", transparent: true, opacity: 0, depthWrite: false }),
       nuc: mat("#F3D29E", { roughness: 0.5, emissiveIntensity: 0.05, transparent: true, opacity: 0.9 }),
       histone: mat("#6E7090", { roughness: 0.8 }),
       wrap: mat(C.dna, { roughness: 0.6 }),
@@ -135,7 +159,8 @@ export function TranscriptionScene() {
 
   useHighlight("tx.pol", [m.core, m.jaw, m.clamp, m.stalk, m.knob], 0.32)
   useHighlight("tx.dna", [m.strandA, m.strandB, m.rungA, m.rungB], 0.38)
-  useHighlight("tx.rna", [m.rna], 0.45, 0.06)
+  useHighlight("tx.rna", [m.rna, m.rnaIntron, m.downstream], 0.45, 0.05)
+  useHighlight("tx.cap", [m.cap, m.capEnzyme], 0.5)
 
   const beadsA = useRef<THREE.InstancedMesh>(null)
   const beadsB = useRef<THREE.InstancedMesh>(null)
@@ -144,6 +169,14 @@ export function TranscriptionScene() {
   const rungsA = useRef<THREE.InstancedMesh>(null)
   const rungsB = useRef<THREE.InstancedMesh>(null)
   const rnaRef = useRef<THREE.InstancedMesh>(null)
+  const intronRef = useRef<THREE.InstancedMesh>(null)
+  const stubRef = useRef<THREE.InstancedMesh>(null)
+  const linkRef = useRef<THREE.InstancedMesh>(null)
+  const intronLinkRef = useRef<THREE.InstancedMesh>(null)
+  const capRef = useRef<THREE.Group>(null)
+  const capEnzRef = useRef<THREE.Mesh>(null)
+  const flashRef = useRef<THREE.Mesh>(null)
+  const capAnchor = useRef<THREE.Object3D>(null)
   const nucRef = useRef<THREE.InstancedMesh>(null)
   const enzRef = useRef<THREE.Group>(null)
   const lightRef = useRef<THREE.PointLight>(null)
@@ -180,7 +213,12 @@ export function TranscriptionScene() {
       D: new THREE.Vector3(),
       S: new THREE.Vector3(),
       P: new THREE.Vector3(),
+      F: new THREE.Vector3(),
       M: new THREE.Matrix4(),
+      X: new THREE.Vector3(1, 0, 0),
+      Z: new THREE.Matrix4().makeScale(0, 0, 0),
+      pos: Array.from({ length: MAXR }, () => new THREE.Vector3()),
+      on: new Array<boolean>(MAXR).fill(false),
     }),
     [],
   )
@@ -191,9 +229,13 @@ export function TranscriptionScene() {
     const ba = beadsA.current, bb = beadsB.current, sa = segA.current, sb = segB.current
     const ra = rungsA.current, rb = rungsB.current, rn = rnaRef.current, nu = nucRef.current
     if (!ba || !bb || !sa || !sb || !ra || !rb || !rn || !nu) return
-    const { A, B, pA, pB, T, E1, E2, D, S, P, M } = tmp
+    const ri = intronRef.current, st = stubRef.current, lk = linkRef.current, lki = intronLinkRef.current
+    if (!ri || !st || !lk || !lki) return
+    const { A, B, pA, pB, T, E1, E2, D, S, P, F, M, X, Z, pos, on } = tmp
     const p = store.getProgress()
-    const ex = lerp(EX0, EX1, seg(p, TX_START, 0.94))
+    const tx = txPhase(p)
+    const exEl = lerp(EX0, EX1, tx.elong)
+    const ex = exEl + CONT_DX * tx.cont
 
     // Pol II assembles from its domains, then the bubble opens once it is complete.
     DOMAINS.forEach((d, k) => {
@@ -204,7 +246,7 @@ export function TranscriptionScene() {
       el.scale.setScalar(0.55 + 0.45 * a)
       el.visible = a > 0.001
     })
-    const openK = ease(seg(p, ASSEMBLE_END - 0.01, TX_START + 0.02))
+    const openK = tx.open
 
     // DNA: local bubble opens at the enzyme, strands re-pair behind it. Backbones are continuous.
     for (let i = 0; i < BP; i++) {
@@ -243,29 +285,104 @@ export function TranscriptionScene() {
     ra.instanceMatrix.needsUpdate = true
     rb.instanceMatrix.needsUpdate = true
 
-    if (enzRef.current) enzRef.current.position.x = ex
+    const enz = enzRef.current
+    if (enz) {
+      enz.position.set(ex, 0.1, 0).addScaledVector(LIFT, tx.lift)
+      enz.visible = tx.lift < 0.995
+    }
     // Reveal fades only the front clamp domain; the core and jaw stay solid.
     fadeMaterial(m.clamp, s.views[IDX] === "b" ? 0.08 : 1, dt, s.reducedMotion)
 
-    // RNA: grows at its 3′ end in the active site; the earlier product exits.
-    S.set(ex + 0.25, -0.28, 0.05)
-    const nF = Math.max(0, (ex - EX0) / SP)
+    // RNA: grows at its 3′ end in the active site; the earlier product exits. From cleavage on, the
+    // product is a pure function of the release fraction: the frozen cleavage pose eases to a free pose
+    // (3′ end leaving the channel a little later than the rest). The downstream stub stays with Pol II.
+    S.set(ex + 0.25, -0.28, 0.05).addScaledVector(LIFT, tx.lift)
+    const nF = tx.cleaved ? NC_F : Math.max(0, (exEl - EX0) / SP)
     const n = Math.min(MAXR - 1, Math.floor(nF))
     const frac = nF - Math.floor(nF)
+    const rel = tx.release
+    let grow = -1
     for (let j = 0; j < MAXR; j++) {
+      on[j] = false
       if (j < n) {
-        rnaPath((n - 1 - j + frac) * SP, S, P)
-        rn.setMatrixAt(j, sphereMatrix(P, 0.1, M))
-      } else if (j === n && p > TX_START && p < 0.94) {
-        rn.setMatrixAt(j, sphereMatrix(S, 0.1 * frac, M))
-      } else {
-        rn.setMatrixAt(j, sphereMatrix(S, 0, M))
+        if (tx.cleaved && j < NPROD) {
+          rnaPath((n - 1 - j + frac) * SP, S0, P)
+          releasedPath((NPROD - 1 - j) * SP, F)
+          const kb = clamp01(rel * 1.25 - 0.25 * (j / (NPROD - 1)))
+          P.lerp(F, kb * kb * (3 - 2 * kb))
+        } else {
+          rnaPath((n - 1 - j + frac) * SP, S, P)
+        }
+        pos[j].copy(P)
+        on[j] = !(tx.cleaved && j >= NPROD && tx.lift >= 0.995)
+      } else if (j === n && !tx.cleaved && tx.copying) {
+        pos[j].copy(S)
+        grow = j
       }
     }
+    const nProd = tx.cleaved ? NPROD : n
+    for (let j = 0; j < MAXR; j++) {
+      const isStub = tx.cleaved && j >= NPROD
+      const intron = !isStub && regionOfBead(j, NPROD) === "intron"
+      const sc = on[j] ? 0.1 : j === grow ? 0.1 * frac : 0
+      rn.setMatrixAt(j, !isStub && !intron && sc > 0 ? sphereMatrix(pos[j], sc, M) : Z)
+      ri.setMatrixAt(j, intron && sc > 0 ? sphereMatrix(pos[j], sc, M) : Z)
+      if (j < STUB + 1) {
+        const k = NPROD + j
+        st.setMatrixAt(j, tx.cleaved && k < MAXR && on[k] ? sphereMatrix(pos[k], 0.1, M) : Z)
+      }
+    }
+    // Backbone: one continuous chain of short links; no link across the cleavage site.
+    for (let j = 0; j < MAXR - 1; j++) {
+      const both = on[j] && on[j + 1] && !(tx.cleaved && j === NPROD - 1)
+      const mixed = regionOfBead(j, NPROD) === "intron" || regionOfBead(j + 1, NPROD) === "intron"
+      const stub = tx.cleaved && j >= NPROD
+      const useIntron = both && mixed && !stub
+      lk.setMatrixAt(j, both && !useIntron ? cylinderMatrix(pos[j], pos[j + 1], 0.04, M) : Z)
+      lki.setMatrixAt(j, useIntron ? cylinderMatrix(pos[j], pos[j + 1], 0.04, M) : Z)
+    }
     rn.instanceMatrix.needsUpdate = true
+    ri.instanceMatrix.needsUpdate = true
+    st.instanceMatrix.needsUpdate = true
+    lk.instanceMatrix.needsUpdate = true
+    lki.instanceMatrix.needsUpdate = true
+
+    // 5′ cap: added by a capping enzyme once the front end has left the exit channel; rides on bead 0.
+    const cap = capRef.current
+    if (cap) {
+      const show = tx.cap > 0.01 && n >= 2
+      cap.visible = show
+      if (show) {
+        D.subVectors(pos[0], pos[1]).normalize()
+        cap.position.copy(pos[0]).addScaledVector(D, 0.2)
+        cap.quaternion.setFromUnitVectors(X, D)
+        cap.scale.setScalar(Math.max(0.001, tx.cap))
+      }
+      const ce = capEnzRef.current
+      if (ce) {
+        ce.visible = show && tx.capEnzyme > 0.01
+        ce.position.copy(cap.position).add(T.set(0.12, 0.26, 0.2))
+        ce.scale.setScalar(Math.max(0.001, tx.capEnzyme))
+      }
+      const ca = capAnchor.current
+      if (ca) {
+        ca.visible = show && tx.cap > 0.6
+        ca.position.copy(cap.position).add(T.set(0, 0.2, 0))
+      }
+    }
+
+    // Cleavage flash marks the product's new 3′ end, distinct from the RNA still on Pol II.
+    const fl = flashRef.current
+    if (fl) {
+      const f = Math.sin(Math.PI * seg(p, TX.CLEAVE, TX.CLEAVE + 0.04))
+      fl.visible = f > 0.01
+      rnaPath((NC - NPROD - 0.5 + FRAC_C) * SP, S0, fl.position)
+      fl.scale.setScalar(0.06 + 0.2 * f)
+      m.flash.opacity = f * 0.85
+    }
 
     // Stylized incoming nucleotides approach the active site (derived from p only).
-    const active = p > TX_START && p < 0.94
+    const active = tx.copying
     NUC_OFFSETS.forEach((off, k) => {
       const ph = (p * 40 + k / NUC_OFFSETS.length) % 1
       T.copy(S).add(off)
@@ -283,10 +400,16 @@ export function TranscriptionScene() {
     dnaAnchor.current?.position.set(ex < 0 ? 3.5 : -3.5, 0.75, 0.1)
     const ra2 = rnaAnchor.current
     if (ra2) {
-      ra2.visible = n * SP > 3.4
-      if (ra2.visible) {
-        rnaPath(3.1, S, ra2.position)
+      if (tx.cleaved) {
+        ra2.visible = true
+        ra2.position.copy(pos[Math.min(nProd - 1, 8)])
         ra2.position.y += 0.15
+      } else {
+        ra2.visible = n * SP > 3.4
+        if (ra2.visible) {
+          rnaPath(3.1, S, ra2.position)
+          ra2.position.y += 0.15
+        }
       }
     }
   })
@@ -326,7 +449,21 @@ export function TranscriptionScene() {
         <object3D ref={anchorRef("tx.pol")} position={[0.3, 1.95, -0.6]} />
       </group>
 
-      <instancedMesh ref={rnaRef} args={[g.bead, m.rna, MAXR]} frustumCulled={false} {...h("tx.rna")} />
+      <group {...h("tx.rna")}>
+        <instancedMesh ref={rnaRef} args={[g.bead, m.rna, MAXR]} frustumCulled={false} />
+        <instancedMesh ref={intronRef} args={[g.bead, m.rnaIntron, MAXR]} frustumCulled={false} />
+        <instancedMesh ref={stubRef} args={[g.bead, m.downstream, STUB + 1]} frustumCulled={false} />
+        <instancedMesh ref={linkRef} args={[g.rung, m.rna, MAXR - 1]} frustumCulled={false} />
+        <instancedMesh ref={intronLinkRef} args={[g.rung, m.rnaIntron, MAXR - 1]} frustumCulled={false} />
+      </group>
+      <group {...h("tx.cap")}>
+        <group ref={capRef} visible={false}>
+          <mesh geometry={g.capDome} material={m.cap} />
+        </group>
+        <mesh ref={capEnzRef} geometry={g.capEnzyme} material={m.capEnzyme} visible={false} />
+      </group>
+      <mesh ref={flashRef} geometry={g.bead} material={m.flash} visible={false} raycast={noRaycast} renderOrder={5} />
+      <object3D ref={(o: THREE.Object3D | null) => { capAnchor.current = o; anchorRef("tx.cap")(o) }} />
       <instancedMesh ref={nucRef} args={[g.bead, m.nuc, NUC_OFFSETS.length]} frustumCulled={false} raycast={noRaycast} />
 
       <object3D ref={(o: THREE.Object3D | null) => { dnaAnchor.current = o; anchorRef("tx.dna")(o) }} />
