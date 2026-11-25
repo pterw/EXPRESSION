@@ -690,7 +690,7 @@ export function serNetwork(
           THREE.MathUtils.lerp(p.r0, p.r1 ?? p.r0, t) *
           (1 + 0.06 * Math.sin(t * 7 + i * 1.7)) *
           (p.flare ? 1 + 0.2 * (1 - smoothstep(0, 0.18, t)) : 1),
-        0.028,
+        0.04,
       ),
     )
   })
