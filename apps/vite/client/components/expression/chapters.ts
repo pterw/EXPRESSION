@@ -336,7 +336,7 @@ export const CHAPTERS: Chapter[] = [
       {
         id: "ex.envelope",
         name: "Nuclear envelope",
-        description: "The cut face shows two separate membranes with a narrow space between them. Each membrane is a lipid bilayer: two rows of phospholipids with water-loving heads facing out and fatty tails meeting in the middle. At each pore the membranes curve towards each other and fuse into a single smooth wall.",
+        description: "The cut face shows two separate membranes with a narrow space between them. Each membrane is a lipid bilayer (two rows of phospholipids, too fine to draw at this scale). At each pore the membranes curve towards each other and fuse into a single smooth wall.",
         defaultLabel: true,
       },
       {

@@ -58,7 +58,8 @@
   .xp-mobile-select { display: flex; }
   .xp-rail { display: none; }
   .xp-mobile-note { display: block; }
-  .xp-stage { height: clamp(280px, 45svh, 460px); min-height: 280px; }
+  /* Phones: a taller stage so the model keeps a usable band between the top and bottom chrome. */
+  .xp-stage { height: clamp(380px, 62svh, 620px); min-height: 380px; }
 }
 @media (max-width: 559px) {
   .xp-scale { display: none; }

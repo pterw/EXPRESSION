@@ -24,7 +24,7 @@ function DprManager() {
   useEffect(() => {
     const device = window.devicePixelRatio || 1
     const area = Math.max(1, size.width * size.height)
-    const cap = size.width < 768 ? 1 : 1.5
+    const cap = 1.5
     const d = Math.min(device, cap, Math.max(0.7, Math.sqrt(3e6 / area)))
     if (Math.abs(d - viewportDpr) > 0.01) setDpr(d)
   }, [size.width, size.height, setDpr, viewportDpr])

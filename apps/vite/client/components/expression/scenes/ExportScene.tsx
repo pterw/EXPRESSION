@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef } from "react"
+import { useMemo, useRef } from "react"
 import { useFrame } from "@react-three/fiber"
 import * as THREE from "three"
 import { anchorRef } from "../labels"
@@ -75,8 +75,9 @@ const UP = new THREE.Vector3(0, 1, 0)
 /**
  * Each membrane in the cut face is drawn as a bilayer: heads line both faces, pairs of fatty tails
  * point inward and meet in the middle. Matrices for both cut planes (rotated about the pore axis).
+ * Not rendered at present (the cut faces show as plain membrane); kept for a possible close-up view.
  */
-function lipidMatrices(mid: THREE.Vector2[], angles: number[]) {
+export function lipidMatrices(mid: THREE.Vector2[], angles: number[]) {
   const heads: THREE.Matrix4[] = []
   const tails: THREE.Matrix4[] = []
   const cum = [0]
@@ -151,7 +152,6 @@ export function ExportScene() {
 
     const mid = envelopeMid()
     const profile = envelopeProfile(mid)
-    const lipids = lipidMatrices(mid, [PHI_START - Math.PI / 2, PHI_START + PHI_LEN - Math.PI / 2])
     const envelope = new THREE.LatheGeometry(profile, 160, PHI_START, PHI_LEN)
     envelope.computeVertexNormals()
     const capShape = new THREE.Shape(profile)
@@ -179,9 +179,6 @@ export function ExportScene() {
       envelope,
       cap,
       fg,
-      lipids,
-      lipidHead: new THREE.IcosahedronGeometry(1, 1),
-      lipidTail: new THREE.CapsuleGeometry(0.0055, TAIL_LEN, 1, 4),
       // 5′ cap: a smooth dome leading the message (flattened where it meets the RNA).
       capDome: blobGeometry({ detail: 5, scale: [0.13, 0.14, 0.14], amp: 0.04, freq: 2, seed: 44, shape: (n) => (n.x < 0 ? 1 - 0.45 * -n.x : 1) }),
       cytoRing: blobGeometry({ detail: 8, scale: [0.3, 0.16, 0.36], amp: 0.14, freq: 2.4, seed: 31 }),
@@ -215,12 +212,8 @@ export function ExportScene() {
   const m = useMemo(
     () => ({
       membrane: roleMat("membrane", C.nucleus, { roughness: 0.55, side: THREE.DoubleSide }),
-      // Cut face: a deeper tone so the phospholipid heads and tails read clearly on it.
+      // Cut face: a plain deeper membrane tone (no phospholipid rendition).
       cut: roleMat("lipid", "#56788A", { roughness: 0.75, side: THREE.DoubleSide }),
-      // Hydrophilic heads (aqueous faces) and hydrophobic tails (bilayer core) in distinct colours.
-      // Lipid heads in the membrane (green-teal) family, so they no longer read as DNA cyan.
-      lipidHead: roleMat("lipid", "#8FC1AE", { roughness: 0.5 }),
-      lipidTail: roleMat("lipid", "#D6B176", { roughness: 0.62 }),
       ring: roleMat("protein", C.machineryAlt, { roughness: 0.6 }),
       strand: roleMat("fibre", C.machinery, { roughness: 0.66 }),
       fg: roleMat("fibre", C.machinery, { roughness: 0.7, transparent: true, opacity: 0.45, depthWrite: false }),
@@ -232,7 +225,7 @@ export function ExportScene() {
     [],
   )
 
-  useHighlight("ex.envelope", [m.membrane, m.cut, m.lipidHead, m.lipidTail], 0.35)
+  useHighlight("ex.envelope", [m.membrane, m.cut], 0.35)
   useHighlight("ex.pore", [m.ring, m.strand, m.fg], 0.4)
   useHighlight("ex.mrna", [m.rna, m.tail, m.capM], 0.5, 0.06)
   useHighlight("ex.receptor", [m.carrier], 0.5)
@@ -247,20 +240,7 @@ export function ExportScene() {
   const rnaAnchor = useRef<THREE.Object3D>(null)
   const recAnchor = useRef<THREE.Object3D>(null)
   const capAnchor = useRef<THREE.Object3D>(null)
-  const headsRef = useRef<THREE.InstancedMesh>(null)
-  const tailsRef = useRef<THREE.InstancedMesh>(null)
 
-  useLayoutEffect(() => {
-    const hm = headsRef.current
-    const tm = tailsRef.current
-    if (!hm || !tm) return
-    g.lipids.heads.forEach((mx, i) => hm.setMatrixAt(i, mx))
-    g.lipids.tails.forEach((mx, i) => tm.setMatrixAt(i, mx))
-    hm.instanceMatrix.needsUpdate = true
-    tm.instanceMatrix.needsUpdate = true
-    hm.computeBoundingSphere()
-    tm.computeBoundingSphere()
-  }, [g])
   const t = useMemo(
     () => ({
       P: new THREE.Vector3(),
@@ -395,9 +375,6 @@ export function ExportScene() {
         <mesh geometry={g.envelope} material={m.membrane} />
         <mesh geometry={g.cap} material={m.cut} rotation={[0, capAngle0, 0]} />
         <mesh geometry={g.cap} material={m.cut} rotation={[0, capAngle1, 0]} />
-        {/* Phospholipid bilayers drawn on both cut faces */}
-        <instancedMesh ref={headsRef} args={[g.lipidHead, m.lipidHead, g.lipids.heads.length]} />
-        <instancedMesh ref={tailsRef} args={[g.lipidTail, m.lipidTail, g.lipids.tails.length]} />
       </group>
 
       {/* Nuclear pore complex: eightfold rings on both faces, spoke ring lining the channel, filaments and basket */}

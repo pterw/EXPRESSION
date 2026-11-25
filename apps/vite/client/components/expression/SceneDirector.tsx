@@ -23,14 +23,36 @@ export const PRESETS: Preset[] = [
   { target: [-0.1, -0.05, 0], dir: [0.95, 0.6, 1.15], half: [4.2, 3.0], polar: [0.2, 2.6], minK: 0.22 },
   { target: [0, 0.3, 0], dir: [0.2, 0.3, 1], half: [3.9, 2.3], polar: [0.3, 2.5], minK: 0.35 },
   { target: [0, 0.45, 0], dir: [0.05, 0.28, 1], half: [4.6, 1.9], polar: [0.35, 2.4], minK: 0.35 },
-  { target: [0.3, 0.1, 0], dir: [0.62, 0.58, 1], half: [4.0, 3.1], polar: [0.3, 2.3], minK: 0.35 },
+  // Nuclear export: framed 15% tighter (hero half extents × 0.85).
+  { target: [0.3, 0.1, 0], dir: [0.62, 0.58, 1], half: [3.4, 2.64], polar: [0.3, 2.3], minK: 0.35 },
   { target: [0.15, 1.1, 0], dir: [0.45, 0.3, 1], half: [3.5, 2.7], polar: [0.3, 2.4], minK: 0.35 },
 ]
 
 /** Distance so half extents fit 68% of height and 80% of width; monotone in aspect (narrower ⇒ farther). */
-export function fitDistance(p: Pick<Preset, "half">, fovDeg: number, aspect: number) {
+export function fitDistance(p: Pick<Preset, "half">, fovDeg: number, aspect: number, heightFrac = 0.68) {
   const t = Math.tan(THREE.MathUtils.degToRad(fovDeg) / 2)
-  return Math.max(p.half[1] / (t * 0.68), p.half[0] / (t * Math.max(aspect, 0.25) * 0.8))
+  return Math.max(p.half[1] / (t * Math.min(0.68, heightFrac)), p.half[0] / (t * Math.max(aspect, 0.25) * 0.8))
+}
+
+/**
+ * Phones: the stage's top / bottom chrome covers a large share of a short canvas. Measure it, shift the
+ * projection centre into the free band between them and fit the hero to that band (desktop unchanged).
+ */
+function measureChrome(gl: THREE.WebGLRenderer) {
+  const stage = gl.domElement.closest(".xp-stage") as HTMLElement | null
+  if (!stage || stage.clientWidth >= 768) return { shift: 0, frac: 0.68 }
+  const H = Math.max(1, stage.clientHeight)
+  const sb = stage.getBoundingClientRect()
+  let top = 0
+  let bottom = 0
+  stage.querySelectorAll<HTMLElement>("[data-reserve=top]").forEach((n) => {
+    top = Math.max(top, n.getBoundingClientRect().bottom - sb.top)
+  })
+  stage.querySelectorAll<HTMLElement>("[data-reserve=bottom]").forEach((n) => {
+    bottom = Math.max(bottom, sb.bottom - n.getBoundingClientRect().top)
+  })
+  const free = Math.max(0.35 * H, H - top - bottom)
+  return { shift: (top - bottom) / 2, frac: (0.92 * free) / H }
 }
 
 interface Tween {
@@ -72,6 +94,16 @@ export function SceneDirector() {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
   const size = useThree((s) => s.size)
   const scene = useThree((s) => s.scene)
+  const gl = useThree((s) => s.gl)
+  /** Fit distance for a preset; on phones also centres the projection in the band left by the chrome. */
+  const fitNow = (p: Preset) => {
+    const ch = measureChrome(gl)
+    if (Math.abs(ch.shift) > 0.5) camera.setViewOffset(size.width, size.height, 0, -ch.shift, size.width, size.height)
+    else if (camera.view) {
+      camera.clearViewOffset()
+    }
+    return fitDistance(p, camera.fov, size.width / Math.max(1, size.height), ch.frac)
+  }
   const ctl = useRef<ElementRef<typeof OrbitControls>>(null)
   const chapter = useXState((s) => s.chapter)
   const token = useXState((s) => s.cameraToken)
@@ -112,7 +144,7 @@ export function SceneDirector() {
     const c = ctl.current
     if (!c) return
     const p = PRESETS[chapter]
-    const d = fitDistance(p, camera.fov, size.width / Math.max(1, size.height))
+    const d = fitNow(p)
     fit.current = d
     applyLimits(d, p)
     const { cameraKind, reducedMotion, selected, selectedInstance, guided, playing } = store.get()
@@ -185,7 +217,7 @@ export function SceneDirector() {
     const c = ctl.current
     if (!c) return
     const p = PRESETS[store.get().chapter]
-    const d = fitDistance(p, camera.fov, size.width / Math.max(1, size.height))
+    const d = fitNow(p)
     const prev = fit.current
     fit.current = d
     applyLimits(d, p)
