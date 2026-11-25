@@ -6,8 +6,8 @@ import { actions, store, useXState } from "../store"
 import { ease, seg } from "../timeline"
 import { hotspotHandlers, instancedTarget, lumenMaterial, mat, noRaycast, objectTarget, rng, smoothstep, type PickEvent } from "../three/helpers"
 import { MOLECULAR_COLORS as C } from "../three/visuals"
-import { buildCell, CENT, erCutY, F, G, G_ROT, GOLGI_LIGHT, GOLGI_SCALE, MITO, MITO_SWAY, N, NUC_SHELL, PORE_PICK, TRAD, TSEG } from "./cellBuild"
-import { erCutMaterial, nearFade } from "./cellParts"
+import { buildCell, CENT, F, G, G_ROT, GOLGI_LIGHT, GOLGI_SCALE, MITO, MITO_SWAY, N, NUC_SHELL, PORE_PICK, TRAD, TSEG } from "./cellBuild"
+import { nearFade } from "./cellParts"
 
 const IDX = 0
 const bell = (p: number, a: number, b: number) => Math.sin(Math.PI * seg(p, a, b))
@@ -30,9 +30,10 @@ export function CellScene() {
       memInner: nearFade(mat("#CFE2DA", { roughness: 0.7, vertexColors: true })),
       memWhole: mat(C.membrane, { roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.08, transparent: true, opacity: 0.34, depthWrite: false }),
       cytoskeleton: mat("#A9BCC7", { roughness: 0.45 }),
-      // Lysosomes: quiet, muted mauve — present but never competing with the nucleus, Golgi or mitochondria.
-      lyso: g.lysosomes.map(() => mat("#8E8296", { roughness: 0.62, clearcoat: 0.15, vertexColors: true })),
-      centriole: mat("#A88F6A", { roughness: 0.45 }),
+      // Lysosomes: deep berry with a satin finish — a hue no other organelle uses, so they read at a glance.
+      lyso: g.lysosomes.map(() => mat("#A03F6C", { roughness: 0.48, clearcoat: 0.35, clearcoatRoughness: 0.25, vertexColors: true })),
+      // Centrioles: clear gold, apart from the tan mitochondria.
+      centriole: mat("#D2AE58", { roughness: 0.45 }),
       // Nuclear envelope: one continuous surface (leaflets, fusion rims, cut lip) coloured per vertex.
       nucleus: mat("#ffffff", { roughness: 0.5, side: THREE.DoubleSide, vertexColors: true, emissive: C.nucleus }),
       // Nuclear pore complexes: protein machinery (violet family), eightfold rings around open channels.
@@ -41,15 +42,17 @@ export function CellScene() {
       nucleolus: mat("#5B6788", { roughness: 0.7 }),
       chromatin: mat(C.dnaAlt, { roughness: 0.55 }),
       // Rough ER: periwinkle membrane, deeper lumen where the top slice opens it.
-      // Rough ER: periwinkle membrane; a scooped reveal window in the top shows the deeper lumen.
-      er: erCutMaterial(C.er, "#3E5578", N, { roughness: 0.48, clearcoat: 0.4 }),
-      // Smooth ER: same membrane family as the rough ER, a touch lighter so the tubular network reads apart.
-      ser: mat("#86A6CC", { roughness: 0.5, clearcoat: 0.3 }),
-      ribo: mat(C.machinery, { roughness: 0.55, vertexColors: true }),
-      golgi: lumenMaterial(C.golgi, "#664C66", { roughness: 0.42, clearcoat: 0.55, clearcoatRoughness: 0.2, clippingPlanes: g.golgiClip }),
-      // Vesicles: thin, glassy membrane bubbles with visible cargo inside.
-      vesicle: mat("#B89DB6", { roughness: 0.15, clearcoat: 1, clearcoatRoughness: 0.08, transparent: true, opacity: 0.5, depthWrite: false }),
-      cargo: mat("#D7C2D4", { roughness: 0.6 }),
+      // Rough ER: periwinkle sheets (no reveal cut; the folded margins show the thin lumen).
+      er: lumenMaterial(C.er, "#3E5578", { roughness: 0.48, clearcoat: 0.4 }),
+      // Smooth ER: same membrane family, shifted towards cyan so the tubular network reads apart.
+      ser: mat("#78B6D2", { roughness: 0.46, clearcoat: 0.35 }),
+      // Ribosomes: deep violet (machinery family), dark enough to stand out as dots on the ER.
+      ribo: mat("#5D5A9E", { roughness: 0.55, vertexColors: true }),
+      // Golgi: warmer rose-mauve, its lumen a deep wine tone.
+      golgi: lumenMaterial("#C3829F", "#76405E", { roughness: 0.42, clearcoat: 0.55, clearcoatRoughness: 0.2, clippingPlanes: g.golgiClip }),
+      // Vesicles: thin, glassy membrane bubbles (Golgi family) with visible cargo inside.
+      vesicle: mat("#D6A8C2", { roughness: 0.15, clearcoat: 1, clearcoatRoughness: 0.08, transparent: true, opacity: 0.5, depthWrite: false }),
+      cargo: mat("#F0D6E4", { roughness: 0.6 }),
       mitoOuter: MITO.map(() => mat(C.mitochondria, { roughness: 0.52 })),
       // Intermembrane face of the outer membrane: a touch lighter than the inner wall so the two
       // membranes separate; the cut lip is a muted tone instead of a bright outline.
@@ -128,20 +131,6 @@ export function CellScene() {
       })
       rm.instanceMatrix.needsUpdate = true
       rm.computeBoundingSphere()
-    }
-    // ER picking ignores the part removed by the reveal window (discarded per pixel, still in the mesh).
-    const em = erRef.current
-    if (em) {
-      const tmp: THREE.Intersection[] = []
-      const q = new THREE.Vector3()
-      em.raycast = (rc, hits) => {
-        tmp.length = 0
-        THREE.Mesh.prototype.raycast.call(em, rc, tmp)
-        for (const hit of tmp) {
-          q.copy(hit.point).sub(N)
-          if (q.y <= erCutY(Math.atan2(q.z, q.x))) hits.push(hit)
-        }
-      }
     }
     const pm = poreRef.current
     if (pm) {

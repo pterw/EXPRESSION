@@ -341,14 +341,16 @@ interface Cis {
   seed: number
 }
 export const GOLGI_CIS: Cis[] = [
-  // Thinner sacs, slimmer rims and a slightly wider, even pitch (0.165) keep every cisterna distinct;
-  // curvature grows gently cis → trans so the stack forms one elegant cup instead of a ribbed slab.
-  { y: -0.41, a: 0.42, b: 0.22, ox: 0.04, cx: 0.8, cz: 0.3, tb: 0.022, rr: 0.034, holes: 3, seed: 1 },
-  { y: -0.245, a: 0.52, b: 0.26, ox: 0.0, cx: 0.84, cz: 0.29, tb: 0.022, rr: 0.035, holes: 2, seed: 2 },
-  { y: -0.08, a: 0.6, b: 0.29, ox: -0.02, cx: 0.88, cz: 0.28, tb: 0.022, rr: 0.036, holes: 1, seed: 3 },
-  { y: 0.085, a: 0.61, b: 0.29, ox: 0.0, cx: 0.92, cz: 0.28, tb: 0.023, rr: 0.038, holes: 2, seed: 4 },
-  { y: 0.25, a: 0.55, b: 0.26, ox: 0.04, cx: 0.97, cz: 0.29, tb: 0.024, rr: 0.04, holes: 4, seed: 5 },
-  { y: 0.415, a: 0.46, b: 0.23, ox: 0.08, cx: 1.02, cz: 0.3, tb: 0.025, rr: 0.041, holes: 5, seed: 6 },
+  // Golgi stacks are juxtanuclear (beside the nucleus, round the centrosome), 4–8 flattened, disc-like
+  // cisternae roughly 1/3 of the nuclear diameter across, gently curved: convex cis face to the ER /
+  // nucleus, concave trans face outwards. Broad plates (b ≈ 0.7 a) and mild curvature, so the stack reads as
+  // stacked dishes rather than curled ribbons; slim rims and an even 0.165 pitch keep each sac distinct.
+  { y: -0.41, a: 0.44, b: 0.34, ox: 0.03, cx: 0.5, cz: 0.2, tb: 0.022, rr: 0.034, holes: 3, seed: 1 },
+  { y: -0.245, a: 0.53, b: 0.39, ox: 0.0, cx: 0.53, cz: 0.2, tb: 0.022, rr: 0.035, holes: 3, seed: 2 },
+  { y: -0.08, a: 0.6, b: 0.42, ox: -0.02, cx: 0.56, cz: 0.2, tb: 0.022, rr: 0.036, holes: 2, seed: 3 },
+  { y: 0.085, a: 0.6, b: 0.41, ox: 0.0, cx: 0.6, cz: 0.21, tb: 0.023, rr: 0.038, holes: 3, seed: 4 },
+  { y: 0.25, a: 0.54, b: 0.37, ox: 0.03, cx: 0.64, cz: 0.22, tb: 0.024, rr: 0.04, holes: 4, seed: 5 },
+  { y: 0.415, a: 0.46, b: 0.32, ox: 0.06, cx: 0.68, cz: 0.23, tb: 0.025, rr: 0.041, holes: 6, seed: 6 },
 ]
 /** Local x beyond which the stack is cut open to show the lumen (a modest end reveal). */
 export const GOLGI_CUT_X = 0.36
@@ -567,7 +569,7 @@ export function mitoInnerMembrane(o: ShellOptions, kIn: number, seed: number, co
   // Folds shade from a deeper root (where they join the wall and are partly occluded) to a lighter free
   // edge, so they read as the same membrane folding inwards rather than bright inserted panels. The
   // root tone sits halfway to the wall tone, so the wall → crista transition carries no seam.
-  const root = cr.clone().lerp(wall, 0.5)
+  const root = cr.clone().lerp(wall, 0.3)
   const fold = new THREE.Color()
   const geo = meshImplicit([prim], {
     voxel,
@@ -665,7 +667,7 @@ diffuseColor.a *= mix(${min.toFixed(3)}, 1.0, smoothstep(${near.toFixed(3)}, ${f
   return m
 }
 
-export function serNetwork(paths: { pts: V3[]; r0: number; flare?: boolean }[], voxel = 0.016) {
+export function serNetwork(paths: { pts: V3[]; r0: number; r1?: number; flare?: boolean }[], voxel = 0.016, k = 0.045) {
   const prims: Prim[] = []
   paths.forEach((p, i) => {
     if (p.pts.length < 2) return
@@ -673,10 +675,13 @@ export function serNetwork(paths: { pts: V3[]; r0: number; flare?: boolean }[], 
     prims.push(
       ...curvePrims(
         curve,
-        (t) => p.r0 * (1 + 0.16 * Math.sin(t * 9 + i * 1.7)) * (p.flare ? 1 + 0.45 * (1 - smoothstep(0, 0.18, t)) : 1),
-        0.035,
+        (t) =>
+          THREE.MathUtils.lerp(p.r0, p.r1 ?? p.r0, t) *
+          (1 + 0.1 * Math.sin(t * 7 + i * 1.7)) *
+          (p.flare ? 1 + 0.45 * (1 - smoothstep(0, 0.18, t)) : 1),
+        0.03,
       ),
     )
   })
-  return meshImplicit(prims, { voxel, k: 0.045 })
+  return meshImplicit(prims, { voxel, k })
 }

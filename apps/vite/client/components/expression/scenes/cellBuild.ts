@@ -17,8 +17,7 @@ import {
 } from "../three/helpers"
 import { MOLECULAR_COLORS as C } from "../three/visuals"
 import { PRESETS } from "../SceneDirector"
-import { buildEnvelope, buildGolgi, erCutY, GOLGI_CUT_X, mitoInnerMembrane, poreScaffoldGeometry, serNetwork } from "./cellParts"
-export { ER_CUT, erCutY } from "./cellParts"
+import { buildEnvelope, buildGolgi, GOLGI_CUT_X, mitoInnerMembrane, poreScaffoldGeometry, serNetwork } from "./cellParts"
 import { firstHit, geoStats, isDev, logAudit } from "../three/geometryAudit"
 
 type V3 = THREE.Vector3
@@ -26,8 +25,9 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
 
 export const N = V(-0.75, 0.1, -0.55) // nucleus (off-centre)
 export const F = V(1.85, -0.65, 1.15) // featured free ribosome (enlarged for visibility)
-export const G = V(1.6, -0.2, -1.4) // Golgi (beside the nucleus, near the centrosome)
-export const CENT = V(0.45, 1.3, -0.95) // centrosome (near the nucleus, as in cells)
+// Golgi: juxtanuclear, on the far side of the nucleus from the ER's free end, beside the centrosome.
+export const G = V(1.37, 0.35, -2.05)
+export const CENT = V(0.55, 1.35, -1.45) // centrosome (between nucleus and Golgi, as in cells)
 export const MEM: [number, number, number] = [4.1, 3.0, 3.7]
 export const TSEG = 120
 export const TRAD = 6
@@ -35,8 +35,8 @@ export const MEM_IN = 0.965
 /** Inner nuclear leaflet: a narrow perinuclear space, so pores stay small relative to the nucleus. */
 export const NUC_IN = 0.96
 
-/** Golgi stack scale: modest, so it reads clearly without overpowering the nucleus / ER. */
-export const GOLGI_SCALE = 0.8
+/** Golgi stack scale: ≈ 1/3–2/5 of the nuclear diameter across, as in typical animal cells. */
+export const GOLGI_SCALE = 0.95
 /**
  * Golgi frame: cis face (local −y) towards the nucleus / ER, trans face (+y) towards the cell surface.
  * The cisternae's long axis (local x) lies across the default view and is turned ~26° towards the
@@ -111,14 +111,14 @@ export function paint(geo: THREE.BufferGeometry, hex: string) {
 /* ---------- rough ER: ONE continuous folded sheet ----------
  * Concentric cisternae joined at alternate ends by rounded turns, so the stack is a single
  * membrane-enclosed sac (ER sheets are continuous). The innermost cisterna starts on the outer nuclear
- * membrane and the stack hugs the envelope (≈ 0.08 clearance) as it wraps ≈ 210° around the nucleus,
- * from the nuclear cutaway's edge round the back to the Golgi side. Thin sheets with a narrow lumen.
+ * membrane and the stack hugs the envelope (≈ 0.08 clearance) as it wraps ≈ 155° around the nucleus,
+ * from the nuclear cutaway's edge round the back. Thin sheets with a narrow lumen; no reveal cut.
  */
 export const ER_LAYERS = [
-  { R: 1.56, H: 0.92, a0: 1.75, a1: 5.4 },
-  { R: 1.76, H: 0.86, a0: 5.4, a1: 1.85 },
-  { R: 1.96, H: 0.8, a0: 1.85, a1: 5.3 },
-  { R: 2.16, H: 0.72, a0: 5.3, a1: 1.95 },
+  { R: 1.56, H: 0.92, a0: 1.75, a1: 4.45 },
+  { R: 1.76, H: 0.86, a0: 4.45, a1: 1.85 },
+  { R: 1.96, H: 0.8, a0: 1.85, a1: 4.35 },
+  { R: 2.16, H: 0.72, a0: 4.35, a1: 1.95 },
 ]
 export const ER_T = 0.028
 const ER_ATTACH = 0.45
@@ -509,7 +509,8 @@ export function buildCell() {
   const mito = MITO.map((_, i) => {
     const o = mitoOptions(i)
     // Toned down from the earlier bright crista colour, which read as an over-lit interior slab.
-    const inner = mitoInnerMembrane(o, MITO_INNER_K, i + 1, { wall: "#8C5E4B", crista: "#C99A7E" })
+    // Coral cristae against a dark wall and the tan outer membrane: the folds read as their own element.
+    const inner = mitoInnerMembrane(o, MITO_INNER_K, i + 1, { wall: "#7C5141", crista: "#DE7656" })
     return {
       outer: shellGeometry(o, 1),
       outerIn: shellGeometry(o, MITO_OUTER_IN, true),
@@ -538,56 +539,62 @@ export function buildCell() {
     chromatin.push(tube(pts, 0.028, 150, 6))
   }
 
-  // ---- smooth ER: a polygonal network of thin tubules meeting at three-way junctions, continuous with
-  // the free margin and outer face of the rough-ER sheet (sheets give way to tubules, as in cells).
+  // ---- smooth ER: a branching, anastomosing network of rounded tubules growing out of the rough-ER
+  // sheet's free margin (sheet → tubules): trunks fork into Y-branches, nearby tips fuse into loops, and
+  // junctions are webbed (large smooth-union radius) — the classic SER morphology, not a thin wire cage.
   const rs = rng(91)
-  const serPaths: { pts: V3[]; r0: number; flare?: boolean }[] = []
+  const serPaths: { pts: V3[]; r0: number; r1?: number; flare?: boolean }[] = []
   const toW = (p: V3) => p.clone().add(N)
-  const SER_R = 0.024
-  const nodes: V3[] = []
-  for (let t = 0; nodes.length < 36 && t < 6000; t++) {
-    const a = 1.55 + rs() * 0.95
-    const R = 1.75 + rs() * 1.45
-    const p = V(R * Math.cos(a), -0.7 + rs() * 1.4, R * Math.sin(a))
-    const w = toW(p)
-    if (!contained(w, 0.12) || clearance(w) < SER_R + 0.07) continue
-    if (nodes.some((q) => q.distanceTo(p) < 0.26)) continue
-    nodes.push(p)
+  const addPath = (pts: V3[], r0: number, r1 = r0, flare = false) => {
+    serPaths.push({ pts, r0, r1, flare })
+    for (let i = 0; i < pts.length - 1; i++) add("ser", toW(pts[i]), toW(pts[i + 1]), Math.max(r0, r1) * 1.15)
   }
-  // Relative-neighbourhood graph: sparse and polygonal, without crossing shortcuts; degree capped at 3.
-  const edges: [number, number][] = []
-  for (let i = 0; i < nodes.length; i++) {
-    for (let j = i + 1; j < nodes.length; j++) {
-      const d = nodes[i].distanceTo(nodes[j])
-      if (d > 0.62) continue
-      if (nodes.some((k, kk) => kk !== i && kk !== j && Math.max(k.distanceTo(nodes[i]), k.distanceTo(nodes[j])) < d)) continue
-      edges.push([i, j])
+  /** Keeps tubules out of the space in front of the nuclear cutaway (nucleus-local test). */
+  const serAllowed = (q: V3, r: number) => {
+    const aq = Math.atan2(q.z, q.x)
+    if (aq > -0.2 && aq < 1.6 && Math.hypot(q.x, q.z) < 3.0) return false
+    return contained(toW(q), r + 0.02)
+  }
+  const tips: { p: V3; d: V3 }[] = []
+  let serBranches = 0
+  const grow = (from: V3, dir: V3, r: number, depth: number, skipFirst: string[]) => {
+    const pts = [from.clone()]
+    let p = from.clone()
+    const d = dir.clone().normalize()
+    const steps = depth === 0 ? 3 : 1 + Math.floor(rs() * 2)
+    const forks: { p: V3; d: V3 }[] = []
+    for (let i = 0; i < steps; i++) {
+      let ok = false
+      for (let tries = 0; tries < 8 && !ok; tries++) {
+        const nd = d.clone().add(V(rs() - 0.5, (rs() - 0.5) * 0.7, rs() - 0.5).multiplyScalar(0.6)).normalize()
+        const q = p.clone().addScaledVector(nd, 0.15 + rs() * 0.08)
+        if (!serAllowed(q, r)) continue
+        if (segClear(toW(p), toW(q), r + 0.015, i === 0 ? skipFirst : [], i === 0 ? 0.5 : 0.35)) {
+          d.copy(nd)
+          p = q
+          ok = true
+        }
+      }
+      if (!ok) break
+      pts.push(p.clone())
+      if (depth < 2 && i < steps - 1 && rs() < 0.4) forks.push({ p: p.clone(), d: d.clone() })
     }
+    if (pts.length < 2) return
+    const rEnd = r * 0.88
+    addPath(pts, r, rEnd, depth === 0)
+    serBranches++
+    const end = pts[pts.length - 1]
+    const ax = d.clone()
+    const side = ax.clone().cross(V(0, 1, 0))
+    if (side.lengthSq() < 1e-4) side.set(1, 0, 0)
+    side.normalize().applyAxisAngle(ax, rs() * Math.PI)
+    if (depth < 3) {
+      // Y-fork at the end of every branch until the network is three generations deep.
+      for (const sg of [1, -1]) grow(end, ax.clone().addScaledVector(side, 0.75 * sg).normalize(), Math.max(0.026, rEnd * 0.9), depth + 1, ["ser"])
+    } else tips.push({ p: end.clone(), d: ax })
+    for (const f of forks) grow(f.p, f.d.clone().addScaledVector(side, rs() > 0.5 ? 1 : -1).normalize(), Math.max(0.026, rEnd * 0.8), depth + 2, ["ser"])
   }
-  const deg: number[] = nodes.map(() => 0)
-  const bend = (a: V3, b: V3) => a.clone().lerp(b, 0.5).add(V((rs() - 0.5) * 0.08, (rs() - 0.5) * 0.08, (rs() - 0.5) * 0.08))
-  const addPath = (pts: V3[], r0: number, flare = false) => {
-    serPaths.push({ pts, r0, flare })
-    for (let i = 0; i < pts.length - 1; i++) add("ser", toW(pts[i]), toW(pts[i + 1]), r0 * 1.2)
-  }
-  let serEdges = 0
-  for (const [i, j] of edges) {
-    if (deg[i] >= 3 || deg[j] >= 3) continue
-    const mid = bend(nodes[i], nodes[j])
-    if (!segClear(toW(nodes[i]), toW(mid), SER_R, ["ser"], 0) || !segClear(toW(mid), toW(nodes[j]), SER_R, ["ser"], 0)) continue
-    addPath([nodes[i].clone(), mid, nodes[j].clone()], SER_R * (0.9 + rs() * 0.2))
-    deg[i]++
-    deg[j]++
-    serEdges++
-  }
-  // Continuity with the rough ER: flared tubules leave the sheet's free margin and its outer face.
   const T = V()
-  const exits: V3[] = []
-  for (const v of [0.22, 0.5, 0.78]) {
-    erMid(0.9995, v, A)
-    erMid(0.995, v, T)
-    exits.push(A.clone().addScaledVector(A.clone().sub(T).normalize(), -0.01))
-  }
   const uAt = (layer: number, a: number) => {
     let best = 0
     let bd = Infinity
@@ -602,31 +609,33 @@ export function buildCell() {
     }
     return best
   }
-  for (const a of [2.2, 2.42]) {
-    erMid(uAt(3, a), 0.32, A)
-    exits.push(A.clone().addScaledVector(A.clone().setY(0).normalize(), ER_T * 0.5))
+  // Trunks: two from the sheet's free margin, one from the outer face just behind it.
+  for (const v of [0.3, 0.7]) {
+    erMid(0.9995, v, A)
+    erMid(0.995, v, T)
+    const along = A.clone().sub(T).normalize()
+    const out = A.clone().setY(0).normalize()
+    grow(A.clone().addScaledVector(along, -0.01), along.multiplyScalar(0.6).addScaledVector(out, 1.2).add(V(0, (v - 0.5) * 0.8, 0)), 0.055, 0, ["er", "ser"])
   }
-  let serLinks = 0
-  for (const ex of exits) {
-    let bi = -1
-    let bd = 0.8
-    nodes.forEach((q, i) => {
-      const d = q.distanceTo(ex)
-      if (d < bd && deg[i] < 3) {
-        bd = d
-        bi = i
-      }
-    })
-    if (bi < 0) continue
-    const mid = bend(ex, nodes[bi])
-    if (!segClear(toW(ex), toW(mid), SER_R, ["ser", "er"], 0.35) || !segClear(toW(mid), toW(nodes[bi]), SER_R, ["ser"], 0)) continue
-    addPath([ex.clone(), mid, nodes[bi].clone()], SER_R * 1.1, true)
-    deg[bi]++
-    serLinks++
+  erMid(uAt(3, 2.3), 0.5, A)
+  grow(A.clone(), A.clone().setY(0).normalize().add(V(0, 0.1, 0)), 0.05, 0, ["er", "ser"])
+  // Anastomoses: nearby tips fuse, closing the polygonal loops of the network.
+  let serLoops = 0
+  for (let i = 0; i < tips.length && serLoops < 6; i++) {
+    for (let j = i + 1; j < tips.length && serLoops < 6; j++) {
+      const a = tips[i].p
+      const b = tips[j].p
+      const dd = a.distanceTo(b)
+      if (dd < 0.14 || dd > 0.38) continue
+      const mid = a.clone().lerp(b, 0.5).addScaledVector(tips[i].d.clone().add(tips[j].d).normalize(), 0.06)
+      if (!serAllowed(mid, 0.028)) continue
+      if (!segClear(toW(a), toW(mid), 0.026, ["ser"], 0.3) || !segClear(toW(mid), toW(b), 0.026, ["ser"], 0)) continue
+      addPath([a.clone(), mid, b.clone()], 0.028)
+      serLoops++
+    }
   }
-  const ser = serNetwork(serPaths, 0.012)
-  const hub = deg.indexOf(Math.max(0, ...deg))
-  const serAnchor = (nodes[hub] ?? V(-1.2, 0, 2.2)).clone()
+  const ser = serNetwork(serPaths, 0.012, 0.075)
+  const serAnchor = (serPaths[0]?.pts[1] ?? V(-1.2, 0, 2.2)).clone()
 
   // ---- vesicles: Golgi carriers (cis incoming, trans outgoing), ER → Golgi carriers, two near the surface
   const vesicles: { p: V3; s: number }[] = []
@@ -665,7 +674,8 @@ export function buildCell() {
   // ---- lysosomes: few, small and quiet
   const lysosomes: { p: V3; s: number }[] = []
   for (let lg = 0; lysosomes.length < 3 && lg < 4000; lg++) {
-    const s = 0.085 + r() * 0.03
+    // Larger than before (≈ vesicle-to-small-organelle range) so they read as their own class.
+    const s = 0.1 + r() * 0.03
     const p = V((r() * 2 - 1) * MEM[0], (r() * 2 - 1) * MEM[1], (r() * 2 - 1) * MEM[2])
     if (!contained(p, s + 0.04) || clearance(p) < s + 0.12) continue
     lysosomes.push({ p, s })
@@ -688,7 +698,6 @@ export function buildCell() {
     const layer = e.layer
     const v = 0.12 + r() * 0.76
     erMid(u, v, P)
-    if (P.y > erCutY(Math.atan2(P.z, P.x)) - 0.1) continue
     erMid(Math.min(1, u + 0.0015), v, Pu).sub(P)
     erMid(u, v + 0.004, Pv).sub(P)
     Nn.crossVectors(Pu, Pv).normalize()
@@ -807,7 +816,7 @@ export function buildCell() {
       `Pore through-channel: nearest envelope hit along each pore axis starting 0.30 outside = ${minChannel.toFixed(3)} (> 0.4 means the channel is open; the next hit is the far side of the nucleus).`,
       `Pore scaffold axis ray: ${Number.isFinite(scaffoldHit) ? `blocked at ${scaffoldHit.toFixed(3)}` : "open"}.`,
       `Pores: ${pores.length}, channel radius ${channelR.toFixed(3)}, leaflet half-gap ${H0.toFixed(3)}, nuclear diameter ≈ ${(2 * Ravg).toFixed(2)}.`,
-      `Smooth ER: ${nodes.length} nodes, ${serEdges} tubules, ${serLinks} links to the rough-ER sheet; junction degrees ${[1, 2, 3].map((k) => deg.filter((x) => x === k).length).join(" / ")} (1 / 2 / 3-way).`,
+      `Smooth ER: ${serBranches} tubule branches, ${tips.length} terminal tips, ${serLoops} anastomoses (loops).`,
       `Message source: pore ${msgPore}; curve starts ${curve.getPointAt(0).distanceTo(pO).toFixed(3)} inside its channel (thread radius there ${(MSG_R * 0.42).toFixed(3)} < channel ${channelR.toFixed(3)}).`,
       `Golgi: scale ${GOLGI_SCALE}, clearance radius ${(golgi.geo.boundingSphere!.radius * GOLGI_SCALE).toFixed(2)}, distance to nucleus centre ${golgiCenter.distanceTo(N).toFixed(2)}.`,
       `Ribosomes: ${nBound} ER-bound (normal-aligned), ${ribos.length - nBound} free; objects breaching the membrane by extent: ${outside}.`,
