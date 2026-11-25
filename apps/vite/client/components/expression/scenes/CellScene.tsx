@@ -43,7 +43,8 @@ export function CellScene() {
       // Rough ER: periwinkle membrane, deeper lumen where the top slice opens it.
       // Rough ER: periwinkle membrane; a scooped reveal window in the top shows the deeper lumen.
       er: erCutMaterial(C.er, "#3E5578", N, { roughness: 0.48, clearcoat: 0.4 }),
-      ser: mat(C.er, { roughness: 0.48, clearcoat: 0.35 }),
+      // Smooth ER: same membrane family as the rough ER, a touch lighter so the tubular network reads apart.
+      ser: mat("#86A6CC", { roughness: 0.5, clearcoat: 0.3 }),
       ribo: mat(C.machinery, { roughness: 0.55, vertexColors: true }),
       golgi: lumenMaterial(C.golgi, "#664C66", { roughness: 0.42, clearcoat: 0.55, clearcoatRoughness: 0.2, clippingPlanes: g.golgiClip }),
       // Vesicles: thin, glassy membrane bubbles with visible cargo inside.
@@ -424,7 +425,7 @@ export function CellScene() {
       {/* Rough ER: one continuous folded sheet beside the nucleus, continuous with its outer membrane; top slice shows the lumen */}
       <group position={N} {...h("cell.er")}>
         <mesh ref={erRef} geometry={g.er} material={m.er} />
-        <object3D ref={erAnchor} position={[-2.08, 0.0, 0.96]} />
+        <object3D ref={erAnchor} position={[-1.78, 0.0, 0.82]} />
       </group>
 
       {/* Smooth ER: ribosome-free network of continuous tubules leaving the rough ER */}

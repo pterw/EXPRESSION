@@ -109,17 +109,18 @@ export function paint(geo: THREE.BufferGeometry, hex: string) {
 }
 
 /* ---------- rough ER: ONE continuous folded sheet ----------
- * Concentric cisternae beside the nucleus joined at alternate ends by rounded turns, so the stack is a
- * single membrane-enclosed sac (as ER sheets are continuous). It starts on the outer nuclear membrane
- * and wraps ≈ 115° of the nucleus, never the whole sphere.
+ * Concentric cisternae joined at alternate ends by rounded turns, so the stack is a single
+ * membrane-enclosed sac (ER sheets are continuous). The innermost cisterna starts on the outer nuclear
+ * membrane and the stack hugs the envelope (≈ 0.08 clearance) as it wraps ≈ 210° around the nucleus,
+ * from the nuclear cutaway's edge round the back to the Golgi side. Thin sheets with a narrow lumen.
  */
 export const ER_LAYERS = [
-  { R: 1.68, H: 0.95, a0: 1.85, a1: 3.85 },
-  { R: 1.98, H: 0.88, a0: 3.85, a1: 1.95 },
-  { R: 2.28, H: 0.8, a0: 1.95, a1: 3.7 },
-  { R: 2.58, H: 0.7, a0: 3.7, a1: 2.1 },
+  { R: 1.56, H: 0.92, a0: 1.75, a1: 5.4 },
+  { R: 1.76, H: 0.86, a0: 5.4, a1: 1.85 },
+  { R: 1.96, H: 0.8, a0: 1.85, a1: 5.3 },
+  { R: 2.16, H: 0.72, a0: 5.3, a1: 1.95 },
 ]
-export const ER_T = 0.05
+export const ER_T = 0.028
 const ER_ATTACH = 0.45
 const TURN_DENSITY = 3
 
@@ -203,7 +204,8 @@ export function erPath(u: number): ErSample {
 export function erMid(u: number, v: number, out: V3) {
   const e = erPath(u)
   const a = e.a
-  const y = (v - 0.5) * e.H + 0.06 * Math.sin(a * 2.2)
+  // Height varies gently with angle (same for every layer, so the stack stays parallel).
+  const y = (v - 0.5) * e.H * (1 + 0.08 * Math.sin(a * 1.6 + 0.7)) + 0.06 * Math.sin(a * 2.2)
   let R = e.R
   let wav = 1
   if (e.s < ER_ATTACH) {
@@ -343,7 +345,7 @@ export function buildCell() {
     (u, v, out) => erMid(remap(u), remap(v), out),
     (u, v) => erProfile(remap(u), remap(v)),
     ER_T,
-    300,
+    900,
     22,
   )
   const A = V()
@@ -351,8 +353,8 @@ export function buildCell() {
 
   // ---- fixed obstacles: nucleus, ER (+ its ribosomes), Golgi, centrosome, featured ribosome, message path
   add("nucleus", N, N, 1.53)
-  for (let i = 0; i <= 220; i++) {
-    const u = i / 220
+  for (let i = 0; i <= 400; i++) {
+    const u = i / 400
     erMid(u, 0.04, A).add(N)
     erMid(u, 0.96, B).add(N)
     add("er", A, B, ER_T * 1.45 + 0.09)
@@ -380,7 +382,7 @@ export function buildCell() {
     const d = V(Math.cos(th) * Math.sin(phi), Math.cos(phi), Math.sin(th) * Math.sin(phi))
     // No pore where the rough ER joins the outer membrane.
     const thw = ((th % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)
-    if (thw > 1.72 && thw < 2.35 && Math.abs(d.y * 1.38) < 0.66) continue
+    if (thw > 1.62 && thw < 2.2 && Math.abs(d.y * 1.38) < 0.66) continue
     if (poreDirs.some((q) => q.dot(d) > Math.cos(0.42))) continue
     poreDirs.push(d)
   }
@@ -536,86 +538,95 @@ export function buildCell() {
     chromatin.push(tube(pts, 0.028, 150, 6))
   }
 
-  // ---- smooth ER: an interconnected tubular network leaving the free end and outer face of the sheet
+  // ---- smooth ER: a polygonal network of thin tubules meeting at three-way junctions, continuous with
+  // the free margin and outer face of the rough-ER sheet (sheets give way to tubules, as in cells).
   const rs = rng(91)
   const serPaths: { pts: V3[]; r0: number; flare?: boolean }[] = []
   const toW = (p: V3) => p.clone().add(N)
-  const SER_R = 0.034
-  const walk = (from: V3, d0: V3, steps: number, skip: string[]) => {
-    const pts = [from.clone()]
-    let p = from.clone()
-    const d = d0.clone().normalize()
-    for (let i = 0; i < steps; i++) {
-      let ok = false
-      for (let tries = 0; tries < 10 && !ok; tries++) {
-        const nd = d.clone().add(V(rs() - 0.5, (rs() - 0.5) * 0.5, rs() - 0.5).multiplyScalar(0.95)).normalize()
-        const q = p.clone().addScaledVector(nd, 0.27 + rs() * 0.1)
-        if (segClear(toW(p), toW(q), SER_R + 0.01, i === 0 ? skip : [], i === 0 ? 0.45 : 0.3)) {
-          ok = true
-          d.copy(nd)
-          p = q
-        }
-      }
-      if (!ok) break
-      pts.push(p.clone())
-    }
-    return pts
+  const SER_R = 0.024
+  const nodes: V3[] = []
+  for (let t = 0; nodes.length < 36 && t < 6000; t++) {
+    const a = 1.55 + rs() * 0.95
+    const R = 1.75 + rs() * 1.45
+    const p = V(R * Math.cos(a), -0.7 + rs() * 1.4, R * Math.sin(a))
+    const w = toW(p)
+    if (!contained(w, 0.12) || clearance(w) < SER_R + 0.07) continue
+    if (nodes.some((q) => q.distanceTo(p) < 0.26)) continue
+    nodes.push(p)
   }
-  const addPath = (pts: V3[], flare = false, r0 = SER_R) => {
-    if (pts.length < 2) return
+  // Relative-neighbourhood graph: sparse and polygonal, without crossing shortcuts; degree capped at 3.
+  const edges: [number, number][] = []
+  for (let i = 0; i < nodes.length; i++) {
+    for (let j = i + 1; j < nodes.length; j++) {
+      const d = nodes[i].distanceTo(nodes[j])
+      if (d > 0.62) continue
+      if (nodes.some((k, kk) => kk !== i && kk !== j && Math.max(k.distanceTo(nodes[i]), k.distanceTo(nodes[j])) < d)) continue
+      edges.push([i, j])
+    }
+  }
+  const deg: number[] = nodes.map(() => 0)
+  const bend = (a: V3, b: V3) => a.clone().lerp(b, 0.5).add(V((rs() - 0.5) * 0.08, (rs() - 0.5) * 0.08, (rs() - 0.5) * 0.08))
+  const addPath = (pts: V3[], r0: number, flare = false) => {
     serPaths.push({ pts, r0, flare })
     for (let i = 0; i < pts.length - 1; i++) add("ser", toW(pts[i]), toW(pts[i + 1]), r0 * 1.2)
   }
-  const T = V()
-  const starts: { p: V3; d: V3 }[] = []
-  for (const v of [0.3, 0.55, 0.78]) {
-    erMid(0.985, v, A)
-    erMid(0.97, v, T)
-    starts.push({ p: A.clone(), d: A.clone().sub(T).normalize().addScaledVector(A.clone().setY(0).normalize(), 0.5) })
+  let serEdges = 0
+  for (const [i, j] of edges) {
+    if (deg[i] >= 3 || deg[j] >= 3) continue
+    const mid = bend(nodes[i], nodes[j])
+    if (!segClear(toW(nodes[i]), toW(mid), SER_R, ["ser"], 0) || !segClear(toW(mid), toW(nodes[j]), SER_R, ["ser"], 0)) continue
+    addPath([nodes[i].clone(), mid, nodes[j].clone()], SER_R * (0.9 + rs() * 0.2))
+    deg[i]++
+    deg[j]++
+    serEdges++
   }
-  {
-    // From the outer face of the outermost cisterna, mid-span.
-    const L3 = ER_LAYERS[3]
+  // Continuity with the rough ER: flared tubules leave the sheet's free margin and its outer face.
+  const T = V()
+  const exits: V3[] = []
+  for (const v of [0.22, 0.5, 0.78]) {
+    erMid(0.9995, v, A)
+    erMid(0.995, v, T)
+    exits.push(A.clone().addScaledVector(A.clone().sub(T).normalize(), -0.01))
+  }
+  const uAt = (layer: number, a: number) => {
     let best = 0
     let bd = Infinity
-    for (let i = 0; i <= 400; i++) {
-      const e = erPath(i / 400)
-      const dd = e.layer === 3 ? Math.abs(e.a - (L3.a0 + L3.a1) / 2) : Infinity
+    for (let i = 0; i <= 3000; i++) {
+      const e = erPath(i / 3000)
+      if (e.layer !== layer) continue
+      const dd = Math.abs(e.a - a)
       if (dd < bd) {
         bd = dd
-        best = i / 400
+        best = i / 3000
       }
     }
-    erMid(best, 0.45, A)
-    const out = A.clone().setY(0).normalize()
-    starts.push({ p: A.clone().addScaledVector(out, -0.02), d: out.clone().add(V(0, 0.15, 0)) })
+    return best
   }
-  for (const st of starts) {
-    const trunk = walk(st.p, st.d, 5, ["er", "ser"])
-    addPath(trunk, true)
-    for (let i = 1; i < trunk.length - 1; i++) {
-      if (rs() > 0.7) continue
-      const along = trunk[i + 1].clone().sub(trunk[i - 1]).normalize()
-      const side = along.clone().cross(V(0, 1, 0)).multiplyScalar(rs() > 0.5 ? 1 : -1).add(V(0, (rs() - 0.5) * 0.8, 0))
-      const br = walk(trunk[i], side, 2 + Math.floor(rs() * 2), ["ser"])
-      addPath(br, false, SER_R * 0.85)
-    }
+  for (const a of [2.2, 2.42]) {
+    erMid(uAt(3, a), 0.32, A)
+    exits.push(A.clone().addScaledVector(A.clone().setY(0).normalize(), ER_T * 0.5))
   }
-  // Close a few loops between tips: smooth ER is a connected meshwork, not a tree.
-  const tips = serPaths.map((p) => p.pts[p.pts.length - 1])
-  let loops = 0
-  for (let i = 0; i < tips.length && loops < 4; i++) {
-    for (let j = i + 1; j < tips.length && loops < 4; j++) {
-      const d = tips[i].distanceTo(tips[j])
-      if (d < 0.2 || d > 0.55) continue
-      const mid = tips[i].clone().lerp(tips[j], 0.5).add(V(0, 0.05, 0))
-      if (!segClear(toW(tips[i]), toW(mid), SER_R, ["ser"], 0.4) || !segClear(toW(mid), toW(tips[j]), SER_R, ["ser"], 0)) continue
-      addPath([tips[i].clone(), mid, tips[j].clone()], false, SER_R * 0.8)
-      loops++
-    }
+  let serLinks = 0
+  for (const ex of exits) {
+    let bi = -1
+    let bd = 0.8
+    nodes.forEach((q, i) => {
+      const d = q.distanceTo(ex)
+      if (d < bd && deg[i] < 3) {
+        bd = d
+        bi = i
+      }
+    })
+    if (bi < 0) continue
+    const mid = bend(ex, nodes[bi])
+    if (!segClear(toW(ex), toW(mid), SER_R, ["ser", "er"], 0.35) || !segClear(toW(mid), toW(nodes[bi]), SER_R, ["ser"], 0)) continue
+    addPath([ex.clone(), mid, nodes[bi].clone()], SER_R * 1.1, true)
+    deg[bi]++
+    serLinks++
   }
-  const ser = serNetwork(serPaths)
-  const serAnchor = (serPaths[0]?.pts[Math.min(3, serPaths[0].pts.length - 1)] ?? V(2.2, 0, 0)).clone()
+  const ser = serNetwork(serPaths, 0.012)
+  const hub = deg.indexOf(Math.max(0, ...deg))
+  const serAnchor = (nodes[hub] ?? V(-1.2, 0, 2.2)).clone()
 
   // ---- vesicles: Golgi carriers (cis incoming, trans outgoing), ER → Golgi carriers, two near the surface
   const vesicles: { p: V3; s: number }[] = []
@@ -796,6 +807,7 @@ export function buildCell() {
       `Pore through-channel: nearest envelope hit along each pore axis starting 0.30 outside = ${minChannel.toFixed(3)} (> 0.4 means the channel is open; the next hit is the far side of the nucleus).`,
       `Pore scaffold axis ray: ${Number.isFinite(scaffoldHit) ? `blocked at ${scaffoldHit.toFixed(3)}` : "open"}.`,
       `Pores: ${pores.length}, channel radius ${channelR.toFixed(3)}, leaflet half-gap ${H0.toFixed(3)}, nuclear diameter ≈ ${(2 * Ravg).toFixed(2)}.`,
+      `Smooth ER: ${nodes.length} nodes, ${serEdges} tubules, ${serLinks} links to the rough-ER sheet; junction degrees ${[1, 2, 3].map((k) => deg.filter((x) => x === k).length).join(" / ")} (1 / 2 / 3-way).`,
       `Message source: pore ${msgPore}; curve starts ${curve.getPointAt(0).distanceTo(pO).toFixed(3)} inside its channel (thread radius there ${(MSG_R * 0.42).toFixed(3)} < channel ${channelR.toFixed(3)}).`,
       `Golgi: scale ${GOLGI_SCALE}, clearance radius ${(golgi.geo.boundingSphere!.radius * GOLGI_SCALE).toFixed(2)}, distance to nucleus centre ${golgiCenter.distanceTo(N).toFixed(2)}.`,
       `Ribosomes: ${nBound} ER-bound (normal-aligned), ${ribos.length - nBound} free; objects breaching the membrane by extent: ${outside}.`,
