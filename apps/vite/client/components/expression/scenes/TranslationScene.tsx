@@ -267,6 +267,10 @@ export function TranslationScene() {
       large: reveal.m,
       // Interior wall seen through the faded front: a slightly deeper tone (drawn only in Reveal).
       largeInner: roleMat("protein", "#77749E", { roughness: 0.75, clearcoat: 0, side: THREE.BackSide, vertexColors: true }),
+      // Reveal depth pre-pass: writes only the NEAREST shell depth (after all opaque parts), so the
+      // transparent front blends exactly one layer per pixel; concave groove / crater faces no longer
+      // stack on top of each other in arbitrary triangle order.
+      largeDepth: new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: true, transparent: true }),
       // Side / back lobes stay opaque in both modes: they never cover the A/P/E sites, and keeping them
       // out of the transparent pass removes the lobe-vs-body sorting and self-occlusion artefacts.
       lobe: roleMat("protein", C.machineryAlt, { roughness: 0.56, vertexColors: true }),
@@ -293,6 +297,23 @@ export function TranslationScene() {
   const factorRef = useRef<THREE.Group>(null)
   const factorAnchor = useRef<THREE.Object3D>(null)
   const innerRef = useRef<THREE.Mesh>(null)
+  const depthRef = useRef<THREE.Mesh>(null)
+  // Picking follows what is visible: in Reveal, hits on the faded front (world z beyond the cut band)
+  // pass through to the tRNAs / mRNA inside; the opaque back and the interior wall stay selectable.
+  const pick = useMemo(() => {
+    const tmp: THREE.Intersection[] = []
+    return {
+      shell(this: THREE.Mesh, rc: THREE.Raycaster, hits: THREE.Intersection[]) {
+        tmp.length = 0
+        THREE.Mesh.prototype.raycast.call(this, rc, tmp)
+        const see = reveal.u.uFront.value < 0.6
+        for (const hit of tmp) if (!see || hit.point.z < CUT_Z) hits.push(hit)
+      },
+      inner(this: THREE.Mesh, rc: THREE.Raycaster, hits: THREE.Intersection[]) {
+        if (this.visible) THREE.Mesh.prototype.raycast.call(this, rc, hits)
+      },
+    }
+  }, [reveal])
   const bondRef = useRef<THREE.InstancedMesh>(null)
   const t = useMemo(
     () => ({
@@ -425,6 +446,7 @@ export function TranslationScene() {
       m.large.needsUpdate = true
     }
     if (innerRef.current) innerRef.current.visible = seeThrough
+    if (depthRef.current) depthRef.current.visible = seeThrough
 
     const ta = trnaAnchor.current
     if (ta) {
@@ -450,8 +472,12 @@ export function TranslationScene() {
       {/* Ribosome: small subunit below the mRNA, larger subunit above with a carved front groove */}
       <group {...h("tl.ribosome")}>
         <mesh geometry={g.small} material={m.small} position={[0.1, -0.65, 0.05]} />
-        <mesh ref={innerRef} geometry={g.large} material={m.largeInner} position={[0.25, 1.35, -0.4]} raycast={noRaycast} />
-        <mesh geometry={g.large} material={m.large} position={[0.25, 1.35, -0.4]} renderOrder={3} />
+        {/* Order: opaque parts (small subunit, lobes, interior wall, tRNAs, mRNA) → shell depth pre-pass
+            (renderOrder 3) → transparent shell colour (renderOrder 4, depth test LessEqual). The interior
+            wall is inset 1.5% so it never z-fights the shell at the silhouette. */}
+        <mesh ref={innerRef} geometry={g.large} material={m.largeInner} position={[0.25, 1.35, -0.4]} scale={0.985} raycast={pick.inner} />
+        <mesh ref={depthRef} geometry={g.large} material={m.largeDepth} position={[0.25, 1.35, -0.4]} renderOrder={3} raycast={noRaycast} />
+        <mesh geometry={g.large} material={m.large} position={[0.25, 1.35, -0.4]} renderOrder={4} raycast={pick.shell} />
         <mesh geometry={g.cp} material={m.lobe} position={[0.7, 2.2, -0.95]} />
         <mesh geometry={g.stalkL} material={m.lobe} position={[-1.55, 1.6, -0.55]} rotation={[0, 0, 0.5]} />
         <mesh geometry={g.stalkP} material={m.lobe} position={[1.8, 1.5, -0.35]} rotation={[0, 0, -0.5]} />
