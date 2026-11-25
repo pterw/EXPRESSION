@@ -32,6 +32,12 @@ const RES_SP = 0.32
 const CUT_Z = -0.05
 /** Reveal: opacity of the front of the large subunit, and the soft band over which it fades. */
 const REVEAL_FRONT = 0.26
+/**
+ * Reveal: the opaque interior wall is kept only behind this world z (inside the fade band, where the
+ * shell is already ~35% opaque). In front of it the wall's back faces belong to the groove lip and
+ * the front interior, which would otherwise draw as opaque slabs in front of the tRNAs.
+ */
+const INNER_CLIP_Z = CUT_Z + 0.3
 
 /**
  * Large-subunit material with a soft Reveal gradient: alpha fades from opaque (back) to REVEAL_FRONT
@@ -266,7 +272,14 @@ export function TranslationScene() {
       // Large subunit: one material whose front fades softly in Reveal (no hard slice).
       large: reveal.m,
       // Interior wall seen through the faded front: a slightly deeper tone (drawn only in Reveal).
-      largeInner: roleMat("protein", "#77749E", { roughness: 0.75, clearcoat: 0, side: THREE.BackSide, vertexColors: true }),
+      largeInner: roleMat("protein", "#77749E", {
+        roughness: 0.75,
+        clearcoat: 0,
+        side: THREE.BackSide,
+        vertexColors: true,
+        // World-space clip (renderer.localClippingEnabled is on): keeps z < INNER_CLIP_Z only.
+        clippingPlanes: [new THREE.Plane(new THREE.Vector3(0, 0, -1), INNER_CLIP_Z)],
+      }),
       // Reveal depth pre-pass: writes only the NEAREST shell depth (after all opaque parts), so the
       // transparent front blends exactly one layer per pixel; concave groove / crater faces no longer
       // stack on top of each other in arbitrary triangle order. A small polygon offset pushes the
@@ -318,7 +331,11 @@ export function TranslationScene() {
       },
       inner: (rc: THREE.Raycaster, hits: THREE.Intersection[]) => {
         const o = innerRef.current
-        if (o && o.visible) THREE.Mesh.prototype.raycast.call(o, rc, hits)
+        if (!o || !o.visible) return
+        tmp.length = 0
+        THREE.Mesh.prototype.raycast.call(o, rc, tmp)
+        // Raycasts ignore clipping planes: drop hits on the clipped-away front of the wall.
+        for (const hit of tmp) if (hit.point.z < INNER_CLIP_Z) hits.push(hit)
       },
     }
   }, [reveal])
@@ -488,7 +505,8 @@ export function TranslationScene() {
         <mesh geometry={g.small} material={m.small} position={[0.1, -0.65, 0.05]} />
         {/* Order: opaque parts (small subunit, lobes, interior wall, tRNAs, mRNA) → shell depth pre-pass
             (renderOrder 3) → transparent shell colour (renderOrder 4, depth test LessEqual). The interior
-            wall is inset 1.5% so it never z-fights the shell at the silhouette. */}
+            wall is inset 1.5% so it never z-fights the shell at the silhouette, and clipped to the back
+            region so its groove-lip back faces never cover the tRNAs through the faded front. */}
         <mesh ref={innerRef} geometry={g.large} material={m.largeInner} position={[0.25, 1.35, -0.4]} scale={0.985} raycast={pick.inner} />
         <mesh ref={depthRef} geometry={g.large} material={m.largeDepth} position={[0.25, 1.35, -0.4]} renderOrder={3} raycast={noRaycast} />
         <mesh ref={shellRef} geometry={g.large} material={m.large} position={[0.25, 1.35, -0.4]} renderOrder={4} raycast={pick.shell} />
