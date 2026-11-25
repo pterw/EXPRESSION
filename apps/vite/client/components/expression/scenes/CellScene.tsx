@@ -3,9 +3,10 @@ import { useFrame, type ThreeEvent } from "@react-three/fiber"
 import * as THREE from "three"
 import { anchorRef, occluderRef, registerResolver, worldVisible, type Target } from "../labels"
 import { actions, store, useXState } from "../store"
-import { ease, seg } from "../timeline"
+import { seg } from "../timeline"
 import { hotspotHandlers, instancedTarget, lumenMaterial, mat, noRaycast, objectTarget, rng, roleMat, roleParams, smoothstep, type PickEvent } from "../three/helpers"
 import { MOLECULAR_COLORS as C } from "../three/visuals"
+import { cellTravel, setCellFollow } from "../message"
 import { buildCell, CENT, F, G, G_ROT, GOLGI_LIGHT, GOLGI_SCALE, MITO, MITO_K, MITO_SWAY, N, NUC_SHELL, PORE_PICK, TRAD, TSEG } from "./cellBuild"
 import { nearFade } from "./cellParts"
 
@@ -16,7 +17,6 @@ const UP = new THREE.Vector3(0, 1, 0)
 export function CellScene() {
   const visible = useXState((s) => s.chapter === IDX)
   const whole = useXState((s) => s.views[IDX] === "b")
-  const cytoOn = useXState((s) => s.cytoskeleton)
 
   const g = useMemo(() => buildCell(), [])
   // World-space copies of each mitochondrion's cut planes (updated every frame as they sway).
@@ -35,11 +35,6 @@ export function CellScene() {
       lyso: g.lysosomes.map(() => roleMat("membrane", "#A03F6C", { roughness: 0.48, clearcoat: 0.22, clearcoatRoughness: 0.3, vertexColors: true })),
       // Centrioles: clear gold, apart from the tan mitochondria (microtubule bundles: fibre-matte).
       centriole: roleMat("fibre", "#D2AE58", { roughness: 0.6 }),
-      // Cytoskeleton (toggle): fibre-matte. Microtubules cool grey-blue, microfilaments pale silver; the
-      // pericentriolar cloud is a faint gold haze around the centrioles that the filaments grow out of.
-      microtubule: roleMat("fibre", "#8FAFC8", { roughness: 0.7 }),
-      microfilament: roleMat("fibre", "#D3DBE3", { roughness: 0.72 }),
-      pcm: mat("#E2C98A", { roughness: 0.6, clearcoat: 0, sheen: 0, transparent: true, opacity: 0.32, depthWrite: false }),
       // Nuclear envelope: one continuous surface (leaflets, fusion rims, cut lip) coloured per vertex.
       nucleus: roleMat("membrane", "#ffffff", { roughness: 0.52, clearcoat: 0.12, side: THREE.DoubleSide, vertexColors: true, emissive: C.nucleus }),
       // Nuclear pore complexes: protein machinery (violet family), eightfold rings around open channels.
@@ -148,6 +143,18 @@ export function CellScene() {
     }
   }, [g])
 
+  // Guided journey camera follows the message's leading end along the same curve the scene draws.
+  useEffect(() => {
+    const q = new THREE.Vector3()
+    setCellFollow((f, out) => {
+      g.curve.getPointAt(f, q)
+      out[0] = q.x
+      out[1] = q.y
+      out[2] = q.z
+    })
+    return () => setCellFollow(null)
+  }, [g])
+
   // Selectable targets: live transforms for labels, focus and the single selection overlay.
   useEffect(() => {
     const cache = new Map<string, Target>()
@@ -240,7 +247,7 @@ export function CellScene() {
     if (s.chapter !== IDX) return
     const p = store.getProgress()
     // Overview preview of the journey: arrives at the ribosome by p = 0.72, then holds before the fade.
-    const f = ease(seg(p, 0.08, 0.72))
+    const f = cellTravel(p)
     threadRef.current?.geometry.setDrawRange(0, Math.floor(f * TSEG) * TRAD * 6)
     if (headRef.current) {
       headRef.current.visible = f > 0.002
@@ -258,6 +265,20 @@ export function CellScene() {
       grp.rotation.set(MITO[i].r[0], MITO[i].r[1] + Math.sin(time * 0.22 + i * 0.9) * MITO_SWAY.ry, MITO[i].r[2] + Math.sin(time * 0.3 + i) * MITO_SWAY.rz)
       grp.updateMatrixWorld()
       g.mito[i].planes.forEach((pl, k) => mitoClip[i][k].copy(pl).applyMatrix4(grp.matrixWorld))
+    })
+    // Lysosomes and free vesicles drift the same way, with smaller excursions (placement keeps a
+    // clearance margin larger than these amplitudes, so the drift never brings them into contact).
+    g.lysosomes.forEach((l, i) => {
+      const o = lysoRefs.current[i]
+      if (!o) return
+      o.position.set(l.p.x + Math.sin(time * 0.37 + i * 1.9) * 0.028, l.p.y + Math.sin(time * 0.29 + i * 2.7) * 0.032, l.p.z + Math.sin(time * 0.33 + i * 0.8) * 0.022)
+      o.rotation.set(Math.sin(time * 0.21 + i) * 0.25, Math.sin(time * 0.17 + i * 1.3) * 0.3, 0)
+    })
+    g.vesicles.forEach((v, i) => {
+      const o = vesicleRefs.current[i]
+      if (!o) return
+      const a = Math.min(0.02, v.s * 0.25)
+      o.position.set(v.p.x + Math.sin(time * 0.41 + i * 2.1) * a, v.p.y + Math.sin(time * 0.33 + i * 1.4) * a * 1.2, v.p.z + Math.sin(time * 0.38 + i * 0.6) * a)
     })
 
     // Highlight: hover/selection by exact instance + gentle narrative emphasis (nucleus, then ribosome).
@@ -298,7 +319,7 @@ export function CellScene() {
           sel.scale.setScalar(0.085)
           show = true
         } else if (id === "cell.vesicle" && i < g.vesicles.length) {
-          sel.position.copy(g.vesicles[i].p)
+          sel.position.copy(vesicleRefs.current[i]?.position ?? g.vesicles[i].p)
           sel.scale.setScalar(g.vesicles[i].s * 1.3)
           show = true
         } else if (id === "cell.ribosome") {
@@ -380,13 +401,6 @@ export function CellScene() {
         <mesh geometry={g.centriole} material={m.centriole} />
         <mesh geometry={g.centriole} material={m.centriole} position={[0.12, 0.12, 0]} rotation={[0, 0, Math.PI / 2]} />
         <mesh geometry={g.sphere} material={m.hit} scale={0.26} />
-      </group>
-
-      {/* Cytoskeleton (toggle, off by default): every filament grows out of the centrosome's cloud */}
-      <group visible={cytoOn}>
-        <mesh geometry={g.microtubules} material={m.microtubule} raycast={noRaycast} />
-        <mesh geometry={g.microfilaments} material={m.microfilament} raycast={noRaycast} />
-        <mesh geometry={g.pcm} material={m.pcm} position={CENT} renderOrder={2} raycast={noRaycast} />
       </group>
 
       {/* Lysosomes: small digestive vesicles */}

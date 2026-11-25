@@ -37,6 +37,13 @@ const LARGE_SPLIT = new THREE.Vector3(0.45, 1.5, -1.5)
 const SMALL_SPLIT = new THREE.Vector3(-0.1, -0.85, -0.75)
 /** Poly(A) tail beads after the last codon (same tail colour as processing / export). */
 const TAIL_N = 8
+/** Smooth surface bump towards unit direction d (for lobes fused into a subunit surface). */
+const lobe = (n: THREE.Vector3, d: THREE.Vector3, amp: number, w: number) => amp * Math.exp(-(1 - n.dot(d)) / w)
+const LOBE_CP = new THREE.Vector3(0.28, 0.88, -0.41).normalize()
+const LOBE_L = new THREE.Vector3(-0.97, 0.22, -0.1).normalize()
+const LOBE_P = new THREE.Vector3(0.99, 0.16, 0.04).normalize()
+const LOBE_HEAD = new THREE.Vector3(-0.97, -0.03, 0.23).normalize()
+const LOBE_PLAT = new THREE.Vector3(0.89, -0.23, -0.39).normalize()
 /** Reveal fades the front of the large subunit around this world z (soft gradient, per pixel). */
 const CUT_Z = -0.05
 /** Reveal: opacity of the front of the large subunit, and the soft band over which it fades. */
@@ -244,6 +251,8 @@ export function TranslationScene() {
     const largeShape = (n: THREE.Vector3) => {
       // Front groove for tRNA sites + a shallow crater at the exit tunnel mouth.
       let r = 1 - 0.07 * smoothstep(0.93, 0.995, n.dot(TUNNEL_DIR))
+      // Central protuberance and the two stalks grow out of the same surface (no separate, intersecting lobes).
+      r *= 1 + lobe(n, LOBE_CP, 0.3, 0.06) + lobe(n, LOBE_L, 0.24, 0.035) + lobe(n, LOBE_P, 0.18, 0.035)
       if (n.z > 0.05 && n.y < 0.4) {
         r *= 1 - 0.32 * smooth(clamp01((n.z - 0.05) / 0.6)) * smooth(clamp01((0.4 - n.y) / 0.8))
       }
@@ -252,12 +261,6 @@ export function TranslationScene() {
     const largeOpts = { detail: 14, scale: [1.75, 1.05, 1.45] as [number, number, number], amp: 0.12, freq: 1.9, seed: 21, shape: largeShape, cavity: 1.8 }
     return {
       large: blobGeometry(largeOpts),
-      // Distinct lobes: central protuberance + stalks on the large subunit; head + platform on the small.
-      cp: blobGeometry({ detail: 10, scale: [0.5, 0.45, 0.45], amp: 0.14, freq: 2.2, seed: 23, cavity: 1.6 }),
-      stalkL: blobGeometry({ detail: 8, scale: [0.32, 0.55, 0.3], amp: 0.15, freq: 2.4, seed: 24, cavity: 1.6 }),
-      stalkP: blobGeometry({ detail: 8, scale: [0.28, 0.45, 0.28], amp: 0.15, freq: 2.4, seed: 25, cavity: 1.6 }),
-      head: blobGeometry({ detail: 10, scale: [0.58, 0.46, 0.62], amp: 0.13, freq: 2.2, seed: 26, cavity: 1.6 }),
-      platform: blobGeometry({ detail: 8, scale: [0.48, 0.34, 0.5], amp: 0.14, freq: 2.3, seed: 27, cavity: 1.6 }),
       factor: blobGeometry({ detail: 8, scale: [0.24, 0.72, 0.24], amp: 0.12, freq: 2.2, seed: 28 }),
       small: blobGeometry({
         detail: 12,
@@ -266,7 +269,10 @@ export function TranslationScene() {
         freq: 2.1,
         seed: 22,
         cavity: 1.8,
-        shape: (n) => 1 - 0.12 * smooth(clamp01((n.y - 0.5) / 0.3)) * smooth(clamp01((0.35 - Math.abs(n.z)) / 0.2)),
+        // Head and platform are part of the same small-subunit surface.
+        shape: (n) =>
+          (1 - 0.12 * smooth(clamp01((n.y - 0.5) / 0.3)) * smooth(clamp01((0.35 - Math.abs(n.z)) / 0.2))) *
+          (1 + lobe(n, LOBE_HEAD, 0.16, 0.06) + lobe(n, LOBE_PLAT, 0.12, 0.05)),
       }),
       bead: new THREE.SphereGeometry(1, 24, 18),
       link: new THREE.CylinderGeometry(1, 1, 1, 10, 1),
@@ -556,8 +562,6 @@ export function TranslationScene() {
       <group {...h("tl.ribosome")}>
         <group ref={smallRef}>
           <mesh geometry={g.small} material={m.small} position={[0.1, -0.65, 0.05]} />
-          <mesh geometry={g.head} material={m.small} position={[-0.95, -0.66, 0.25]} />
-          <mesh geometry={g.platform} material={m.small} position={[1.1, -0.75, -0.3]} />
         </group>
         <group ref={largeRef}>
         {/* Order: opaque parts (small subunit, lobes, interior wall, tRNAs, mRNA) → shell depth pre-pass
@@ -567,9 +571,6 @@ export function TranslationScene() {
         <mesh ref={innerRef} geometry={g.large} material={m.largeInner} position={[0.25, 1.35, -0.4]} scale={0.985} raycast={pick.inner} />
         <mesh ref={depthRef} geometry={g.large} material={m.largeDepth} position={[0.25, 1.35, -0.4]} renderOrder={3} raycast={noRaycast} />
         <mesh ref={shellRef} geometry={g.large} material={m.large} position={[0.25, 1.35, -0.4]} renderOrder={4} raycast={pick.shell} />
-        <mesh geometry={g.cp} material={m.lobe} position={[0.7, 2.2, -0.95]} />
-        <mesh geometry={g.stalkL} material={m.lobe} position={[-1.55, 1.6, -0.55]} rotation={[0, 0, 0.5]} />
-        <mesh geometry={g.stalkP} material={m.lobe} position={[1.8, 1.5, -0.35]} rotation={[0, 0, -0.5]} />
         <object3D ref={anchorRef("tl.ribosome")} position={[0.3, 2.5, -0.4]} />
         </group>
       </group>

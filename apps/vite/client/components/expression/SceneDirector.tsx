@@ -3,7 +3,7 @@ import { useFrame, useThree } from "@react-three/fiber"
 import { OrbitControls } from "@react-three/drei"
 import * as THREE from "three"
 import { resolveTarget } from "./labels"
-import { store, useXState } from "./store"
+import { actions, store, useXState } from "./store"
 import { ease } from "./timeline"
 import { guidedShot } from "./message"
 
@@ -64,9 +64,9 @@ export function SceneDirector() {
   const moved = useRef(false)
   /**
    * Guided shots apply only during guided playback, and never after the user has orbited / zoomed or
-   * focused a structure in this chapter; that override lasts until Reset, Start or the next chapter.
+   * focused a structure in this chapter; that override (store.cameraFree, also the Follow toggle) lasts
+   * until Reset, Start, the toggle or the next chapter.
    */
-  const manual = useRef(false)
   const focusHold = useRef(false)
 
   const applyLimits = (d: number, p: Preset) => {
@@ -96,10 +96,7 @@ export function SceneDirector() {
     applyLimits(d, p)
     const { cameraKind, reducedMotion, selected, selectedInstance, guided, playing } = store.get()
     if (cameraKind === "focus") focusHold.current = true
-    else {
-      manual.current = false
-      focusHold.current = false
-    }
+    else focusHold.current = false
 
     if (cameraKind === "focus") {
       const t = selected ? resolveTarget(selected, selectedInstance) : undefined
@@ -130,10 +127,16 @@ export function SceneDirector() {
       c.update()
       return
     }
+    const guidedEntry = cameraKind === "chapter" && guided && playing
     if (cameraKind === "chapter") {
       // Starts slightly wide while the stage is still covered; the dolly-in outlasts the fade-in a little.
-      camera.position.copy(target).addScaledVector(dir, d * 1.15)
+      // During the journey it starts from the new chapter's opening guided shot (not the preset), so the
+      // camera never jumps back to the default frame and then swings over to the shot.
+      const shot = guidedEntry ? guidedShot(chapter, store.getProgress(), p.target) : null
+      if (shot) target.set(...shot.target)
+      camera.position.copy(target).addScaledVector(dir, d * (shot ? shot.k : 1) * 1.12)
       c.target.copy(target)
+      if (shot) pos.copy(target).addScaledVector(dir, d * shot.k)
     }
     tween.current = {
       fp: camera.position.clone(),
@@ -143,7 +146,7 @@ export function SceneDirector() {
       t0: performance.now(),
       // Autoplay gets a slower, calmer dolly between scenes.
       dur: cameraKind === "chapter" ? (guided && playing ? 2600 : 1150) : 700,
-      guided: cameraKind === "chapter" && guided && playing,
+      guided: guidedEntry,
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chapter, token])
@@ -179,7 +182,7 @@ export function SceneDirector() {
       // to the shot follow has no stop-and-restart (the old dolly settled on the preset, then the shot
       // lerp started pulling it elsewhere).
       const st0 = store.get()
-      if (tw.guided && st0.guided && st0.playing && !st0.reducedMotion && !manual.current && fit.current > 0) {
+      if (tw.guided && st0.guided && st0.playing && !st0.reducedMotion && !st0.cameraFree && fit.current > 0) {
         const pr = PRESETS[st0.chapter]
         const shot = guidedShot(st0.chapter, store.getProgress(), pr.target)
         if (shot) {
@@ -208,7 +211,7 @@ export function SceneDirector() {
     // a direct scrub never drifts the camera). Orbit direction is kept; only target and distance ease.
     const st = store.get()
     const p = PRESETS[st.chapter]
-    if (st.guided && st.playing && !st.reducedMotion && !manual.current && !focusHold.current && !dragging.current && fit.current > 0) {
+    if (st.guided && st.playing && !st.reducedMotion && !st.cameraFree && !focusHold.current && !dragging.current && fit.current > 0) {
       const shot = guidedShot(st.chapter, store.getProgress(), p.target)
       if (shot) {
         const k = 1 - Math.exp(-Math.min(0.1, dt) * 1.1)
@@ -245,7 +248,7 @@ export function SceneDirector() {
       onStart={() => {
         dragging.current = true
         moved.current = false
-        manual.current = true
+        actions.setCameraFree(true)
         tween.current = null
       }}
       onChange={() => {

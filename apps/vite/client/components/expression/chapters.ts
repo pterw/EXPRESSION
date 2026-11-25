@@ -64,7 +64,7 @@ export const CHAPTERS: Chapter[] = [
     scale: "Cell scale · µm · illustrative",
     copy: "Your DNA holds the instructions for making proteins, but it never leaves the nucleus. Instead, the cell makes a temporary copy of a gene, a messenger RNA, and sends it out to a ribosome, which reads it and builds the protein. Follow one message on that journey.",
     note: "Select any structure to learn what it does. Sizes are exaggerated so small parts stay visible.",
-    duration: 11,
+    duration: 16,
     views: ["Cutaway", "Translucent"],
     hotspots: [
       {

@@ -146,7 +146,7 @@ export function processingPhase(p: number): PrPhase {
     id,
     signals: easeOut(seg(p, 0.08, 0.13)),
     u1In: easeOut(seg(p, 0.09, 0.15)),
-    u1Out: ease(seg(p, 0.22, 0.29)),
+    u1Out: ease(seg(p, 0.235, 0.3)),
     u2: easeOut(seg(p, 0.13, 0.19)),
     body: easeOut(seg(p, 0.17, 0.22)),
     activate: bell(p, 0.24, 0.31),
@@ -174,6 +174,17 @@ export type ExPhaseId = "basket" | "channel" | "emerge" | "release" | "free"
 export const exportPhaseId = (p: number): ExPhaseId => (p < 0.065 ? "basket" : p < 0.35 ? "channel" : p < 0.52 ? "emerge" : p < 0.78 ? "release" : "free")
 
 /* ---------- guided camera shots (target + distance factor of the chapter fit) ---------- */
+/**
+ * Cell chapter: live position of the message's leading end at journey fraction f (registered by the
+ * cell scene, which owns the curve), so the guided camera can follow it out to the ribosome.
+ */
+let cellFollow: ((f: number, out: [number, number, number]) => void) | null = null
+export function setCellFollow(fn: typeof cellFollow) {
+  cellFollow = fn
+}
+/** Journey fraction of the cell-chapter message at progress p (shared by the scene and the camera). */
+export const cellTravel = (p: number) => ease(seg(p, 0.08, 0.72))
+const _follow: [number, number, number] = [0, 0, 0]
 export interface Shot {
   target: [number, number, number]
   k: number
@@ -186,6 +197,14 @@ const mix = (a: Shot, b: Shot, t: number): Shot => ({
 export function guidedShot(chapter: number, p: number, home: [number, number, number]): Shot | null {
   const base: Shot = { target: home, k: 1 }
   switch (chapter) {
+    case 0: {
+      if (!cellFollow) return null
+      // Ease in from the overview, then follow the message's leading end while slowly closing in, and
+      // hold on the ribosome it reaches.
+      cellFollow(cellTravel(p), _follow)
+      const follow: Shot = { target: [_follow[0], _follow[1], _follow[2]], k: lerp(0.95, 0.34, ease(seg(p, 0.1, 0.74))) }
+      return mix(base, follow, ease(seg(p, 0.02, 0.2)))
+    }
     case 1: {
       const tx = txPhase(p)
       const ex = lerp(-2.6, 2.6, tx.elong)

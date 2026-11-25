@@ -1,5 +1,5 @@
 import { Component, lazy, Suspense, useEffect, useState, type KeyboardEvent, type ReactNode } from "react"
-import { Network, RotateCcw, Tag } from "lucide-react"
+import { RotateCcw, Tag, Video } from "lucide-react"
 import { CHAPTERS, chapterLabels } from "./chapters"
 import { labelElRef, representative } from "./labels"
 import { actions, store, useProgress, useXState } from "./store"
@@ -125,7 +125,8 @@ export function Stage() {
   const chapter = useXState((s) => s.chapter)
   const view = useXState((s) => s.views[s.chapter])
   const labelsOn = useXState((s) => s.labels)
-  const cytoOn = useXState((s) => s.cytoskeleton)
+  const journey = useXState((s) => s.guided && s.playing)
+  const following = useXState((s) => !s.cameraFree)
   const exiting = useXState((s) => s.fading && s.playing)
   const [mode, setMode] = useState<"loading" | "ready" | "fallback">(() => (hasWebGL() ? "loading" : "fallback"))
   const ch = CHAPTERS[chapter]
@@ -224,15 +225,16 @@ export function Stage() {
                 </button>
               </div>
             )}
-            {ch.id === "cell" && (
+            {journey && (
               <button
                 type="button"
-                aria-pressed={cytoOn}
-                onClick={actions.toggleCytoskeleton}
+                aria-pressed={following}
+                onClick={() => actions.setCameraFree(following)}
+                title={following ? "The camera follows the message. Click, or drag the model, to explore freely." : "Click to let the camera follow the message again."}
                 className="pointer-events-auto flex min-h-10 items-center gap-ds-xs rounded-lg border border-border bg-background px-ds-md font-label text-label font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-pressed:border-muted-foreground aria-pressed:text-foreground"
               >
-                <Network className="size-4" aria-hidden />
-                Cytoskeleton
+                <Video className="size-4" aria-hidden />
+                Follow
               </button>
             )}
             <button

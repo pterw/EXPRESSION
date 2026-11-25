@@ -10,8 +10,8 @@ export interface XState {
   guided: boolean
   views: ViewMode[]
   labels: boolean
-  /** Cell chapter: show the cytoskeleton (microtubules + microfilaments). Off by default. */
-  cytoskeleton: boolean
+  /** Guided journey camera unlocked by the user (orbit / zoom or the Follow toggle); reset per chapter. */
+  cameraFree: boolean
   /** Structure type id (metadata lookup). */
   selected: string | null
   /** Specific instance of that type, e.g. "2" for the third mitochondrion; null for single structures. */
@@ -37,7 +37,7 @@ let state: XState = {
   // Reveal by default for the two molecular close-ups; a user's choice is kept on revisit.
   views: CHAPTERS.map((c): ViewMode => (c.id === "transcription" || c.id === "translation" ? "b" : "a")),
   labels: true,
-  cytoskeleton: false,
+  cameraFree: false,
   selected: null,
   selectedInstance: null,
   hovered: null,
@@ -99,6 +99,7 @@ function enterChapter(i: number, patch: Partial<XState>) {
     hoveredInstance: null,
     cameraToken: state.cameraToken + 1,
     cameraKind: "chapter",
+    cameraFree: false,
     fading: false,
     ...patch,
   })
@@ -149,8 +150,8 @@ export const actions = {
   toggleLabels() {
     set({ labels: !state.labels })
   },
-  toggleCytoskeleton() {
-    set({ cytoskeleton: !state.cytoskeleton })
+  setCameraFree(v: boolean) {
+    if (state.cameraFree !== v) set({ cameraFree: v })
   },
   /** Selection never changes progress or chapter. */
   select(id: string | null, instanceKey: string | null = null) {
@@ -177,7 +178,7 @@ export const actions = {
     set({ cameraToken: state.cameraToken + 1, cameraKind: "focus" })
   },
   resetCamera() {
-    set({ cameraToken: state.cameraToken + 1, cameraKind: "reset" })
+    set({ cameraToken: state.cameraToken + 1, cameraKind: "reset", cameraFree: false })
   },
   setLive3d(v: boolean) {
     if (state.live3d !== v) set({ live3d: v })

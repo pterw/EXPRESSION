@@ -236,9 +236,11 @@ export function ProcessingScene() {
     // Activation: U1 leaves and the machine rearranges BEFORE catalysis; U1 is never part of the active state.
     const u1 = u1Ref.current
     if (u1) {
-      u1.position.copy(beads[0]).add(L.set(-0.05, 0.05, -0.24)).add(P.set(-0.6, 1.0, 0.7).multiplyScalar(ph.u1Out))
+      // U1 lets go of the 5′ site only once the full machine has assembled (activation, before cut 1):
+      // it stays solid while it clearly drifts away, fading only at the end of its exit.
+      u1.position.copy(beads[0]).add(L.set(-0.05, 0.05, -0.24)).add(P.set(-0.9, 1.5, 0.9).multiplyScalar(ph.u1Out))
       u1.scale.setScalar(Math.max(0.001, ph.u1In))
-      m.u1.opacity = ph.u1In * (1 - ph.u1Out)
+      m.u1.opacity = ph.u1In * (1 - seg(ph.u1Out, 0.55, 1))
       m.u1.depthWrite = m.u1.opacity > 0.9
       u1.visible = m.u1.opacity > 0.01
     }
