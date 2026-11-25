@@ -223,15 +223,19 @@ export const ER_TAPER = 0.16
 /**
  * Flat body, rounded (slightly dilated) margins — the cross-section of an ER cisterna. Band widths and
  * margins are the same everywhere; the free margin is sheathed by the smooth ER's rim tube (buildCell).
+ * The attached end has no rounded lip: it is buried inside the nuclear envelope (the ER lumen is
+ * continuous with the perinuclear space) and flares gently where it emerges, like a fillet, so the
+ * sheet grows out of the outer nuclear membrane instead of butting against it.
  */
 export function erProfile(u: number, v: number) {
   const e = erPath(u)
   const w = ER_T * 1.4
-  const du = Math.min(e.s, ER_LEN - e.s) / w
+  const du = (ER_LEN - e.s) / w
   const dv = (Math.min(v, 1 - v) * e.H) / w
   const q = Math.min(1, Math.hypot(Math.max(0, 1 - du), Math.max(0, 1 - dv)))
   const edge = Math.sqrt(Math.max(0, 1 - q * q))
-  return edge * (1 + 0.3 * (1 - smoothstep(1, 3.5, Math.min(du, dv))))
+  const fillet = 1 + 0.45 * smoothstep(0, 0.05, e.s) * (1 - smoothstep(0.05, 0.32, e.s))
+  return edge * fillet * (1 + 0.3 * (1 - smoothstep(1, 3.5, Math.min(du, dv))))
 }
 /** Clusters samples near the sheet margins so the rounded rims stay smooth. */
 const remap = (t: number) => t - (0.85 * Math.sin(2 * Math.PI * t)) / (2 * Math.PI)
@@ -741,49 +745,99 @@ export function buildCell() {
   const Pv = V()
   const Nn = V()
   const riboFree = (p: V3) => ribos.every((q) => q.distanceTo(p) > 0.11)
-  // Rough ER: even studding — every face (4 cisternae × outer / inner side) gets a quota in proportion
-  // to its area, so the outer face is as dense as the inner ones. Free of the smooth-ER mesh above it.
-  const RIBO_BOUND = 170
-  const faceArea = ER_LAYERS.map((L) => Math.abs(L.a1 - L.a0) * L.R * L.H)
-  const areaSum = faceArea.reduce((s, x) => s + x, 0)
+  // Rough ER: even studding — every face (4 cisternae × outer / inner side) and the convex side of
+  // every fold gets a quota in proportion to its area, right up to the folds. Free of the smooth-ER mesh.
+  const RIBO_BOUND = 145
+  const TURN_RHO = (ER_LAYERS[1].R - ER_LAYERS[0].R) / 2
+  const faceArea = ER_LAYERS.map((L) => Math.abs(L.a1 - L.a0) * L.R * L.H * 2)
+  const turnArea = ER_LAYERS.slice(0, -1).map((L, k) => Math.PI * TURN_RHO * ((L.H + ER_LAYERS[k + 1].H) / 2) * 1.5)
+  const areaSum = [...faceArea, ...turnArea].reduce((s, x) => s + x, 0)
   const quota = faceArea.map((x) => Math.round((RIBO_BOUND * x) / areaSum / 2))
+  const turnQuota = turnArea.map((x) => Math.max(3, Math.round((RIBO_BOUND * x) / areaSum)))
   const faceCount = ER_LAYERS.map(() => [0, 0])
-  for (let tries = 0; tries < 30000 && ribos.length < RIBO_BOUND; tries++) {
+  const turnCount = turnArea.map(() => 0)
+  const Pa = V()
+  const Pb = V()
+  for (let tries = 0; tries < 40000 && ribos.length < RIBO_BOUND; tries++) {
     const u = r()
     const e = erPath(u)
-    if (e.layer < 0 || e.s < ER_ATTACH + 0.1 || e.s - e.s0 < 0.1 || e.s1 - e.s < 0.1 || ER_LEN - e.s < ER_TAPER) continue
+    if (e.s < ER_ATTACH + 0.1 || ER_LEN - e.s < ER_TAPER) continue
+    const turn = e.layer < 0
     const layer = e.layer
-    const fc = faceCount[layer]
-    if (fc[0] >= quota[layer] && fc[1] >= quota[layer]) continue
+    let tk = -1
+    if (turn) {
+      let bd = Infinity
+      for (let k = 0; k < ER_LAYERS.length - 1; k++) {
+        const dd = Math.abs(e.a - ER_LAYERS[k].a1)
+        if (dd < bd) {
+          bd = dd
+          tk = k
+        }
+      }
+      if (turnCount[tk] >= turnQuota[tk]) continue
+    } else {
+      if (e.s - e.s0 < 0.03 || e.s1 - e.s < 0.03) continue
+      if (faceCount[layer][0] >= quota[layer] && faceCount[layer][1] >= quota[layer]) continue
+    }
     const v = 0.12 + r() * 0.76
     erMid(u, v, P)
     erMid(Math.min(1, u + 0.0015), v, Pu).sub(P)
     erMid(u, v + 0.004, Pv).sub(P)
     Nn.crossVectors(Pu, Pv).normalize()
-    if (Nn.x * P.x + Nn.z * P.z < 0) Nn.negate() // Nn now points outwards (away from the nucleus)
-    // The side lagging behind its quota is placed first.
-    const faceSide = fc[0] >= quota[layer] ? 1 : fc[1] >= quota[layer] ? 0 : fc[0] <= fc[1] ? 0 : 1
-    const side = faceSide === 0 ? 1 : -1
+    let faceSide = 0
+    if (turn) {
+      // Convex (outer) side of the fold: opposite the path's curvature vector.
+      const dq = 0.05 / ER_Q
+      erMid(u - dq, v, Pa)
+      erMid(u + dq, v, Pb)
+      const cx = Pa.x + Pb.x - 2 * P.x
+      const cz = Pa.z + Pb.z - 2 * P.z
+      if (Nn.x * cx + Nn.z * cz > 0) Nn.negate()
+    } else {
+      if (Nn.x * P.x + Nn.z * P.z < 0) Nn.negate() // Nn now points outwards (away from the nucleus)
+      const fc = faceCount[layer]
+      // The side lagging behind its quota is placed first.
+      faceSide = fc[0] >= quota[layer] ? 1 : fc[1] >= quota[layer] ? 0 : fc[0] <= fc[1] ? 0 : 1
+      if (faceSide === 1) Nn.negate()
+    }
     const s = 0.036 + r() * 0.008
-    const n = Nn.clone().multiplyScalar(side)
+    const n = Nn.clone()
     const q = P.clone().addScaledVector(n, ER_T * erProfile(u, v) + s * 1.0).add(N)
     const rq = Math.hypot(q.x - N.x, q.z - N.z)
-    if (ER_LAYERS.some((L, j) => j !== layer && Math.abs(rq - L.R) < ER_T * 1.35 + s + 0.03)) continue
+    if (!turn && ER_LAYERS.some((L, j) => j !== layer && Math.abs(rq - L.R) < ER_T * 1.35 + s + 0.03)) continue
     if (q.distanceTo(N) < 1.5 + s) continue
     if (!riboFree(q) || clearance(q, ["er"]) < s + 0.02) continue
     ribos.push(q)
     riboS.push(s)
     riboN.push(n)
-    fc[faceSide]++
+    if (turn) turnCount[tk]++
+    else faceCount[layer][faceSide]++
   }
   const nBound = ribos.length
-  // Free ribosomes: another 15% fewer (41 → 35).
-  for (let guard = 0; ribos.length < nBound + 35 && guard < 8000; guard++) {
-    const p = V((r() * 2 - 1) * MEM[0], (r() * 2 - 1) * MEM[1], (r() * 2 - 1) * MEM[2])
-    const s = 0.036 + r() * 0.008
-    if (!contained(p, s * 1.2) || clearance(p) < 0.08 || !riboFree(p)) continue
-    ribos.push(p)
-    riboS.push(s)
+  // Free ribosomes (35): best-candidate sampling — each one goes to the open-cytoplasm spot farthest from
+  // those already placed, kept away from the membrane and the Golgi, so they spread evenly.
+  const golgiKeep = golgi.geo.boundingSphere!.radius * GOLGI_SCALE + 0.35
+  for (let k = 0; k < 35; k++) {
+    let best: V3 | null = null
+    let bestD = -1
+    let bestS = 0
+    for (let c = 0, valid = 0; c < 6000 && valid < 30; c++) {
+      const p = V((r() * 2 - 1) * MEM[0], (r() * 2 - 1) * MEM[1], (r() * 2 - 1) * MEM[2])
+      const s = 0.036 + r() * 0.008
+      if (memFrac(p) > 0.8 || !contained(p, s * 1.2)) continue
+      if (clearance(p) < 0.12 || p.distanceTo(golgiCenter) < golgiKeep || !riboFree(p)) continue
+      valid++
+      let d = Infinity
+      for (let i = nBound; i < ribos.length; i++) d = Math.min(d, ribos[i].distanceTo(p))
+      if (d > bestD) {
+        bestD = d
+        best = p
+        bestS = s
+      }
+    }
+    if (!best) break
+    ribos.push(best)
+    riboS.push(bestS)
     riboN.push(null)
   }
 
@@ -926,7 +980,7 @@ export function buildCell() {
       `Smooth ER: ${serNodes} junctions, ${serEdges} tubules, ${serHairpins} hairpin folds from the sheet rim, ${serTips} free tips, ${buds.length} buds; max tubule radius ${serMaxR.toFixed(3)} (rim = sheet margin ${(ER_T * 1.22).toFixed(3)}).`,
       `Message source: pore ${msgPore}; curve starts ${curve.getPointAt(0).distanceTo(pO).toFixed(3)} inside its channel (thread radius there ${(MSG_R * 0.42).toFixed(3)} < channel ${channelR.toFixed(3)}).`,
       `Golgi: scale ${GOLGI_SCALE}, clearance radius ${(golgi.geo.boundingSphere!.radius * GOLGI_SCALE).toFixed(2)}, distance to nucleus centre ${golgiCenter.distanceTo(N).toFixed(2)}.`,
-      `Ribosomes: ${nBound} ER-bound (normal-aligned; per cisterna outer/inner ${faceCount.map((f) => f.join("/")).join(", ")}), ${ribos.length - nBound} free; objects breaching the membrane by extent: ${outside}.`,
+      `Ribosomes: ${nBound} ER-bound (normal-aligned; per cisterna outer/inner ${faceCount.map((f) => f.join("/")).join(", ")}; folds ${turnCount.join("/")}), ${ribos.length - nBound} free; objects breaching the membrane by extent: ${outside}.`,
       `Vesicles ${vesicles.length}, lysosomes ${lysosomes.length}. Mitochondria envelope DRIFT = ${DRIFT.toFixed(3)}.`,
       `Build time ${(performance.now() - t0).toFixed(0)} ms.`,
     ])
