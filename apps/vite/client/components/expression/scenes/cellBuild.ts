@@ -574,8 +574,12 @@ export function buildCell() {
     }
     return best
   }
-  /** Point on the hugging surface: just outside the outermost cisterna at angle a, band fraction v. */
-  const HUG = ER_T * 1.35 + SER_R + 0.045
+  /**
+   * Point on the hugging surface: outside the outermost cisterna at angle a, band fraction v. The network
+   * floats a ribosome's height above the sheet, so the outer face stays as studded as the inner faces
+   * with the bound ribosomes sitting beneath the mesh instead of colliding with it.
+   */
+  const HUG = ER_T * 1.3 + 0.088 + SER_R + 0.022
   const hug = (a: number, v: number, extra = 0) => {
     const p = erMid(uAt(3, a), v, V())
     return p.addScaledVector(V(p.x, 0, p.z).normalize(), HUG + extra)
@@ -737,19 +741,29 @@ export function buildCell() {
   const Pv = V()
   const Nn = V()
   const riboFree = (p: V3) => ribos.every((q) => q.distanceTo(p) > 0.11)
-  // Densely studded rough ER: ribosomes on both cytosolic faces of every cisterna (in the gaps of the
-  // smooth-ER mesh on the outer face).
-  for (let tries = 0; tries < 16000 && ribos.length < 170; tries++) {
+  // Rough ER: even studding — every face (4 cisternae × outer / inner side) gets a quota in proportion
+  // to its area, so the outer face is as dense as the inner ones. Free of the smooth-ER mesh above it.
+  const RIBO_BOUND = 170
+  const faceArea = ER_LAYERS.map((L) => Math.abs(L.a1 - L.a0) * L.R * L.H)
+  const areaSum = faceArea.reduce((s, x) => s + x, 0)
+  const quota = faceArea.map((x) => Math.round((RIBO_BOUND * x) / areaSum / 2))
+  const faceCount = ER_LAYERS.map(() => [0, 0])
+  for (let tries = 0; tries < 30000 && ribos.length < RIBO_BOUND; tries++) {
     const u = r()
     const e = erPath(u)
     if (e.layer < 0 || e.s < ER_ATTACH + 0.1 || e.s - e.s0 < 0.1 || e.s1 - e.s < 0.1 || ER_LEN - e.s < ER_TAPER) continue
     const layer = e.layer
+    const fc = faceCount[layer]
+    if (fc[0] >= quota[layer] && fc[1] >= quota[layer]) continue
     const v = 0.12 + r() * 0.76
     erMid(u, v, P)
     erMid(Math.min(1, u + 0.0015), v, Pu).sub(P)
     erMid(u, v + 0.004, Pv).sub(P)
     Nn.crossVectors(Pu, Pv).normalize()
-    const side = r() > 0.5 ? 1 : -1
+    if (Nn.x * P.x + Nn.z * P.z < 0) Nn.negate() // Nn now points outwards (away from the nucleus)
+    // The side lagging behind its quota is placed first.
+    const faceSide = fc[0] >= quota[layer] ? 1 : fc[1] >= quota[layer] ? 0 : fc[0] <= fc[1] ? 0 : 1
+    const side = faceSide === 0 ? 1 : -1
     const s = 0.036 + r() * 0.008
     const n = Nn.clone().multiplyScalar(side)
     const q = P.clone().addScaledVector(n, ER_T * erProfile(u, v) + s * 1.0).add(N)
@@ -760,10 +774,11 @@ export function buildCell() {
     ribos.push(q)
     riboS.push(s)
     riboN.push(n)
+    fc[faceSide]++
   }
   const nBound = ribos.length
-  // Free ribosomes: 15% fewer than before (48 → 41).
-  for (let guard = 0; ribos.length < nBound + 41 && guard < 8000; guard++) {
+  // Free ribosomes: another 15% fewer (41 → 35).
+  for (let guard = 0; ribos.length < nBound + 35 && guard < 8000; guard++) {
     const p = V((r() * 2 - 1) * MEM[0], (r() * 2 - 1) * MEM[1], (r() * 2 - 1) * MEM[2])
     const s = 0.036 + r() * 0.008
     if (!contained(p, s * 1.2) || clearance(p) < 0.08 || !riboFree(p)) continue
@@ -911,7 +926,7 @@ export function buildCell() {
       `Smooth ER: ${serNodes} junctions, ${serEdges} tubules, ${serHairpins} hairpin folds from the sheet rim, ${serTips} free tips, ${buds.length} buds; max tubule radius ${serMaxR.toFixed(3)} (rim = sheet margin ${(ER_T * 1.22).toFixed(3)}).`,
       `Message source: pore ${msgPore}; curve starts ${curve.getPointAt(0).distanceTo(pO).toFixed(3)} inside its channel (thread radius there ${(MSG_R * 0.42).toFixed(3)} < channel ${channelR.toFixed(3)}).`,
       `Golgi: scale ${GOLGI_SCALE}, clearance radius ${(golgi.geo.boundingSphere!.radius * GOLGI_SCALE).toFixed(2)}, distance to nucleus centre ${golgiCenter.distanceTo(N).toFixed(2)}.`,
-      `Ribosomes: ${nBound} ER-bound (normal-aligned), ${ribos.length - nBound} free; objects breaching the membrane by extent: ${outside}.`,
+      `Ribosomes: ${nBound} ER-bound (normal-aligned; per cisterna outer/inner ${faceCount.map((f) => f.join("/")).join(", ")}), ${ribos.length - nBound} free; objects breaching the membrane by extent: ${outside}.`,
       `Vesicles ${vesicles.length}, lysosomes ${lysosomes.length}. Mitochondria envelope DRIFT = ${DRIFT.toFixed(3)}.`,
       `Build time ${(performance.now() - t0).toFixed(0)} ms.`,
     ])
