@@ -5,7 +5,7 @@ import { anchorRef } from "../labels"
 import { store, useXState } from "../store"
 import { clamp01, easeOut, lerp } from "../timeline"
 import { exportTravel, MESSAGE } from "../message"
-import { blobGeometry, hotspotHandlers, rng, roleMat, sphereMatrix, tube, useHighlight } from "../three/helpers"
+import { blobGeometry, cylinderMatrix, hotspotHandlers, rng, roleMat, sphereMatrix, tube, useHighlight } from "../three/helpers"
 import { MOLECULAR_COLORS as C } from "../three/visuals"
 
 const IDX = 3
@@ -206,6 +206,7 @@ export function ExportScene() {
       ),
       basketRing: new THREE.TorusGeometry(0.45, 0.05, 12, 64),
       bead: new THREE.SphereGeometry(1, 22, 16),
+      link: new THREE.CylinderGeometry(1, 1, 1, 10, 1),
       carrier: blobGeometry({ detail: 8, scale: [0.25, 0.19, 0.22], amp: 0.16, freq: 2.6, seed: 41 }),
     }
   }, [])
@@ -216,7 +217,8 @@ export function ExportScene() {
       // Cut face: a deeper tone so the phospholipid heads and tails read clearly on it.
       cut: roleMat("lipid", "#56788A", { roughness: 0.75, side: THREE.DoubleSide }),
       // Hydrophilic heads (aqueous faces) and hydrophobic tails (bilayer core) in distinct colours.
-      lipidHead: roleMat("lipid", "#6BB5C5", { roughness: 0.5 }),
+      // Lipid heads in the membrane (green-teal) family, so they no longer read as DNA cyan.
+      lipidHead: roleMat("lipid", "#8FC1AE", { roughness: 0.5 }),
       lipidTail: roleMat("lipid", "#D6B176", { roughness: 0.62 }),
       ring: roleMat("protein", C.machineryAlt, { roughness: 0.6 }),
       strand: roleMat("fibre", C.machinery, { roughness: 0.66 }),
@@ -236,6 +238,8 @@ export function ExportScene() {
 
   const rnaRef = useRef<THREE.InstancedMesh>(null)
   const tailRef = useRef<THREE.InstancedMesh>(null)
+  const linkRef = useRef<THREE.InstancedMesh>(null)
+  const tailLinkRef = useRef<THREE.InstancedMesh>(null)
   const capRef = useRef<THREE.Group>(null)
   const carrierRefs = useRef<(THREE.Mesh | null)[]>([])
   const filamentRefs = useRef<(THREE.Mesh | null)[]>([])
@@ -303,6 +307,20 @@ export function ExportScene() {
     }
     rn.instanceMatrix.needsUpdate = true
     tl.instanceMatrix.needsUpdate = true
+    // Continuous backbone (same treatment as transcription / processing / translation).
+    const lk = linkRef.current
+    const tk = tailLinkRef.current
+    if (lk && tk) {
+      for (let i = 0; i < NB - 1; i++) {
+        const on = positions[i].y > -40 && positions[i + 1].y > -40
+        const tailSeg = i >= NB - TAIL - 1
+        const mx = on ? cylinderMatrix(positions[i], positions[i + 1], tailSeg ? 0.03 : 0.035, M) : M.makeScale(0, 0, 0)
+        if (tailSeg) tk.setMatrixAt(i - (NB - TAIL - 1), mx)
+        else lk.setMatrixAt(i, mx)
+      }
+      lk.instanceMatrix.needsUpdate = true
+      tk.instanceMatrix.needsUpdate = true
+    }
 
     const cap = capRef.current
     if (cap) {
@@ -410,6 +428,8 @@ export function ExportScene() {
       <group {...h("ex.mrna")}>
         <instancedMesh ref={rnaRef} args={[g.bead, m.rna, NB - TAIL]} frustumCulled={false} />
         <instancedMesh ref={tailRef} args={[g.bead, m.tail, TAIL]} frustumCulled={false} />
+        <instancedMesh ref={linkRef} args={[g.link, m.rna, NB - TAIL - 1]} frustumCulled={false} />
+        <instancedMesh ref={tailLinkRef} args={[g.link, m.tail, TAIL]} frustumCulled={false} />
         <group ref={capRef}>
           <mesh geometry={g.capDome} material={m.capM} />
         </group>

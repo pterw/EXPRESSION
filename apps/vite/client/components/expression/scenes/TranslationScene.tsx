@@ -269,14 +269,17 @@ export function TranslationScene() {
       largeInner: roleMat("protein", "#77749E", { roughness: 0.75, clearcoat: 0, side: THREE.BackSide, vertexColors: true }),
       // Reveal depth pre-pass: writes only the NEAREST shell depth (after all opaque parts), so the
       // transparent front blends exactly one layer per pixel; concave groove / crater faces no longer
-      // stack on top of each other in arbitrary triangle order.
-      largeDepth: new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: true, transparent: true }),
+      // stack on top of each other in arbitrary triangle order. A small polygon offset pushes the
+      // pre-pass depth fractionally back so the colour pass (LessEqual) always passes on that layer.
+      largeDepth: new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: true, transparent: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
       // Side / back lobes stay opaque in both modes: they never cover the A/P/E sites, and keeping them
       // out of the transparent pass removes the lobe-vs-body sorting and self-occlusion artefacts.
       lobe: roleMat("protein", C.machineryAlt, { roughness: 0.56, vertexColors: true }),
       bond: roleMat("protein", C.peptide, { roughness: 0.55, emissiveIntensity: 0.03 }),
       coding: roleMat("nucleic", C.rna, { roughness: 0.44, emissiveIntensity: 0.06 }),
-      utr: roleMat("nucleic", "#B98E5C", { roughness: 0.54, emissiveIntensity: 0.03 }),
+      // Same message as in export: the non-coding regions keep the RNA amber (slightly smaller beads)
+      // rather than switching to a different hue at the chapter cut.
+      utr: roleMat("nucleic", C.rna, { roughness: 0.5, emissiveIntensity: 0.03 }),
       trna: roleMat("nucleic", "#ffffff", { roughness: 0.5, clearcoat: 0.12, vertexColors: true, emissive: C.trna }),
       peptide: roleMat("protein", C.peptide, { roughness: 0.5, emissiveIntensity: 0.04 }),
       factor: roleMat("protein", "#C9B6DD", { roughness: 0.6 }),
@@ -298,19 +301,24 @@ export function TranslationScene() {
   const factorAnchor = useRef<THREE.Object3D>(null)
   const innerRef = useRef<THREE.Mesh>(null)
   const depthRef = useRef<THREE.Mesh>(null)
+  const shellRef = useRef<THREE.Mesh>(null)
+  const linkRef = useRef<THREE.InstancedMesh>(null)
   // Picking follows what is visible: in Reveal, hits on the faded front (world z beyond the cut band)
   // pass through to the tRNAs / mRNA inside; the opaque back and the interior wall stay selectable.
   const pick = useMemo(() => {
     const tmp: THREE.Intersection[] = []
     return {
-      shell(this: THREE.Mesh, rc: THREE.Raycaster, hits: THREE.Intersection[]) {
+      shell: (rc: THREE.Raycaster, hits: THREE.Intersection[]) => {
+        const o = shellRef.current
+        if (!o) return
         tmp.length = 0
-        THREE.Mesh.prototype.raycast.call(this, rc, tmp)
+        THREE.Mesh.prototype.raycast.call(o, rc, tmp)
         const see = reveal.u.uFront.value < 0.6
         for (const hit of tmp) if (!see || hit.point.z < CUT_Z) hits.push(hit)
       },
-      inner(this: THREE.Mesh, rc: THREE.Raycaster, hits: THREE.Intersection[]) {
-        if (this.visible) THREE.Mesh.prototype.raycast.call(this, rc, hits)
+      inner: (rc: THREE.Raycaster, hits: THREE.Intersection[]) => {
+        const o = innerRef.current
+        if (o && o.visible) THREE.Mesh.prototype.raycast.call(o, rc, hits)
       },
     }
   }, [reveal])
@@ -343,14 +351,20 @@ export function TranslationScene() {
     // mRNA slides 5′→3′ through the ribosome one codon per translocation.
     let ci = 0
     let ui = 0
+    let li = 0
+    const lk = linkRef.current
     for (let c = C0; c <= C1; c++) {
       for (let k = 0; k < 3; k++) {
         const x = (c - shift) * CW + (k - 1) * 0.2
         P.set(x, mrnaY(x), 0.18 + mrnaY(x * 1.3) * 0.6)
         if (c >= 0 && c <= 5) cod.setMatrixAt(ci++, sphereMatrix(P, 0.1, M))
         else utr.setMatrixAt(ui++, sphereMatrix(P, 0.09, M))
+        // Continuous backbone, as in the earlier chapters' strands.
+        if (lk && (c > C0 || k > 0)) lk.setMatrixAt(li++, cylinderMatrix(B, P, 0.035, M))
+        B.copy(P)
       }
     }
+    if (lk) lk.instanceMatrix.needsUpdate = true
     cod.instanceMatrix.needsUpdate = true
     utr.instanceMatrix.needsUpdate = true
 
@@ -477,7 +491,7 @@ export function TranslationScene() {
             wall is inset 1.5% so it never z-fights the shell at the silhouette. */}
         <mesh ref={innerRef} geometry={g.large} material={m.largeInner} position={[0.25, 1.35, -0.4]} scale={0.985} raycast={pick.inner} />
         <mesh ref={depthRef} geometry={g.large} material={m.largeDepth} position={[0.25, 1.35, -0.4]} renderOrder={3} raycast={noRaycast} />
-        <mesh geometry={g.large} material={m.large} position={[0.25, 1.35, -0.4]} renderOrder={4} raycast={pick.shell} />
+        <mesh ref={shellRef} geometry={g.large} material={m.large} position={[0.25, 1.35, -0.4]} renderOrder={4} raycast={pick.shell} />
         <mesh geometry={g.cp} material={m.lobe} position={[0.7, 2.2, -0.95]} />
         <mesh geometry={g.stalkL} material={m.lobe} position={[-1.55, 1.6, -0.55]} rotation={[0, 0, 0.5]} />
         <mesh geometry={g.stalkP} material={m.lobe} position={[1.8, 1.5, -0.35]} rotation={[0, 0, -0.5]} />
@@ -492,6 +506,7 @@ export function TranslationScene() {
       <group {...h("tl.mrna")}>
         <instancedMesh ref={codingRef} args={[g.bead, m.coding, 18]} frustumCulled={false} />
         <instancedMesh ref={utrRef} args={[g.bead, m.utr, (C1 - C0 + 1 - 6) * 3]} frustumCulled={false} />
+        <instancedMesh ref={linkRef} args={[g.link, m.coding, (C1 - C0 + 1) * 3 - 1]} frustumCulled={false} />
       </group>
 
       {trnas.map((j) => (

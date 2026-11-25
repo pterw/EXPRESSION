@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ElementRef } from "react"
+import { useEffect, useLayoutEffect, useRef, type ElementRef } from "react"
 import { useFrame, useThree } from "@react-three/fiber"
 import { OrbitControls } from "@react-three/drei"
 import * as THREE from "three"
@@ -40,6 +40,8 @@ interface Tween {
   tt: THREE.Vector3
   t0: number
   dur: number
+  /** Chapter-entry dolly during guided playback: its end pose tracks the live guided shot. */
+  guided?: boolean
 }
 
 const _offA = new THREE.Vector3()
@@ -83,7 +85,9 @@ export function SceneDirector() {
   }
 
   // Chapter change / reset / focus. The latest token always wins and replaces any tween.
-  useEffect(() => {
+  // Layout effect: the new chapter's camera is set before its first frame renders (no one-frame flash
+  // of the new scene through the previous chapter's camera).
+  useLayoutEffect(() => {
     const c = ctl.current
     if (!c) return
     const p = PRESETS[chapter]
@@ -139,6 +143,7 @@ export function SceneDirector() {
       t0: performance.now(),
       // Autoplay gets a slower, calmer dolly between scenes.
       dur: cameraKind === "chapter" ? (guided && playing ? 2600 : 1150) : 700,
+      guided: cameraKind === "chapter" && guided && playing,
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chapter, token])
@@ -170,6 +175,19 @@ export function SceneDirector() {
     if (!c) return
     const tw = tween.current
     if (tw) {
+      // Guided entry dolly lands exactly on the current guided shot, so the hand-over from the tween
+      // to the shot follow has no stop-and-restart (the old dolly settled on the preset, then the shot
+      // lerp started pulling it elsewhere).
+      const st0 = store.get()
+      if (tw.guided && st0.guided && st0.playing && !st0.reducedMotion && !manual.current && fit.current > 0) {
+        const pr = PRESETS[st0.chapter]
+        const shot = guidedShot(st0.chapter, store.getProgress(), pr.target)
+        if (shot) {
+          tw.tt.set(...shot.target)
+          _home.set(...pr.dir).normalize()
+          tw.tp.copy(tw.tt).addScaledVector(_home, fit.current * shot.k)
+        }
+      }
       const t = Math.min(1, (performance.now() - tw.t0) / tw.dur)
       const e = ease(t)
       _offA.subVectors(tw.fp, tw.ft)
