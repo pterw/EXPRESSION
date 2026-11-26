@@ -129,7 +129,11 @@ function applyPalette(mode: PaletteMode) {
 }
 // Subscribed at module load, before any React consumer, so values are swapped before re-render.
 applyPalette(getPaletteMode())
-subscribePaletteMode(() => applyPalette(getPaletteMode()))
+subscribePaletteMode(() => {
+  applyPalette(getPaletteMode())
+  // Review aid: confirms the swap (the 3D scenes then remount and rebuild every material).
+  console.info(`[EXPRESSION] palette → ${getPaletteMode()}: rna ${MOLECULAR_COLORS.rna}, dna ${MOLECULAR_COLORS.dna}, trna ${MOLECULAR_COLORS.trna}, machinery ${MOLECULAR_COLORS.machinery}`)
+})
 
 /** CSS custom properties consumed by `.xp-swatch[data-kind=…]` in expression.css. */
 export const swatchVars = () => Object.fromEntries(Object.entries(DISPLAY_COLORS).map(([k, v]) => [`--xp-c-${k}`, v])) as Record<string, string>

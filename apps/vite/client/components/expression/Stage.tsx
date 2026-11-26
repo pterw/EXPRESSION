@@ -10,6 +10,15 @@ import { getPaletteMode, subscribePaletteMode } from "./three/lookPreview"
 
 const StageCanvas = lazy(() => import("./StageCanvas"))
 
+/** Review aid: ?xp-fallback=1 forces the illustrated fallback view (to compare its palette). */
+const forceFallback = () => {
+  try {
+    return new URLSearchParams(window.location.search).get("xp-fallback") === "1"
+  } catch {
+    return false
+  }
+}
+
 function hasWebGL() {
   try {
     const c = document.createElement("canvas")
@@ -131,7 +140,7 @@ export function Stage() {
   const exiting = useXState((s) => (s.fading && s.playing) || (s.entering && s.live3d))
   // Fade-out paints the NEXT chapter's look; the post-cut hold paints the (new) current one.
   const fadingOut = useXState((s) => s.fading && s.playing)
-  const [mode, setMode] = useState<"loading" | "ready" | "fallback">(() => (hasWebGL() ? "loading" : "fallback"))
+  const [mode, setMode] = useState<"loading" | "ready" | "fallback">(() => (hasWebGL() && !forceFallback() ? "loading" : "fallback"))
   const ch = CHAPTERS[chapter]
   const look = SCENE_LOOKS[chapter]
   // The exit fade paints the NEXT chapter's exact stage background, so the cut is invisible.
