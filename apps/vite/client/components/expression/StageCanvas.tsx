@@ -12,6 +12,7 @@ import { TranslationScene } from "./scenes/TranslationScene"
 import { useXState } from "./store"
 import { RENDER_FLAGS, SCENE_LOOKS, SHAPE_BASELINE, SHAPE_PREVIOUS, SHAPE_STUDIO } from "./three/visuals"
 import { createStudioEnvironment } from "./three/studioEnvironment"
+import { publishScatterKey } from "./three/softScatter"
 import { getLightingMode, getPaletteMode, isLegacyBaseline, subscribeLightingMode, subscribePaletteMode, type LightingMode } from "./three/lookPreview"
 import { AOComposer } from "./three/AOComposer"
 
@@ -128,6 +129,9 @@ function Rig() {
     if (key.current) {
       key.current.color.set(L.keyColor)
       key.current.intensity = L.keyIntensity * SHAPE.key
+      // Soft scattering reads the same authored key (no duplicate light).
+      const kp = key.current.position
+      publishScatterKey(key.current.color, key.current.intensity, [kp.x, kp.y, kp.z])
     }
     if (fill.current) {
       fill.current.color.set(L.fillColor)

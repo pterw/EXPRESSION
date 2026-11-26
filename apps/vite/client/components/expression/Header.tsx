@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react"
 import { Info, X } from "lucide-react"
-import { getLightingMode, getPaletteMode, getSurfaceFinishEnabled, getSurfaceFinishExaggerated, REVIEW_TOOLS, setLightingMode, setPaletteMode, setSurfaceFinishEnabled, setSurfaceFinishExaggerated, subscribeLightingMode, subscribePaletteMode, subscribeSurfaceFinishEnabled } from "./three/lookPreview"
+import { getLightingMode, getPaletteMode, getSoftScatterEnabled, getSurfaceFinishEnabled, getSurfaceFinishExaggerated, REVIEW_TOOLS, setLightingMode, setPaletteMode, setSoftScatterEnabled, setSurfaceFinishEnabled, setSurfaceFinishExaggerated, subscribeLightingMode, subscribePaletteMode, subscribeSoftScatterEnabled, subscribeSurfaceFinishEnabled } from "./three/lookPreview"
 
 const finishLevel = () => (!getSurfaceFinishEnabled() ? "off" : getSurfaceFinishExaggerated() ? "x3" : "on")
 
@@ -12,6 +12,8 @@ export function Header() {
   const palette = useSyncExternalStore(subscribePaletteMode, getPaletteMode, getPaletteMode)
   // Task 03 pilot comparison (temporary).
   const finish = useSyncExternalStore(subscribeSurfaceFinishEnabled, finishLevel, finishLevel)
+  // Task 05 experiment (temporary, default Off).
+  const scatter = useSyncExternalStore(subscribeSoftScatterEnabled, getSoftScatterEnabled, getSoftScatterEnabled)
 
   useEffect(() => {
     if (!open) return
@@ -146,6 +148,29 @@ export function Header() {
                     className="ds-button ds-button-secondary min-h-10 px-ds-sm aria-pressed:border-primary aria-pressed:text-primary"
                   >
                     ×3
+                  </button>
+                </div>
+              </div>
+            )}
+            {REVIEW_TOOLS && (
+              <div role="group" aria-labelledby="xp-scatter-label" className="flex min-w-0 flex-wrap items-center justify-between gap-ds-sm border-t border-border pt-ds-sm">
+                <span id="xp-scatter-label" className="font-caption text-caption text-muted-foreground">Soft scattering</span>
+                <div className="flex gap-ds-xs">
+                  <button
+                    type="button"
+                    aria-pressed={!scatter}
+                    onClick={() => setSoftScatterEnabled(false)}
+                    className="ds-button ds-button-secondary min-h-10 px-ds-sm aria-pressed:border-primary aria-pressed:text-primary"
+                  >
+                    Off
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={scatter}
+                    onClick={() => setSoftScatterEnabled(true)}
+                    className="ds-button ds-button-secondary min-h-10 px-ds-sm aria-pressed:border-primary aria-pressed:text-primary"
+                  >
+                    On
                   </button>
                 </div>
               </div>

@@ -93,6 +93,31 @@ export function subscribeSurfaceFinishEnabled(listener: () => void): () => void 
   }
 }
 
+/*
+ * Soft scattering experiment (Task 05): About → Soft scattering Off/On. One shared 0/1 uniform
+ * (three/softScatter.ts); default OFF for A/B; ?xp-scatter=1 starts On; the live control wins.
+ */
+let scatter = (() => {
+  try {
+    return typeof window !== "undefined" && new URLSearchParams(window.location.search).get("xp-scatter") === "1"
+  } catch {
+    return false
+  }
+})()
+const scatterListeners = new Set<() => void>()
+export const getSoftScatterEnabled = (): boolean => scatter
+export function setSoftScatterEnabled(on: boolean) {
+  if (on === scatter) return
+  scatter = on
+  scatterListeners.forEach((l) => l())
+}
+export function subscribeSoftScatterEnabled(listener: () => void): () => void {
+  scatterListeners.add(listener)
+  return () => {
+    scatterListeners.delete(listener)
+  }
+}
+
 export type PaletteMode = "previous" | "task02"
 let palette: PaletteMode = (() => {
   try {

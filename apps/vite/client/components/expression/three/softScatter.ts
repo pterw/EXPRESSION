@@ -1,0 +1,103 @@
+// Task 05: selective soft-scattering APPROXIMATION (illustrative, not measured SSS or a volume solver).
+//
+// Thin membranes / proteins seen against the key light pick up a little light "through" them: an
+// opt-in PBR extension adds a bounded, tinted term in the linear lighting stage (before
+// <opaque_fragment>, i.e. before fog, tone mapping and sRGB output). The term is driven by:
+//   back      pow(clamp(-dot(N, L), 0, 1), 2)  — only faces turned AWAY from the key
+//   viewAlign 0.5 + 0.5·clamp(dot(V, -L), 0, 1) — broad: strongest when looking towards the light
+//   thin      1 − thickness proxy (per material, normalized [0, 1], authored — not measured)
+// scaled by the diffuse albedo, a subdued tint and the accepted key radiance, and capped at 25% of
+// the albedo. L is the key's fixed WORLD direction converted with the live viewMatrix, so it stays
+// world-locked while orbiting (no camera headlight, no Fresnel rim). Alpha, depth, sorting,
+// emissive (selection) and render order are untouched. One shared 0/1 uniform toggles it.
+import * as THREE from "three"
+import { getSoftScatterEnabled, subscribeSoftScatterEnabled } from "./lookPreview"
+
+export type ScatterProfile = {
+  /** Fraction of key radiance × albedo added at full backlight (membrane ~0.025–0.06). */
+  strength: number
+  /** Illustrative normalized thickness [0, 1] (0 = very thin, 1 = no scattering). */
+  thickness: number
+  /** Subdued tint (sRGB input, converted to linear by THREE.Color). */
+  tint: THREE.Color
+}
+
+/** Shared uniforms (stable objects). The rig publishes the accepted key light into them. */
+export const XP_SCATTER_AMP = { value: getSoftScatterEnabled() ? 1 : 0 }
+subscribeSoftScatterEnabled(() => {
+  XP_SCATTER_AMP.value = getSoftScatterEnabled() ? 1 : 0
+})
+/** Surface-to-light direction of the key in world space (normalized). */
+export const XP_SCATTER_KEY_DIR = { value: new THREE.Vector3(-6, 9, 8).normalize() }
+/** Key radiance (linear colour × intensity), published by the rig per chapter / lighting mode. */
+export const XP_SCATTER_KEY = { value: new THREE.Color(1, 1, 1).multiplyScalar(2) }
+
+/** Called by the rig whenever the key changes (never per frame). */
+export function publishScatterKey(color: THREE.Color, intensity: number, position: [number, number, number]) {
+  XP_SCATTER_KEY.value.copy(color).multiplyScalar(Math.max(0, intensity))
+  XP_SCATTER_KEY_DIR.value.set(...position).normalize()
+}
+
+const VERSION = "xpScatter-v1"
+
+const FRAG_DECL = /* glsl */ `
+uniform float uXpScatterAmp;
+uniform float uXpScatterStrength;
+uniform float uXpScatterThin;
+uniform vec3 uXpScatterTint;
+uniform vec3 uXpScatterKey;
+uniform vec3 uXpScatterKeyDir;`
+
+const FRAG_ADD = /* glsl */ `
+if (uXpScatterAmp > 0.0) {
+  // World-locked key direction in view space (viewMatrix is live, so it tracks orbit correctly).
+  vec3 xpScL = normalize((viewMatrix * vec4(uXpScatterKeyDir, 0.0)).xyz);
+  vec3 xpScV = normalize(vViewPosition);
+  float xpScBack = clamp(-dot(normal, xpScL), 0.0, 1.0);
+  xpScBack *= xpScBack;
+  float xpScView = 0.5 + 0.5 * clamp(dot(xpScV, -xpScL), 0.0, 1.0);
+  vec3 xpScAdd = diffuseColor.rgb * uXpScatterTint * uXpScatterKey
+    * (uXpScatterStrength * uXpScatterThin * xpScBack * xpScView * uXpScatterAmp);
+  // Bounded relative to the albedo: lifts backlit thin regions, never reads as emission.
+  outgoingLight += min(xpScAdd, diffuseColor.rgb * 0.25);
+}`
+
+/**
+ * Chains after the material's existing hook(s) (lumen, surface finish, …) and extends its cache key.
+ * Idempotent per material. Skips (with a warning) if the r170 anchors are missing.
+ */
+export function applySoftScatter<T extends THREE.MeshPhysicalMaterial>(material: T, profile: ScatterProfile): T {
+  const ud = material.userData as { xpScatter?: boolean }
+  if (ud.xpScatter) return material
+  ud.xpScatter = true
+  const clamp01 = (v: number) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0)
+  const uniforms = {
+    uXpScatterAmp: XP_SCATTER_AMP,
+    uXpScatterKey: XP_SCATTER_KEY,
+    uXpScatterKeyDir: XP_SCATTER_KEY_DIR,
+    uXpScatterStrength: { value: Number.isFinite(profile.strength) ? Math.min(0.2, Math.max(0, profile.strength)) : 0 },
+    uXpScatterThin: { value: 1 - clamp01(profile.thickness) },
+    uXpScatterTint: { value: profile.tint.clone() },
+  }
+  const prevHook = material.onBeforeCompile
+  const prevKey = material.customProgramCacheKey()
+  material.onBeforeCompile = (shader, renderer) => {
+    prevHook.call(material, shader, renderer)
+    const f = shader.fragmentShader
+    if (!f.includes("#include <common>") || !f.includes("#include <opaque_fragment>") || !f.includes("vec3 outgoingLight") || f.includes("uXpScatterAmp")) {
+      console.warn("[EXPRESSION] soft scattering skipped: shader anchors missing or already patched")
+      return
+    }
+    Object.assign(shader.uniforms, uniforms)
+    shader.fragmentShader = f
+      .replace("#include <common>", `#include <common>\n${FRAG_DECL}`)
+      .replace("#include <opaque_fragment>", `${FRAG_ADD}\n#include <opaque_fragment>`)
+  }
+  const key = `${prevKey}|${VERSION}`
+  material.customProgramCacheKey = () => key
+  material.needsUpdate = true
+  return material
+}
+
+/** Membrane pilot (Golgi): thin cisternae, subdued rose-cream tint. */
+export const GOLGI_SCATTER: ScatterProfile = { strength: 0.045, thickness: 0.3, tint: new THREE.Color("#F4D2DC") }
