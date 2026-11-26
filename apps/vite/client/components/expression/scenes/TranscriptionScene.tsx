@@ -55,6 +55,92 @@ const DOMAINS: { pos: [number, number, number]; from: [number, number, number] }
 ]
 const domainIn = (k: number, p: number) => easeOut(seg(p, k * 0.018, 0.05 + k * 0.018))
 
+/** Rest ellipsoid half-extents of each domain blob (same order as DOMAINS). */
+const DOMAIN_SCALE: [number, number, number][] = [
+  [1.6, 1.35, 1.05], // core
+  [1.35, 0.5, 0.8], // jaw
+  [0.55, 0.7, 0.5], // stalk
+  [0.55, 0.5, 0.55], // upper lobe
+  [1.3, 1.0, 0.48], // clamp
+]
+/** Domain tints: slightly different members of one machine (read when the geometry is built). */
+const domainColors = () => [C.machinery, O.polJaw, O.polStalk, O.polKnob, C.machineryAlt]
+/** Colour blend reach either side of a contact, and the outward flare (fillet) at the contact. */
+const MELD_R = 0.5
+const FILLET = 0.06
+const FILLET_R = 0.24
+
+/**
+ * Melds the assembled Pol II domains into one unit (appearance only; assembly motion unchanged).
+ * Each domain's tint is baked into its vertex colours (times the existing cavity shading) and blends
+ * towards every neighbour it touches, reaching an exact 50 / 50 mix at the contact, so no colour seam
+ * shows where the meshes meet. Domains also flare slightly outward right at the contact, so the join
+ * reads as a soft fillet instead of a hard intersection crease. Distances use each neighbour's rest
+ * ellipsoid in enzyme space (cheap, smooth; the blob noise is small relative to the blend reach).
+ */
+function meldDomains(geos: THREE.BufferGeometry[]) {
+  const cols = domainColors().map((h) => new THREE.Color(h))
+  const sd = (j: number, x: number, y: number, z: number) => {
+    const s = DOMAIN_SCALE[j]
+    const o = DOMAINS[j].pos
+    const k = Math.hypot((x - o[0]) / s[0], (y - o[1]) / s[1], (z - o[2]) / s[2])
+    return (k - 1) * Math.min(s[0], s[1], s[2])
+  }
+  const P = new THREE.Vector3()
+  const N = new THREE.Vector3()
+  geos.forEach((geo, i) => {
+    const pos = geo.attributes.position as THREE.BufferAttribute
+    const nor = geo.attributes.normal as THREE.BufferAttribute
+    let col = geo.attributes.color as THREE.BufferAttribute | undefined
+    if (!col) {
+      col = new THREE.BufferAttribute(new Float32Array(pos.count * 3).fill(1), 3)
+      geo.setAttribute("color", col)
+    }
+    const o = DOMAINS[i].pos
+    let moved = false
+    for (let v = 0; v < pos.count; v++) {
+      P.fromBufferAttribute(pos, v)
+      const x = P.x + o[0]
+      const y = P.y + o[1]
+      const z = P.z + o[2]
+      let r = 0
+      let gg = 0
+      let b = 0
+      let wsum = 0
+      let fillet = 0
+      for (let j = 0; j < geos.length; j++) {
+        if (j === i) continue
+        const d = Math.max(0, sd(j, x, y, z))
+        const w = 0.5 * (1 - smoothstep(0, MELD_R, d))
+        if (w > 0) {
+          r += cols[j].r * w
+          gg += cols[j].g * w
+          b += cols[j].b * w
+          wsum += w
+        }
+        fillet = Math.max(fillet, 1 - smoothstep(0, FILLET_R, d))
+      }
+      // Never more than half the colour comes from neighbours (exact 50 / 50 at a contact).
+      const k = wsum > 0.5 ? 0.5 / wsum : 1
+      const own = 1 - wsum * k
+      const cav = col.getX(v)
+      col.setXYZ(v, cav * (cols[i].r * own + r * k), cav * (cols[i].g * own + gg * k), cav * (cols[i].b * own + b * k))
+      // The large core does not flare (it is what the other domains settle into).
+      if (i !== 0 && fillet > 0) {
+        N.fromBufferAttribute(nor, v)
+        pos.setXYZ(v, P.x + N.x * FILLET * fillet, P.y + N.y * FILLET * fillet, P.z + N.z * FILLET * fillet)
+        moved = true
+      }
+    }
+    col.needsUpdate = true
+    if (moved) {
+      pos.needsUpdate = true
+      geo.computeVertexNormals()
+      geo.computeBoundingSphere()
+    }
+  })
+}
+
 // Deterministic base sequence for the coding strand (A strand); B strand is complementary.
 const SEQ = (() => {
   const r = rng(77)
@@ -94,8 +180,8 @@ const crease = (n: THREE.Vector3, f = 1) => 1 - 0.03 * f * Math.pow(Math.abs(Mat
 export function TranscriptionScene() {
   const visible = useXState((s) => s.chapter === IDX)
 
-  const g = useMemo(
-    () => ({
+  const g = useMemo(() => {
+    const geo = {
       bead: new THREE.SphereGeometry(1, 22, 16),
       rung: new THREE.CylinderGeometry(1, 1, 1, 14, 1),
       // Pol II: one cohesive asymmetric core with an open DNA cleft on its front face.
@@ -128,9 +214,10 @@ export function TranscriptionScene() {
       // 5′ cap: same dome as in processing / export (flattened where it meets the RNA).
       capDome: blobGeometry({ detail: 5, scale: [0.13, 0.14, 0.14], amp: 0.04, freq: 2, seed: 44, shape: (n) => (n.x < 0 ? 1 - 0.45 * -n.x : 1) }),
       capEnzyme: blobGeometry({ detail: 7, scale: [0.3, 0.24, 0.27], amp: 0.14, freq: 2.4, seed: 18 }),
-    }),
-    [],
-  )
+    }
+    meldDomains([geo.core, geo.jaw, geo.stalk, geo.knob, geo.clamp])
+    return geo
+  }, [])
 
   const m = useMemo(
     () => ({
@@ -140,13 +227,19 @@ export function TranscriptionScene() {
       strandB: roleMat("nucleic", C.dna, { roughness: 0.48 }),
       rungA: roleMat("nucleic", "#ffffff", { roughness: 0.45, clearcoat: PALETTE_FINISH.rungCoat, sheen: 0, emissive: "#5FB3C4" }),
       rungB: roleMat("nucleic", "#ffffff", { roughness: 0.45, clearcoat: PALETTE_FINISH.rungCoat, sheen: 0, emissive: "#5FB3C4" }),
-      // Polymerase domains: baked cavity shading (vertex colours) carves clefts and lobes.
-      // Task 04: Pol II domains share the machinery finish (one shader variant, uniforms per material).
-      core: applySurfaceFinish(roleMat("protein", C.machinery, { roughness: 0.55, vertexColors: true }), FINISH.machinery, { name: "pol-core" }),
-      jaw: applySurfaceFinish(roleMat("protein", O.polJaw, { roughness: 0.58, vertexColors: true }), FINISH.machinery, { name: "pol-jaw" }),
-      clamp: applySurfaceFinish(roleMat("protein", C.machineryAlt, { roughness: 0.54, transparent: true, opacity: 1, vertexColors: true }), FINISH.machinery, { name: "pol-clamp" }),
-      stalk: applySurfaceFinish(roleMat("protein", O.polStalk, { roughness: 0.55, vertexColors: true }), FINISH.machinery, { name: "pol-stalk" }),
-      knob: applySurfaceFinish(roleMat("protein", O.polKnob, { roughness: 0.57, vertexColors: true }), FINISH.machinery, { name: "pol-knob" }),
+      // Polymerase domains: tint + cavity shading are baked per vertex (meldDomains), so the base is
+      // white; emissive / sheen keep each domain's own hue for highlight and the faint protein sheen.
+      // Task 04 finish: the offset puts every domain's field in shared enzyme space, so the pattern
+      // continues across the joins once assembled.
+      core: applySurfaceFinish(roleMat("protein", "#ffffff", { roughness: 0.55, vertexColors: true, emissive: C.machinery, sheenColor: new THREE.Color(C.machinery) }), FINISH.machinery, { name: "pol-core", offset: DOMAINS[0].pos }),
+      jaw: applySurfaceFinish(roleMat("protein", "#ffffff", { roughness: 0.58, vertexColors: true, emissive: O.polJaw, sheenColor: new THREE.Color(O.polJaw) }), FINISH.machinery, { name: "pol-jaw", offset: DOMAINS[1].pos }),
+      clamp: applySurfaceFinish(
+        roleMat("protein", "#ffffff", { roughness: 0.54, transparent: true, opacity: 1, vertexColors: true, emissive: C.machineryAlt, sheenColor: new THREE.Color(C.machineryAlt) }),
+        FINISH.machinery,
+        { name: "pol-clamp", offset: DOMAINS[4].pos },
+      ),
+      stalk: applySurfaceFinish(roleMat("protein", "#ffffff", { roughness: 0.55, vertexColors: true, emissive: O.polStalk, sheenColor: new THREE.Color(O.polStalk) }), FINISH.machinery, { name: "pol-stalk", offset: DOMAINS[2].pos }),
+      knob: applySurfaceFinish(roleMat("protein", "#ffffff", { roughness: 0.57, vertexColors: true, emissive: O.polKnob, sheenColor: new THREE.Color(O.polKnob) }), FINISH.machinery, { name: "pol-knob", offset: DOMAINS[3].pos }),
       rna: roleMat("nucleic", C.rna, { roughness: 0.44, emissiveIntensity: 0.06 }),
       // Same logical regions as in processing: intron beads in the intron violet from the start.
       rnaIntron: roleMat("nucleic", C.intron, { roughness: 0.5, emissiveIntensity: 0.04 }),

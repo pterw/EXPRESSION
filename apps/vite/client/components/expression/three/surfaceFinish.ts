@@ -51,6 +51,7 @@ uniform float uXpFinishFreq;
 uniform float uXpFinishColour;
 uniform float uXpFinishRough;
 uniform float uXpFinishBump;
+uniform vec3 uXpFinishOffset;
 varying vec3 vXpFinishPos;
 varying float vXpFinishScale;
 float xpFinishHash(vec3 p) {
@@ -72,7 +73,7 @@ float xpFinishNoise(vec3 x) {
 
 /** Sample once (shared by colour, roughness and normal); then the colour tint. */
 const FRAG_SAMPLE = /* glsl */ `
-vec3 xpFinishP = vXpFinishPos * uXpFinishFreq;
+vec3 xpFinishP = (vXpFinishPos + uXpFinishOffset) * uXpFinishFreq;
 // Broad cycles per pixel: fade each octave as its features approach pixel size.
 float xpFinishFoot = length(fwidth(vXpFinishPos)) * uXpFinishFreq;
 float xpFinishFadeB = 1.0 - smoothstep(0.2, 0.5, xpFinishFoot);
@@ -122,7 +123,19 @@ function insertBefore(src: string, anchor: string, code: string) {
  * tintAfterLumen: insert the colour tint just before <alphamap_fragment>, i.e. after any colour a
  * previous hook wrote at <color_fragment> (lumen materials), instead of right after <color_fragment>.
  */
-export function applySurfaceFinish<T extends THREE.MeshPhysicalMaterial>(material: T, profile: SurfaceProfile, options: { tintAfterLumen?: boolean; name?: string } = {}): T {
+export function applySurfaceFinish<T extends THREE.MeshPhysicalMaterial>(
+  material: T,
+  profile: SurfaceProfile,
+  options: {
+    tintAfterLumen?: boolean
+    name?: string
+    /**
+     * Added to the local sample position: give parts of one assembly their rest offset in the shared
+     * parent space so the field continues across their joins instead of restarting per mesh.
+     */
+    offset?: [number, number, number]
+  } = {},
+): T {
   const ud = material.userData as { xpFinish?: boolean }
   if (ud.xpFinish) return material
   ud.xpFinish = true
@@ -134,6 +147,7 @@ export function applySurfaceFinish<T extends THREE.MeshPhysicalMaterial>(materia
     uXpFinishColour: { value: safe(profile.colourAmount) },
     uXpFinishRough: { value: safe(profile.roughnessAmount) },
     uXpFinishBump: { value: safe(profile.bumpHeight) },
+    uXpFinishOffset: { value: new THREE.Vector3(...(options.offset ?? [0, 0, 0])) },
   }
   // Capture BEFORE replacing: the default key is derived from the callback source.
   const prevHook = material.onBeforeCompile
