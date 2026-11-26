@@ -8,7 +8,7 @@ import { MESSAGE } from "../message"
 import { blobGeometry, cylinderMatrix, hotspotHandlers, mat, noRaycast, roleMat, roleParams, smoothstep, sphereMatrix, useHighlight } from "../three/helpers"
 import { capsulePrim, curvePrims, meshImplicit, spherePrim, type Prim } from "../three/implicit"
 import { geoStats, isDev, logAudit } from "../three/geometryAudit"
-import { MOLECULAR_COLORS as C, ORGANELLE_COLORS as O } from "../three/visuals"
+import { MOLECULAR_COLORS as C, ORGANELLE_COLORS as O, PALETTE_FINISH } from "../three/visuals"
 
 const IDX = 4
 const CW = 0.66 // codon width; A site at +CW, P at 0, E at -CW (ribosome frame)
@@ -121,9 +121,10 @@ function revealMaterial(color: string, o: THREE.MeshPhysicalMaterialParameters =
   return { m, u }
 }
 
-// One authoritative source for the tRNA body / anticodon (palette in three/visuals.ts).
-const TRNA_BODY = new THREE.Color(C.trna)
-const TRNA_ANTICODON = new THREE.Color(O.trnaAnticodon)
+// One authoritative source for the tRNA body / anticodon (palette in three/visuals.ts); read when the
+// geometry is built so the dev palette comparison can swap them.
+const trnaBody = () => new THREE.Color(C.trna)
+const trnaAnticodon = () => new THREE.Color(O.trnaAnticodon)
 const PITCH = 0.3
 
 /** A-form helical arm: rounded ends, two backbone ridges winding around major/minor grooves. */
@@ -194,6 +195,8 @@ function trnaGeometry() {
     ...curvePrims(new THREE.CatmullRomCurve3([P(0.22, 1.33, -0.04), P(0.27, 1.41, -0.11), accEnd]), (t) => 0.04 - 0.01 * t, 0.025),
   ]
   const arms = [antiArm, accArm, dArm]
+  const TRNA_BODY = trnaBody()
+  const TRNA_ANTICODON = trnaAnticodon()
   return meshImplicit(prims, {
     voxel: 0.018,
     k: 0.04,
@@ -380,7 +383,7 @@ export function TranslationScene() {
       capM: roleMat("nucleic", MESSAGE.colors.cap, { roughness: 0.42 }),
       tail: roleMat("nucleic", MESSAGE.colors.tail, { roughness: 0.46, emissiveIntensity: 0.04 }),
       // One material per tRNA so each can fade in as it arrives and out as it leaves (no pop-in).
-      trnas: Array.from({ length: NT }, () => roleMat("nucleic", "#ffffff", { roughness: 0.5, clearcoat: 0.1, vertexColors: true, emissive: C.trna })),
+      trnas: Array.from({ length: NT }, () => roleMat("nucleic", "#ffffff", { roughness: 0.5, clearcoat: PALETTE_FINISH.trnaCoat, vertexColors: true, emissive: C.trna })),
       peptide: roleMat("protein", C.peptide, { roughness: 0.5, emissiveIntensity: 0.04 }),
       // One warm, light tint per amino acid (Met, Ala, Phe, Glu, Leu): same peptide family, each unique.
       peptides: AA_COLORS.map((c) => roleMat("protein", c, { roughness: 0.5, emissiveIntensity: 0.04 })),

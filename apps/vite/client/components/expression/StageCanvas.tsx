@@ -12,7 +12,7 @@ import { TranslationScene } from "./scenes/TranslationScene"
 import { useXState } from "./store"
 import { RENDER_FLAGS, SCENE_LOOKS, SHAPE_BASELINE, SHAPE_PREVIOUS, SHAPE_STUDIO } from "./three/visuals"
 import { createStudioEnvironment } from "./three/studioEnvironment"
-import { getLightingMode, isLegacyBaseline, subscribeLightingMode, type LightingMode } from "./three/lookPreview"
+import { getLightingMode, getPaletteMode, isLegacyBaseline, subscribeLightingMode, subscribePaletteMode, type LightingMode } from "./three/lookPreview"
 import { AOComposer } from "./three/AOComposer"
 
 /**
@@ -165,6 +165,9 @@ function Rig() {
 export default function StageCanvas({ onReady, onLost }: { onReady: () => void; onLost: () => void }) {
   const cleanup = useRef<(() => void) | null>(null)
   useEffect(() => () => cleanup.current?.(), [])
+  // DEV-ONLY palette comparison: remount the scene subtree (not the camera / director / labels) so every
+  // memoized material and vertex-colour attribute is rebuilt from the swapped palette.
+  const palette = useSyncExternalStore(subscribePaletteMode, getPaletteMode, getPaletteMode)
 
   return (
     <Canvas
@@ -194,11 +197,13 @@ export default function StageCanvas({ onReady, onLost }: { onReady: () => void; 
       <Rig />
       <DprManager />
       <SceneDirector />
-      <CellScene />
-      <TranscriptionScene />
-      <ProcessingScene />
-      <ExportScene />
-      <TranslationScene />
+      <group key={palette}>
+        <CellScene />
+        <TranscriptionScene />
+        <ProcessingScene />
+        <ExportScene />
+        <TranslationScene />
+      </group>
       <LabelProjector />
       {RENDER_FLAGS.ao && <AOComposer />}
     </Canvas>

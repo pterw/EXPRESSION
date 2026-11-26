@@ -1,9 +1,10 @@
 // Shared optical look: molecular palette (fixed across chapters) + per-chapter stage profiles.
 // Pure data, no Three.js runtime import, so the DOM shell and fallback can use it too.
 // Colours are sRGB hex inputs; Three.js converts them to linear working space once.
+import { getPaletteMode, subscribePaletteMode, type PaletteMode } from "./lookPreview"
 
 // Task 02 palette (against the accepted studio light). Previous cad4500 values in trailing comments.
-export const MOLECULAR_COLORS = {
+const MOLECULAR_TASK02 = {
   dna: "#498DA5", // was #569AAF
   dnaAlt: "#91CBD5", // was #91D0DB
   rna: "#DCA14B", // was #E6A052
@@ -30,7 +31,7 @@ export const MOLECULAR_COLORS = {
  * Authored variants that sit beside a semantic role (one source each; previously hardcoded at the
  * callsites). Interior / accent tones stay deliberately distinct from their parent role.
  */
-export const ORGANELLE_COLORS = {
+const ORGANELLE_TASK02 = {
   /** tRNA anticodon end (vertex-colour blend target from MOLECULAR_COLORS.trna). Was #5F8A76. */
   trnaAnticodon: "#4F7D6B",
   /** Translation small subunit: cooler slate-blue of the machinery family. Was #7D93BE. */
@@ -51,7 +52,7 @@ export const ORGANELLE_COLORS = {
  * Legend / fallback swatches (UI only, never shader inputs). Slightly lighter than the physical base
  * colours where a small swatch on the dark UI would otherwise read muddy.
  */
-export const DISPLAY_COLORS = {
+const DISPLAY_TASK02 = {
   dna: "#5A9DB4",
   dnaAlt: "#9BD2DB",
   rna: "#E2A955",
@@ -63,11 +64,75 @@ export const DISPLAY_COLORS = {
   receptor: "#D9768E",
   u1: "#5D6FBA",
   u2: "#7E9C6A",
-  factor: ORGANELLE_COLORS.releaseFactor,
+  factor: ORGANELLE_TASK02.releaseFactor,
   ribosomeSmall: "#7C93BB",
 } as const
+type Palette<T> = { -readonly [K in keyof T]: string }
+type Finish = { trnaCoat: number; chromatinCoat: number; rungCoat: number }
+const FINISH_TASK02: Finish = { trnaCoat: 0.1, chromatinCoat: 0.1, rungCoat: 0.1 }
+
+/*
+ * DEV-ONLY palette comparison (About → Palette). Literal snapshot of the pre-Task-02 (cad4500 + Task 01)
+ * colours, including the values that were hardcoded at callsites. Remove with the comparison control.
+ */
+const MOLECULAR_PREVIOUS: Palette<typeof MOLECULAR_TASK02> = {
+  ...MOLECULAR_TASK02,
+  dna: "#569AAF",
+  dnaAlt: "#91D0DB",
+  rna: "#E6A052",
+  machinery: "#8389AB",
+  machineryAlt: "#A9A6C5",
+  trna: "#87B5A0",
+  membrane: "#86B7A4",
+  nucleus: "#678DA8",
+  er: "#7296C0",
+  golgi: "#C3829F",
+}
+const ORGANELLE_PREVIOUS: Palette<typeof ORGANELLE_TASK02> = {
+  ...ORGANELLE_TASK02,
+  trnaAnticodon: "#5F8A76",
+  ribosomeSmall: "#7D93BE",
+  ribosomeInner: "#77749E",
+  polJaw: "#767C9E",
+  polStalk: "#9A98BC",
+  polKnob: "#8C90B0",
+}
+const DISPLAY_PREVIOUS: Palette<typeof DISPLAY_TASK02> = {
+  ...DISPLAY_TASK02,
+  dna: "#569AAF",
+  dnaAlt: "#91D0DB",
+  rna: "#E6A052",
+  machinery: "#8389AB",
+  machineryAlt: "#A9A6C5",
+  trna: "#87B5A0",
+  u1: "#5466B0",
+  ribosomeSmall: "#756D9D",
+}
+const FINISH_PREVIOUS: Finish = { trnaCoat: 0.12, chromatinCoat: 0.12, rungCoat: 0.14 }
+
+/**
+ * Live palette records. Read them when materials are built (scene useMemo / build functions), never
+ * cache them at module scope: the dev comparison swaps the values and remounts the 3D scenes.
+ */
+export const MOLECULAR_COLORS: Palette<typeof MOLECULAR_TASK02> = { ...MOLECULAR_TASK02 }
+export const ORGANELLE_COLORS: Palette<typeof ORGANELLE_TASK02> = { ...ORGANELLE_TASK02 }
+export const DISPLAY_COLORS: Palette<typeof DISPLAY_TASK02> = { ...DISPLAY_TASK02 }
+/** Task 02 clearcoat trims (tRNA, chromatin, DNA bases), swapped with the palette. */
+export const PALETTE_FINISH: Finish = { ...FINISH_TASK02 }
+
+function applyPalette(mode: PaletteMode) {
+  const prev = mode === "previous"
+  Object.assign(MOLECULAR_COLORS, prev ? MOLECULAR_PREVIOUS : MOLECULAR_TASK02)
+  Object.assign(ORGANELLE_COLORS, prev ? ORGANELLE_PREVIOUS : ORGANELLE_TASK02)
+  Object.assign(DISPLAY_COLORS, prev ? DISPLAY_PREVIOUS : DISPLAY_TASK02)
+  Object.assign(PALETTE_FINISH, prev ? FINISH_PREVIOUS : FINISH_TASK02)
+}
+// Subscribed at module load, before any React consumer, so values are swapped before re-render.
+applyPalette(getPaletteMode())
+subscribePaletteMode(() => applyPalette(getPaletteMode()))
+
 /** CSS custom properties consumed by `.xp-swatch[data-kind=…]` in expression.css. */
-export const SWATCH_VARS = Object.fromEntries(Object.entries(DISPLAY_COLORS).map(([k, v]) => [`--xp-c-${k}`, v])) as Record<string, string>
+export const swatchVars = () => Object.fromEntries(Object.entries(DISPLAY_COLORS).map(([k, v]) => [`--xp-c-${k}`, v])) as Record<string, string>
 
 export type MolecularRole = keyof typeof MOLECULAR_COLORS
 

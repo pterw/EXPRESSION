@@ -43,3 +43,31 @@ export function subscribeLightingMode(listener: () => void): () => void {
     listeners.delete(listener)
   }
 }
+
+/*
+ * DEV-ONLY palette comparison (About → Palette, shown in dev builds only; remove after review).
+ * "task02" = current palette (default); "previous" = the pre-Task-02 colours. ?xp-palette=previous
+ * sets the initial value; the live control wins afterwards. Switching remounts the 3D scenes so every
+ * memoized material and vertex-colour attribute is rebuilt from the swapped values.
+ */
+export type PaletteMode = "previous" | "task02"
+let palette: PaletteMode = (() => {
+  try {
+    return typeof window !== "undefined" && new URLSearchParams(window.location.search).get("xp-palette") === "previous" ? "previous" : "task02"
+  } catch {
+    return "task02"
+  }
+})()
+const paletteListeners = new Set<() => void>()
+export const getPaletteMode = (): PaletteMode => palette
+export function setPaletteMode(next: PaletteMode) {
+  if (next === palette) return
+  palette = next
+  paletteListeners.forEach((l) => l())
+}
+export function subscribePaletteMode(listener: () => void): () => void {
+  paletteListeners.add(listener)
+  return () => {
+    paletteListeners.delete(listener)
+  }
+}

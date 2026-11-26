@@ -1,11 +1,16 @@
 import { useEffect, useState, useSyncExternalStore } from "react"
 import { Info, X } from "lucide-react"
-import { getLightingMode, setLightingMode, subscribeLightingMode } from "./three/lookPreview"
+import { getLightingMode, getPaletteMode, setLightingMode, setPaletteMode, subscribeLightingMode, subscribePaletteMode } from "./three/lookPreview"
+
+/** Dev builds only: the palette comparison never ships to production. */
+const DEV = !!(import.meta as { env?: { DEV?: boolean } }).env?.DEV
 
 export function Header() {
   const [open, setOpen] = useState(false)
   // Temporary preview comparison (remove once the lighting look is accepted).
   const lighting = useSyncExternalStore(subscribeLightingMode, getLightingMode, getLightingMode)
+  // DEV-ONLY palette comparison (remove after review).
+  const palette = useSyncExternalStore(subscribePaletteMode, getPaletteMode, getPaletteMode)
 
   useEffect(() => {
     if (!open) return
@@ -87,6 +92,29 @@ export function Header() {
                 </button>
               </div>
             </div>
+            {DEV && (
+              <div role="group" aria-labelledby="xp-palette-label" className="flex items-center justify-between gap-ds-sm">
+                <span id="xp-palette-label" className="font-caption text-caption text-muted-foreground">Palette (dev)</span>
+                <div className="flex gap-ds-xs">
+                  <button
+                    type="button"
+                    aria-pressed={palette === "previous"}
+                    onClick={() => setPaletteMode("previous")}
+                    className="ds-button ds-button-secondary min-h-10 px-ds-sm aria-pressed:border-primary aria-pressed:text-primary"
+                  >
+                    Previous
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={palette === "task02"}
+                    onClick={() => setPaletteMode("task02")}
+                    className="ds-button ds-button-secondary min-h-10 px-ds-sm aria-pressed:border-primary aria-pressed:text-primary"
+                  >
+                    Task 02
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>

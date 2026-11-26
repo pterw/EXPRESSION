@@ -1,11 +1,12 @@
-import { Component, lazy, Suspense, useEffect, useState, type KeyboardEvent, type ReactNode } from "react"
+import { Component, lazy, Suspense, useEffect, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react"
 import { RotateCcw, Tag, Video } from "lucide-react"
 import { CHAPTERS, chapterLabels } from "./chapters"
 import { labelElRef, representative } from "./labels"
 import { actions, store, useProgress, useXState } from "./store"
 import { eventCaption } from "./sceneEvents"
 import { IllustratedView } from "./IllustratedView"
-import { SCENE_LOOKS, stageGradient, SWATCH_VARS } from "./three/visuals"
+import { SCENE_LOOKS, stageGradient, swatchVars } from "./three/visuals"
+import { getPaletteMode, subscribePaletteMode } from "./three/lookPreview"
 
 const StageCanvas = lazy(() => import("./StageCanvas"))
 
@@ -136,6 +137,8 @@ export function Stage() {
   // The exit fade paints the NEXT chapter's exact stage background, so the cut is invisible.
   const nextLook = SCENE_LOOKS[Math.min(chapter + 1, SCENE_LOOKS.length - 1)]
   const live = mode !== "fallback"
+  // DEV-ONLY palette comparison: re-render legend swatches and the fallback view on switch.
+  useSyncExternalStore(subscribePaletteMode, getPaletteMode, getPaletteMode)
 
   useEffect(() => {
     document.body.style.cursor = ""
@@ -157,7 +160,7 @@ export function Stage() {
   return (
     <section
       className="xp-stage overflow-hidden rounded-xl border border-border bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-      style={SWATCH_VARS}
+      style={swatchVars()}
       aria-label={`Model stage: ${ch.location}. Press Space to play or pause.`}
       tabIndex={0}
       onKeyDown={onKeyDown}

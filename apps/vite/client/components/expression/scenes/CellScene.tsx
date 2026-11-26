@@ -5,7 +5,7 @@ import { anchorRef, occluderRef, registerResolver, worldVisible, type Target } f
 import { actions, store, useXState } from "../store"
 import { seg } from "../timeline"
 import { hotspotHandlers, instancedTarget, lumenMaterial, mat, noRaycast, objectTarget, rng, roleMat, roleParams, smoothstep, type PickEvent } from "../three/helpers"
-import { MOLECULAR_COLORS as C, ORGANELLE_COLORS as O } from "../three/visuals"
+import { MOLECULAR_COLORS as C, ORGANELLE_COLORS as O, PALETTE_FINISH } from "../three/visuals"
 import { cellTravel, setCellFollow } from "../message"
 import { buildCell, CENT, F, G, G_ROT, GOLGI_LIGHT, GOLGI_SCALE, MITO, MITO_K, MITO_SWAY, N, NUC_SHELL, PORE_PICK, TRAD, TSEG } from "./cellBuild"
 import { nearFade } from "./cellParts"
@@ -43,7 +43,7 @@ export function CellScene() {
       nucleolus: roleMat("protein", "#5B6788", { roughness: 0.72 }),
       // Chromatin: luminous cobalt (DNA blue family) — saturated and bluer than the pale-cyan smooth ER,
       // and bright against the dark nucleoplasm.
-      chromatin: roleMat("nucleic", "#7C9BFF", { roughness: 0.46, clearcoat: 0.1 }),
+      chromatin: roleMat("nucleic", "#7C9BFF", { roughness: 0.46, clearcoat: PALETTE_FINISH.chromatinCoat }),
       // Rough ER: periwinkle membrane, deeper lumen where the top slice opens it.
       // Rough ER: periwinkle sheets (no reveal cut; the folded margins show the thin lumen).
       er: lumenMaterial(C.er, "#3E5578", roleParams("membrane", C.er, { roughness: 0.48, clearcoat: 0.18 })),

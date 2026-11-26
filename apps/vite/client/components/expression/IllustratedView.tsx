@@ -1,17 +1,18 @@
 import { CHAPTERS } from "./chapters"
 import { DISPLAY_COLORS as D } from "./three/visuals"
 
-// Same semantic roles as the 3D stage and legend (one source: DISPLAY_COLORS).
-const RNA = D.rna
-const DNA = D.dna
-const DNA2 = D.dnaAlt
-const MACH = D.machineryAlt
-const PEP = D.peptide
-const INTRON = D.intron
-const TRNA = D.trna
+// Same semantic roles as the 3D stage and legend (one source: DISPLAY_COLORS, read per render so the
+// dev palette comparison applies here too).
 const LINE = "hsl(203.2 24.4% 34%)"
 
 function Schematic({ chapter }: { chapter: number }) {
+  const RNA = D.rna
+  const DNA = D.dna
+  const DNA2 = D.dnaAlt
+  const MACH = D.machineryAlt
+  const PEP = D.peptide
+  const INTRON = D.intron
+  const TRNA = D.trna
   if (chapter === 0)
     return (
       <g>
