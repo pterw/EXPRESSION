@@ -49,7 +49,7 @@ export function Header() {
             id="xp-about"
             role="region"
             aria-label="About this exhibit"
-            className="absolute right-0 top-[calc(100%+0.5rem)] z-30 flex w-[min(46rem,94vw)] flex-col gap-ds-sm rounded-lg border border-border bg-popover p-ds-md shadow-2xl"
+            className="absolute right-0 top-[calc(100%+0.5rem)] z-30 flex w-[min(46rem,calc(100vw-2rem))] flex-col gap-ds-sm rounded-lg border border-border bg-popover p-ds-md shadow-2xl"
           >
             <div className="flex items-center justify-between gap-ds-sm">
               <h2 className="font-heading text-label font-semibold text-foreground">About this exhibit</h2>
@@ -68,9 +68,9 @@ export function Header() {
             <p className="font-body text-sm leading-normal text-muted-foreground">
               Shapes, sizes and timing are simplified for clarity. The sequence is an illustrative fragment, not a real gene.
             </p>
-            {/* Review controls (Lighting + Palette side by side; wraps on narrow screens). */}
-            <div className="flex flex-wrap items-stretch gap-x-ds-lg gap-y-ds-xs">
-            <div role="group" aria-labelledby="xp-lighting-label" className="flex items-center justify-between gap-ds-sm border-t border-border pt-ds-sm">
+            {/* Review controls: stacked full-width on narrow screens, one row from sm up. */}
+            <div className="flex min-w-0 flex-col gap-y-ds-xs sm:flex-row sm:flex-wrap sm:items-stretch sm:gap-x-ds-lg">
+            <div role="group" aria-labelledby="xp-lighting-label" className="flex min-w-0 flex-wrap items-center justify-between gap-ds-sm border-t border-border pt-ds-sm">
               <span id="xp-lighting-label" className="font-caption text-caption text-muted-foreground">Lighting (preview)</span>
               <div className="flex gap-ds-xs">
                 <button
@@ -92,7 +92,7 @@ export function Header() {
               </div>
             </div>
             {REVIEW_TOOLS && (
-              <div role="group" aria-labelledby="xp-palette-label" className="flex items-center justify-between gap-ds-sm border-t border-border pt-ds-sm">
+              <div role="group" aria-labelledby="xp-palette-label" className="flex min-w-0 flex-wrap items-center justify-between gap-ds-sm border-t border-border pt-ds-sm">
                 <span id="xp-palette-label" className="font-caption text-caption text-muted-foreground">Palette (dev)</span>
                 <div className="flex gap-ds-xs">
                   <button
