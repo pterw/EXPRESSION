@@ -5,7 +5,8 @@ import { anchorRef } from "../labels"
 import { store, useXState } from "../store"
 import { clamp01, easeOut, lerp, seg } from "../timeline"
 import { MESSAGE, regionOfBead, TX, txPhase } from "../message"
-import { blobGeometry, cylinderMatrix, fadeMaterial, hotspotHandlers, mat, noRaycast, rng, roleMat, smoothstep, sphereMatrix, useHighlight } from "../three/helpers"
+import { blobGeometry, cavityShade, cylinderMatrix, fadeMaterial, hotspotHandlers, mat, noise3, noRaycast, rng, roleMat, smoothstep, sphereMatrix, useHighlight, type BlobOptions } from "../three/helpers"
+import { meshImplicit, type Prim } from "../three/implicit"
 import { MOLECULAR_COLORS as C, ORGANELLE_COLORS as O, PALETTE_FINISH } from "../three/visuals"
 import { applySurfaceFinish, FINISH } from "../three/surfaceFinish"
 
@@ -177,6 +178,113 @@ function rnaPath(s: number, S: THREE.Vector3, out: THREE.Vector3) {
 /** Fine creases + broad lobes; no scattered bumps. */
 const crease = (n: THREE.Vector3, f = 1) => 1 - 0.03 * f * Math.pow(Math.abs(Math.sin(n.x * 3.1 + n.y * 1.9 + n.z * 2.4)), 8)
 
+/** Pol II domain blobs (same order as DOMAINS). Shared by the assembling meshes and the fused unit. */
+const DOMAIN_BLOBS: BlobOptions[] = [
+  {
+    // Core: one cohesive asymmetric body with an open DNA cleft on its front face.
+    detail: 14,
+    scale: [1.6, 1.35, 1.05],
+    amp: 0.11,
+    freq: 1.7,
+    seed: 11,
+    cavity: 1.9,
+    shape: (n) => {
+      const groove = smoothstep(0.05, 0.75, n.z) * (1 - smoothstep(0.25, 0.75, Math.abs(n.y + 0.1)))
+      return (1 - 0.5 * groove) * crease(n)
+    },
+  },
+  { detail: 10, scale: [1.35, 0.5, 0.8], amp: 0.12, freq: 2, seed: 12, cavity: 1.6, shape: (n) => crease(n, 0.8) },
+  { detail: 8, scale: [0.55, 0.7, 0.5], amp: 0.14, freq: 2.4, seed: 14, cavity: 1.6 },
+  { detail: 8, scale: [0.55, 0.5, 0.55], amp: 0.16, freq: 2.5, seed: 15, cavity: 1.6 },
+  {
+    detail: 12,
+    scale: [1.3, 1.0, 0.48],
+    amp: 0.13,
+    freq: 2.1,
+    seed: 13,
+    cavity: 1.7,
+    shape: (n) => (1 - 0.12 * smoothstep(0.3, 0.9, -n.z)) * crease(n),
+  },
+]
+
+/**
+ * Field of one domain blob placed at its rest position (enzyme space): the same radial function as
+ * blobGeometry (noise + shape along the direction), as a ray-monotone distance estimate.
+ * `out.r` returns the radial factor so the colour pass can reproduce the cavity shading.
+ */
+function blobField(o: BlobOptions, pos: [number, number, number]) {
+  const s = o.scale ?? [1, 1, 1]
+  const amp = o.amp ?? 0.12
+  const freq = o.freq ?? 1.6
+  const seed = o.seed ?? 1
+  const ms = Math.min(s[0], s[1], s[2])
+  const n = new THREE.Vector3()
+  const eval_ = (x: number, y: number, z: number, out?: { r: number }) => {
+    const qx = (x - pos[0]) / s[0]
+    const qy = (y - pos[1]) / s[1]
+    const qz = (z - pos[2]) / s[2]
+    const L = Math.hypot(qx, qy, qz)
+    if (L < 1e-6) return -ms
+    n.set(qx / L, qy / L, qz / L)
+    let r = 1 + amp * noise3(n.x * freq, n.y * freq, n.z * freq, seed)
+    if (o.shape) r *= o.shape(n)
+    if (out) out.r = r
+    return (L - r) * ms
+  }
+  const e = 1 + amp + 0.1
+  const prim: Prim = {
+    min: [pos[0] - s[0] * e, pos[1] - s[1] * e, pos[2] - s[2] * e],
+    max: [pos[0] + s[0] * e, pos[1] + s[1] * e, pos[2] + s[2] * e],
+    f: (x, y, z) => eval_(x, y, z),
+  }
+  return { prim, eval: eval_ }
+}
+
+/** Indices of the domains fused into one surface once assembled (the Reveal clamp stays separate). */
+const FUSED = [0, 1, 2, 3]
+/** Smooth-union radius of the fused joins, and the colour-blend falloff across them. */
+const FUSE_K = 0.3
+const FUSE_COL_R = 0.12
+/** Fused unit fades in over the assembled domains right after the last fused domain lands. */
+const FUSE_IN: [number, number] = [0.1, 0.125]
+
+/**
+ * One continuous Pol II surface (core + jaw + stalk + upper lobe) with smooth-union fillets, so the
+ * assembled enzyme has no hard intersection creases. Per-vertex colour is each domain's tint (times
+ * its cavity shading) blended by proximity, so neighbouring domains stay slightly different but melt
+ * into each other across the joins. Built once per mount (enzyme-space coordinates).
+ */
+function fusedPolGeometry() {
+  const fields = FUSED.map((k) => blobField(DOMAIN_BLOBS[k], DOMAINS[k].pos))
+  const cols = domainColors().map((h) => new THREE.Color(h))
+  const tmp = { r: 1 }
+  return meshImplicit(
+    fields.map((f) => f.prim),
+    {
+      voxel: 0.05,
+      k: FUSE_K,
+      color: (p, out) => {
+        let r = 0
+        let g = 0
+        let b = 0
+        let wsum = 0
+        fields.forEach((f, idx) => {
+          const d = f.eval(p.x, p.y, p.z, tmp)
+          const t = Math.max(0, d) / FUSE_COL_R
+          const w = 1 / (1 + t * t)
+          const cav = cavityShade(tmp.r - 1, DOMAIN_BLOBS[FUSED[idx]].cavity ?? 0)
+          const c = cols[FUSED[idx]]
+          r += c.r * cav * w
+          g += c.g * cav * w
+          b += c.b * cav * w
+          wsum += w
+        })
+        out.setRGB(r / wsum, g / wsum, b / wsum)
+      },
+    },
+  )
+}
+
 export function TranscriptionScene() {
   const visible = useXState((s) => s.chapter === IDX)
 
@@ -184,31 +292,13 @@ export function TranscriptionScene() {
     const geo = {
       bead: new THREE.SphereGeometry(1, 22, 16),
       rung: new THREE.CylinderGeometry(1, 1, 1, 14, 1),
-      // Pol II: one cohesive asymmetric core with an open DNA cleft on its front face.
-      core: blobGeometry({
-        detail: 14,
-        scale: [1.6, 1.35, 1.05],
-        amp: 0.11,
-        freq: 1.7,
-        seed: 11,
-        cavity: 1.9,
-        shape: (n) => {
-          const groove = smoothstep(0.05, 0.75, n.z) * (1 - smoothstep(0.25, 0.75, Math.abs(n.y + 0.1)))
-          return (1 - 0.5 * groove) * crease(n)
-        },
-      }),
-      jaw: blobGeometry({ detail: 10, scale: [1.35, 0.5, 0.8], amp: 0.12, freq: 2, seed: 12, cavity: 1.6, shape: (n) => crease(n, 0.8) }),
-      clamp: blobGeometry({
-        detail: 12,
-        scale: [1.3, 1.0, 0.48],
-        amp: 0.13,
-        freq: 2.1,
-        seed: 13,
-        cavity: 1.7,
-        shape: (n) => (1 - 0.12 * smoothstep(0.3, 0.9, -n.z)) * crease(n),
-      }),
-      stalk: blobGeometry({ detail: 8, scale: [0.55, 0.7, 0.5], amp: 0.14, freq: 2.4, seed: 14, cavity: 1.6 }),
-      knob: blobGeometry({ detail: 8, scale: [0.55, 0.5, 0.55], amp: 0.16, freq: 2.5, seed: 15, cavity: 1.6 }),
+      // Pol II domains (assembly) + the fused, filleted unit shown once assembled.
+      core: blobGeometry(DOMAIN_BLOBS[0]),
+      jaw: blobGeometry(DOMAIN_BLOBS[1]),
+      clamp: blobGeometry(DOMAIN_BLOBS[4]),
+      stalk: blobGeometry(DOMAIN_BLOBS[2]),
+      knob: blobGeometry(DOMAIN_BLOBS[3]),
+      fused: fusedPolGeometry(),
       histone: new THREE.CylinderGeometry(0.5, 0.5, 0.55, 48),
       wrap: new THREE.TorusGeometry(0.6, 0.09, 16, 72),
       // 5′ cap: same dome as in processing / export (flattened where it meets the RNA).
@@ -240,6 +330,23 @@ export function TranscriptionScene() {
       ),
       stalk: applySurfaceFinish(roleMat("protein", "#ffffff", { roughness: 0.55, vertexColors: true, emissive: O.polStalk, sheenColor: new THREE.Color(O.polStalk) }), FINISH.machinery, { name: "pol-stalk", offset: DOMAINS[2].pos }),
       knob: applySurfaceFinish(roleMat("protein", "#ffffff", { roughness: 0.57, vertexColors: true, emissive: O.polKnob, sheenColor: new THREE.Color(O.polKnob) }), FINISH.machinery, { name: "pol-knob", offset: DOMAINS[3].pos }),
+      // Fused unit: already in enzyme space (no offset). Pulled forward by a polygon offset so it wins
+      // cleanly over the coincident domain surfaces while it fades in.
+      fused: applySurfaceFinish(
+        roleMat("protein", "#ffffff", {
+          roughness: 0.56,
+          vertexColors: true,
+          emissive: C.machinery,
+          sheenColor: new THREE.Color(C.machinery),
+          transparent: true,
+          opacity: 0,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1,
+        }),
+        FINISH.machinery,
+        { name: "pol-fused" },
+      ),
       rna: roleMat("nucleic", C.rna, { roughness: 0.44, emissiveIntensity: 0.06 }),
       // Same logical regions as in processing: intron beads in the intron violet from the start.
       rnaIntron: roleMat("nucleic", C.intron, { roughness: 0.5, emissiveIntensity: 0.04 }),
@@ -254,7 +361,7 @@ export function TranscriptionScene() {
     [],
   )
 
-  useHighlight("tx.pol", [m.core, m.jaw, m.clamp, m.stalk, m.knob], 0.32)
+  useHighlight("tx.pol", [m.core, m.jaw, m.clamp, m.stalk, m.knob, m.fused], 0.32)
   useHighlight("tx.dna", [m.strandA, m.strandB, m.rungA, m.rungB], 0.38)
   useHighlight("tx.rna", [m.rna, m.rnaIntron, m.downstream], 0.45, 0.05)
   useHighlight("tx.cap", [m.cap, m.capEnzyme], 0.5)
@@ -280,6 +387,7 @@ export function TranscriptionScene() {
   const dnaAnchor = useRef<THREE.Object3D>(null)
   const rnaAnchor = useRef<THREE.Object3D>(null)
   const domainRefs = useRef<(THREE.Mesh | null)[]>([])
+  const fusedRef = useRef<THREE.Mesh>(null)
   const setDomain = (k: number) => (el: THREE.Mesh | null) => {
     domainRefs.current[k] = el
   }
@@ -334,14 +442,27 @@ export function TranscriptionScene() {
     const exEl = lerp(EX0, EX1, tx.elong)
     const ex = exEl + CONT_DX * tx.cont
 
-    // Pol II assembles from its domains, then the bubble opens once it is complete.
+    // Pol II assembles from its domains, then (once the fused domains have landed) the single filleted
+    // unit fades in over them and replaces them; the bubble opens once the enzyme is complete.
+    const fuse = smoothstep(FUSE_IN[0], FUSE_IN[1], p)
+    const fz = fusedRef.current
+    if (fz) {
+      fz.visible = fuse > 0.001
+      m.fused.opacity = fuse
+      const tr = fuse < 0.999
+      if (m.fused.transparent !== tr) {
+        m.fused.transparent = tr
+        m.fused.needsUpdate = true
+      }
+      m.fused.depthWrite = !tr
+    }
     DOMAINS.forEach((d, k) => {
       const el = domainRefs.current[k]
       if (!el) return
       const a = domainIn(k, p)
       el.position.set(d.pos[0] + d.from[0] * (1 - a), d.pos[1] + d.from[1] * (1 - a), d.pos[2] + d.from[2] * (1 - a))
       el.scale.setScalar(0.55 + 0.45 * a)
-      el.visible = a > 0.001
+      el.visible = a > 0.001 && !(FUSED.includes(k) && fuse >= 0.999)
     })
     const openK = tx.open
 
@@ -543,6 +664,7 @@ export function TranscriptionScene() {
         <mesh ref={setDomain(2)} geometry={g.stalk} material={m.stalk} position={DOMAINS[2].pos} />
         <mesh ref={setDomain(3)} geometry={g.knob} material={m.knob} position={DOMAINS[3].pos} />
         <mesh ref={setDomain(4)} geometry={g.clamp} material={m.clamp} position={DOMAINS[4].pos} renderOrder={3} />
+        <mesh ref={fusedRef} geometry={g.fused} material={m.fused} renderOrder={1} visible={false} />
         <object3D ref={anchorRef("tx.pol")} position={[0.3, 1.95, -0.6]} />
       </group>
 
