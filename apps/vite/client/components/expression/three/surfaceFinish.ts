@@ -182,3 +182,41 @@ export function applySurfaceFinish<T extends THREE.MeshPhysicalMaterial>(materia
 export const RIBOSOME_FINISH: SurfaceProfile = { frequency: 4, colourAmount: 0.07, roughnessAmount: 0.12, bumpHeight: 0.012 }
 /** Interior wall behind the Reveal front: same field, slightly softer so the two layers don't compete. */
 export const RIBOSOME_INNER_FINISH: SurfaceProfile = { frequency: 4, colourAmount: 0.06, roughnessAmount: 0.1, bumpHeight: 0.01 }
+
+/* ---------- Task 04: family rollout (relative to the accepted pilot) ---------- */
+
+/**
+ * Build a family profile from multipliers of the accepted pilot (RIBOSOME_FINISH = 1×).
+ * `frequency` is chosen per object so the visible feature count matches the intent (pilot ≈ 14
+ * broad cycles across a 3.5-unit ribosome). Bump strength is RELATIVE SLOPE: the height is scaled by
+ * pilotFreq / frequency, so a broader field gets proportionally taller, equally gentle relief.
+ */
+export function familyProfile(frequency: number, colour: number, roughness: number, bump: number): SurfaceProfile {
+  const P = RIBOSOME_FINISH
+  return {
+    frequency,
+    colourAmount: P.colourAmount * colour,
+    roughnessAmount: P.roughnessAmount * roughness,
+    bumpHeight: (P.bumpHeight * P.frequency * bump) / frequency,
+  }
+}
+
+/** Family presets (multipliers within the plan's ranges). Frequencies in cycles per local unit. */
+export const FINISH = {
+  /** Golgi cisternae (~1.2 units across): smooth organic sheets, lumen contrast preserved. */
+  golgi: familyProfile(6, 0.5, 0.65, 0.35),
+  /** Rough ER sheets and smooth ER tubules share ONE field (same frequency) so the junction is seamless. */
+  er: familyProfile(5, 0.45, 0.6, 0.3),
+  /** Nuclear envelope (~3 units across): broad continuity, barely any relief. */
+  nucleus: familyProfile(2.6, 0.25, 0.4, 0.15),
+  /** Cell cutaway shell (~8 units across): broadest field; no bump on cut rims. */
+  cellShell: familyProfile(1.4, 0.2, 0.35, 0.1),
+  /** Cytoplasmic face of the cut shell: colour / roughness only. */
+  cellInner: familyProfile(1.4, 0.15, 0.3, 0),
+  /** Mitochondrial outer membrane: low membrane finish. */
+  mitoOuter: familyProfile(7, 0.3, 0.45, 0.2),
+  /** Mitochondrial inner membrane / cristae: matte, no bump (no false folds, no brightened cavities). */
+  mitoInner: familyProfile(7, 0.4, 0.5, 0),
+  /** Hero protein machinery seen close (Pol II, spliceosome): a little below the pilot. */
+  machinery: familyProfile(5, 0.85, 0.85, 0.8),
+}

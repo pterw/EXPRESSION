@@ -7,6 +7,7 @@ import { seg } from "../timeline"
 import { MESSAGE, PR, processingPhase } from "../message"
 import { blobGeometry, cylinderMatrix, hotspotHandlers, mat, noRaycast, roleMat, sphereMatrix, useHighlight } from "../three/helpers"
 import { MOLECULAR_COLORS as C } from "../three/visuals"
+import { applySurfaceFinish, FINISH } from "../three/surfaceFinish"
 
 const IDX = 2
 // The same logical pre-mRNA as in transcription (message.ts), sampled one bead per unit here.
@@ -68,7 +69,8 @@ export function ProcessingScene() {
       // U1 (5′ site) and U2 (branch point) in their own colours, distinct from the body and the intron.
       u1: roleMat("protein", C.u1, { roughness: 0.56, transparent: true, opacity: 0 }),
       u2: roleMat("protein", C.u2, { roughness: 0.56, transparent: true, opacity: 0 }),
-      splBody: roleMat("protein", C.machineryAlt, { roughness: 0.62, transparent: true, opacity: 0, depthWrite: false }),
+      // Task 04: spliceosome body takes the machinery finish (alpha / depth policy untouched).
+      splBody: applySurfaceFinish(roleMat("protein", C.machineryAlt, { roughness: 0.62, transparent: true, opacity: 0, depthWrite: false }), FINISH.machinery, { name: "spliceosome-body" }),
       flash: new THREE.MeshBasicMaterial({ color: "#FFF1C9", transparent: true, opacity: 0, depthWrite: false }),
     }),
     [],

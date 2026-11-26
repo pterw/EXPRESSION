@@ -7,6 +7,7 @@ import { clamp01, easeOut, lerp, seg } from "../timeline"
 import { MESSAGE, regionOfBead, TX, txPhase } from "../message"
 import { blobGeometry, cylinderMatrix, fadeMaterial, hotspotHandlers, mat, noRaycast, rng, roleMat, smoothstep, sphereMatrix, useHighlight } from "../three/helpers"
 import { MOLECULAR_COLORS as C, ORGANELLE_COLORS as O, PALETTE_FINISH } from "../three/visuals"
+import { applySurfaceFinish, FINISH } from "../three/surfaceFinish"
 
 const IDX = 1
 const BP = 84
@@ -140,11 +141,12 @@ export function TranscriptionScene() {
       rungA: roleMat("nucleic", "#ffffff", { roughness: 0.45, clearcoat: PALETTE_FINISH.rungCoat, sheen: 0, emissive: "#5FB3C4" }),
       rungB: roleMat("nucleic", "#ffffff", { roughness: 0.45, clearcoat: PALETTE_FINISH.rungCoat, sheen: 0, emissive: "#5FB3C4" }),
       // Polymerase domains: baked cavity shading (vertex colours) carves clefts and lobes.
-      core: roleMat("protein", C.machinery, { roughness: 0.55, vertexColors: true }),
-      jaw: roleMat("protein", O.polJaw, { roughness: 0.58, vertexColors: true }),
-      clamp: roleMat("protein", C.machineryAlt, { roughness: 0.54, transparent: true, opacity: 1, vertexColors: true }),
-      stalk: roleMat("protein", O.polStalk, { roughness: 0.55, vertexColors: true }),
-      knob: roleMat("protein", O.polKnob, { roughness: 0.57, vertexColors: true }),
+      // Task 04: Pol II domains share the machinery finish (one shader variant, uniforms per material).
+      core: applySurfaceFinish(roleMat("protein", C.machinery, { roughness: 0.55, vertexColors: true }), FINISH.machinery, { name: "pol-core" }),
+      jaw: applySurfaceFinish(roleMat("protein", O.polJaw, { roughness: 0.58, vertexColors: true }), FINISH.machinery, { name: "pol-jaw" }),
+      clamp: applySurfaceFinish(roleMat("protein", C.machineryAlt, { roughness: 0.54, transparent: true, opacity: 1, vertexColors: true }), FINISH.machinery, { name: "pol-clamp" }),
+      stalk: applySurfaceFinish(roleMat("protein", O.polStalk, { roughness: 0.55, vertexColors: true }), FINISH.machinery, { name: "pol-stalk" }),
+      knob: applySurfaceFinish(roleMat("protein", O.polKnob, { roughness: 0.57, vertexColors: true }), FINISH.machinery, { name: "pol-knob" }),
       rna: roleMat("nucleic", C.rna, { roughness: 0.44, emissiveIntensity: 0.06 }),
       // Same logical regions as in processing: intron beads in the intron violet from the start.
       rnaIntron: roleMat("nucleic", C.intron, { roughness: 0.5, emissiveIntensity: 0.04 }),
