@@ -65,7 +65,7 @@ const DOMAIN_SCALE: [number, number, number][] = [
   [1.3, 1.0, 0.48], // clamp
 ]
 /** Domain tints: slightly different members of one machine (read when the geometry is built). */
-const domainColors = () => [C.machinery, O.polJaw, O.polStalk, O.polKnob, C.machineryAlt]
+const domainColors = () => [C.machinery, O.polJaw, O.polStalk, O.polKnob, O.polClamp]
 /** Colour blend reach either side of a contact, and the outward flare (fillet) at the contact. */
 const MELD_R = 0.5
 const FILLET = 0.06
@@ -244,7 +244,7 @@ function blobField(o: BlobOptions, pos: [number, number, number]) {
 const FUSED = [0, 1, 2, 3]
 /** Smooth-union radius of the fused joins, and the colour-blend falloff across them. */
 const FUSE_K = 0.3
-const FUSE_COL_R = 0.12
+const FUSE_COL_R = 0.08
 /** Fused unit fades in over the assembled domains right after the last fused domain lands. */
 const FUSE_IN: [number, number] = [0.1, 0.125]
 
@@ -324,7 +324,7 @@ export function TranscriptionScene() {
       core: applySurfaceFinish(roleMat("protein", "#ffffff", { roughness: 0.55, vertexColors: true, emissive: C.machinery, sheenColor: new THREE.Color(C.machinery) }), FINISH.machinery, { name: "pol-core", offset: DOMAINS[0].pos }),
       jaw: applySurfaceFinish(roleMat("protein", "#ffffff", { roughness: 0.58, vertexColors: true, emissive: O.polJaw, sheenColor: new THREE.Color(O.polJaw) }), FINISH.machinery, { name: "pol-jaw", offset: DOMAINS[1].pos }),
       clamp: applySurfaceFinish(
-        roleMat("protein", "#ffffff", { roughness: 0.54, transparent: true, opacity: 1, vertexColors: true, emissive: C.machineryAlt, sheenColor: new THREE.Color(C.machineryAlt) }),
+        roleMat("protein", "#ffffff", { roughness: 0.54, transparent: true, opacity: 1, vertexColors: true, emissive: O.polClamp, sheenColor: new THREE.Color(O.polClamp) }),
         FINISH.machinery,
         { name: "pol-clamp", offset: DOMAINS[4].pos },
       ),

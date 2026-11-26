@@ -42,10 +42,11 @@ const ORGANELLE_TASK02 = {
   golgiLumen: "#76405E",
   /** Release factor: coral, apart from the ribosome and tRNAs. */
   releaseFactor: "#E07A5F",
-  /** Pol II jaw / stalk / knob: machinery-family steps around the (darkened) core. */
-  polJaw: "#6B7194", // was #767C9E
-  polStalk: "#8E8BB1", // was #9A98BC
-  polKnob: "#8186A8", // was #8C90B0
+  /** Pol II domains: distinct members of the machinery family (core = machinery #777EA4). */
+  polJaw: "#5E6C9C", // deeper blue slate (was #6B7194; cad4500 #767C9E)
+  polStalk: "#A089B8", // warmer lilac (was #8E8BB1; cad4500 #9A98BC)
+  polKnob: "#8493BF", // cooler periwinkle (was #8186A8; cad4500 #8C90B0)
+  polClamp: "#A59DCB", // pale lavender front clamp (was machineryAlt #9893B7)
 } as const
 
 /**
@@ -96,6 +97,7 @@ const ORGANELLE_PREVIOUS: Palette<typeof ORGANELLE_TASK02> = {
   polJaw: "#767C9E",
   polStalk: "#9A98BC",
   polKnob: "#8C90B0",
+  polClamp: "#A9A6C5",
 }
 const DISPLAY_PREVIOUS: Palette<typeof DISPLAY_TASK02> = {
   ...DISPLAY_TASK02,
