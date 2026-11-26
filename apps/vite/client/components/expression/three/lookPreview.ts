@@ -45,7 +45,14 @@ export function subscribeLightingMode(listener: () => void): () => void {
 }
 
 /*
- * DEV-ONLY palette comparison (About → Palette, shown in dev builds only; remove after review).
+ * Review mode. While true, the About popover shows the review toggles (Palette (dev)) in every build,
+ * including the preview URL. Set to false (and remove the comparison code) once all toggles and
+ * lighting options are finalized.
+ */
+export const REVIEW_TOOLS = true
+
+/*
+ * DEV-ONLY palette comparison (About → Palette, remove after review).
  * "task02" = current palette (default); "previous" = the pre-Task-02 colours. ?xp-palette=previous
  * sets the initial value; the live control wins afterwards. Switching remounts the 3D scenes so every
  * memoized material and vertex-colour attribute is rebuilt from the swapped values.

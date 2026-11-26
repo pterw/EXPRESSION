@@ -1,9 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react"
 import { Info, X } from "lucide-react"
-import { getLightingMode, getPaletteMode, setLightingMode, setPaletteMode, subscribeLightingMode, subscribePaletteMode } from "./three/lookPreview"
-
-/** Dev builds only: the palette comparison never ships to production. */
-const DEV = !!(import.meta as { env?: { DEV?: boolean } }).env?.DEV
+import { getLightingMode, getPaletteMode, REVIEW_TOOLS, setLightingMode, setPaletteMode, subscribeLightingMode, subscribePaletteMode } from "./three/lookPreview"
 
 export function Header() {
   const [open, setOpen] = useState(false)
@@ -52,7 +49,7 @@ export function Header() {
             id="xp-about"
             role="region"
             aria-label="About this exhibit"
-            className="absolute right-0 top-[calc(100%+0.5rem)] z-30 flex w-[min(22rem,80vw)] flex-col gap-ds-sm rounded-lg border border-border bg-popover p-ds-md shadow-2xl"
+            className="absolute right-0 top-[calc(100%+0.5rem)] z-30 flex w-[min(46rem,94vw)] flex-col gap-ds-sm rounded-lg border border-border bg-popover p-ds-md shadow-2xl"
           >
             <div className="flex items-center justify-between gap-ds-sm">
               <h2 className="font-heading text-label font-semibold text-foreground">About this exhibit</h2>
@@ -71,6 +68,8 @@ export function Header() {
             <p className="font-body text-sm leading-normal text-muted-foreground">
               Shapes, sizes and timing are simplified for clarity. The sequence is an illustrative fragment, not a real gene.
             </p>
+            {/* Review controls (Lighting + Palette side by side; wraps on narrow screens). */}
+            <div className="flex flex-wrap items-stretch gap-x-ds-lg gap-y-ds-xs">
             <div role="group" aria-labelledby="xp-lighting-label" className="flex items-center justify-between gap-ds-sm border-t border-border pt-ds-sm">
               <span id="xp-lighting-label" className="font-caption text-caption text-muted-foreground">Lighting (preview)</span>
               <div className="flex gap-ds-xs">
@@ -92,8 +91,8 @@ export function Header() {
                 </button>
               </div>
             </div>
-            {DEV && (
-              <div role="group" aria-labelledby="xp-palette-label" className="flex items-center justify-between gap-ds-sm">
+            {REVIEW_TOOLS && (
+              <div role="group" aria-labelledby="xp-palette-label" className="flex items-center justify-between gap-ds-sm border-t border-border pt-ds-sm">
                 <span id="xp-palette-label" className="font-caption text-caption text-muted-foreground">Palette (dev)</span>
                 <div className="flex gap-ds-xs">
                   <button
@@ -115,6 +114,7 @@ export function Header() {
                 </div>
               </div>
             )}
+            </div>
           </div>
         )}
       </div>
