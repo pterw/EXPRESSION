@@ -35,8 +35,25 @@ const TUNNEL_DIR = new THREE.Vector3(-0.075, 0.99, -0.09).normalize()
 const TUNNEL = [new THREE.Vector3(0.45, 1.95, -0.3), new THREE.Vector3(0.3, 2.45, -0.5), new THREE.Vector3(0.05, 2.95, -0.6)]
 const EXT = new THREE.Vector3(-0.3, 0.95, -0.1).normalize()
 const RES_SP = 0.32
-/** Initiation: the small subunit + initiator tRNA start this many codons upstream (at the 5′ cap) and scan to AUG. */
-const SCAN_CODONS = 1.25
+/** Spacing of the three nucleotides inside one codon (codons themselves are CW apart). */
+const NT_SP = 0.2
+/** Cap dome centre sits this far 5′ of the first nucleotide. */
+const CAP_GAP = 0.19
+/** Rest x of nucleotide q (0 = A of AUG) in the ribosome frame when AUG is in the P site. */
+const ntX = (q: number) => {
+  const c = Math.floor(q / 3)
+  return c * CW + (q - 3 * c - 1) * NT_SP
+}
+/**
+ * Loading region: the cap-proximal triplet of the 5′ UTR (nucleotides −U5 … −U5+2). The pre-initiation
+ * complex docks with its P site (initiator anticodon) centred over it, so the cap sits immediately 5′ of
+ * the complex, then scans to AUG. The scan displacement is derived from that geometry, not authored:
+ * with U5 = 6 it is exactly two codons (1.32 units), ending with AUG's centre base (q = 1) at x = 0.
+ */
+const LOAD_Q = -U5 + 1
+const SCAN_CODONS = (ntX(1) - ntX(LOAD_Q)) / CW
+/** Cap position (ribosome frame) while the complex sits on the loading region. */
+const CAP_AT_LOAD = ntX(-U5) - ntX(LOAD_Q) + ntX(1) - CAP_GAP
 /** Large subunit pose offsets: waiting above / behind before it joins, and leaving after termination. */
 const LARGE_AWAY = new THREE.Vector3(0.3, 2.0, -1.0)
 const LARGE_SPLIT = new THREE.Vector3(0.45, 1.5, -1.5)
@@ -46,6 +63,22 @@ const SMALL_SPLIT = new THREE.Vector3(-0.1, -0.85, -0.75)
  * complex) from below-front-left, and loads onto the free message at its 5′ cap.
  */
 const SMALL_AWAY = new THREE.Vector3(-1.0, -0.15, 2.6)
+/**
+ * Control point of the approach curve: the complex sweeps in from the 5′ (cap) side and front, and its
+ * last stretch closes onto the loading region next to the cap rather than arriving head-on.
+ */
+const SMALL_APPROACH = new THREE.Vector3(-0.6, -0.1, 1.2)
+/**
+ * Pre-initiation complex pose at arrival a (0 far → 1 docked on the loading region). Writes the small
+ * subunit group's offset and returns its scale. The initiator tRNA is placed rigidly in this same frame
+ * (offset + scale × its docked local pose), so it stays seated on the subunit for the whole approach.
+ */
+function picPose(a: number, out: THREE.Vector3) {
+  const u = 1 - a
+  out.copy(SMALL_AWAY).multiplyScalar(u * u).addScaledVector(SMALL_APPROACH, 2 * u * a)
+  return 0.6 + 0.4 * a
+}
+const _pic = new THREE.Vector3()
 /** Poly(A) tail beads after the last codon (same tail colour as processing / export). */
 const TAIL_N = MESSAGE.tailUnits
 /** Amino-acid tints in chain order: Met (gold), Ala (peach), Phe (pale olive), Glu (rose), Leu (cream). */
@@ -233,8 +266,15 @@ export function trnaPose(j: number, p: number, out: THREE.Vector3, terminal = tr
     sc = 1 - 0.85 * e
   }
   if (a < 1) {
-    out.addScaledVector(j === 0 ? SMALL_AWAY : ARRIVE_OFF, 1 - a)
-    sc *= 0.25 + 0.75 * a
+    if (j === 0) {
+      // Rigidly carried by the small subunit (same offset, same scale about the subunit origin).
+      const s = picPose(a, _pic)
+      out.multiplyScalar(s).add(_pic)
+      sc *= s
+    } else {
+      out.addScaledVector(ARRIVE_OFF, 1 - a)
+      sc *= 0.25 + 0.75 * a
+    }
   }
   if (x > 0) {
     // E-site tRNA leaves like earlier ones; the last P-site tRNA is released as the subunits separate.
@@ -256,6 +296,15 @@ function chainPoint(B: THREE.Vector3, d: number, out: THREE.Vector3) {
     prev = pt
   }
   return out.copy(prev).addScaledVector(EXT, rest)
+}
+
+if (isDev()) {
+  console.info(
+    `[EXPRESSION] initiation: 5′ UTR ${U5} nt, loading P site over nt ${LOAD_Q} (cap-proximal triplet), ` +
+      `scan ${SCAN_CODONS.toFixed(3)} codons = ${(SCAN_CODONS * CW).toFixed(3)} units, cap at x = ${CAP_AT_LOAD.toFixed(3)} on loading ` +
+      `(E site at ${(-CW).toFixed(2)}, anticodon 5′ base at ${(-NT_SP).toFixed(2)}).`,
+  )
+  if (U5 < 3 || Math.abs(SCAN_CODONS - Math.round(SCAN_CODONS)) > 1e-9) console.warn("[EXPRESSION] initiation: loading region is not a whole triplet upstream of AUG")
 }
 
 export function TranslationScene() {
@@ -420,10 +469,8 @@ export function TranslationScene() {
     const lk = linkRef.current
     for (let i = 0; i < NBODY; i++) {
       const q = i - U5 // nucleotide index from the A of AUG
-      const c = Math.floor(q / 3)
-      const k = q - 3 * c
       {
-        const x = (c - shift) * CW + (k - 1) * 0.2
+        const x = ntX(q) - shift * CW
         P.set(x, mrnaY(x), 0.18 + mrnaY(x * 1.3) * 0.6)
         if (q >= 0 && q < NCODING) cod.setMatrixAt(ci++, sphereMatrix(P, 0.1, M))
         else utr.setMatrixAt(ui++, sphereMatrix(P, 0.1, M))
@@ -431,7 +478,7 @@ export function TranslationScene() {
         if (lk && i > 0) lk.setMatrixAt(li++, cylinderMatrix(B, P, 0.035, M))
         if (i === 0) {
           const cap = capRef.current
-          if (cap) cap.position.set(P.x - 0.19, P.y, P.z)
+          if (cap) cap.position.set(P.x - CAP_GAP, P.y, P.z)
         }
         B.copy(P)
       }
@@ -464,8 +511,9 @@ export function TranslationScene() {
     if (sm) {
       const arr = tlInitArrive(p)
       sm.visible = arr > 0
-      sm.position.copy(SMALL_AWAY).multiplyScalar(1 - arr).addScaledVector(SMALL_SPLIT, split)
-      sm.scale.setScalar(Math.max(0.001, 0.6 + 0.4 * arr))
+      const ss = picPose(arr, sm.position)
+      sm.position.addScaledVector(SMALL_SPLIT, split)
+      sm.scale.setScalar(Math.max(0.001, ss))
       // The pre-initiation complex fades in as it approaches (same ramp as the initiator tRNA).
       const op = smoothstep(0, 0.45, arr)
       m.small.opacity = op
