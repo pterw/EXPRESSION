@@ -71,9 +71,19 @@ let finish = (() => {
 })()
 const finishListeners = new Set<() => void>()
 export const getSurfaceFinishEnabled = (): boolean => finish
+/** Review-only ×3 exaggeration (About → Surface finish → ×3), to confirm the effect is live. */
+let exaggerated = false
+export const getSurfaceFinishExaggerated = (): boolean => exaggerated
+export function setSurfaceFinishExaggerated(on: boolean) {
+  if (on === exaggerated && finish) return
+  exaggerated = on
+  finish = true
+  finishListeners.forEach((l) => l())
+}
 export function setSurfaceFinishEnabled(on: boolean) {
-  if (on === finish) return
+  if (on === finish && !exaggerated) return
   finish = on
+  exaggerated = false
   finishListeners.forEach((l) => l())
 }
 export function subscribeSurfaceFinishEnabled(listener: () => void): () => void {

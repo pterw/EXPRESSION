@@ -352,7 +352,7 @@ export function TranslationScene() {
   const reveal = useMemo(() => {
     const r = revealMaterial(C.machineryAlt, roleParams("protein", C.machineryAlt, { roughness: 0.56, vertexColors: true }))
     // Task 03 pilot: chained after the Reveal hook (its uFront / uCut / vRevZ and key are retained).
-    applySurfaceFinish(r.m, RIBOSOME_FINISH)
+    applySurfaceFinish(r.m, RIBOSOME_FINISH, { name: "ribosome-large-reveal" })
     return r
   }, [])
   const m = useMemo(
@@ -360,7 +360,7 @@ export function TranslationScene() {
       // Ribosome subunits: baked cavity shading defines the tRNA groove, lobes and tunnel mouth.
       // Small subunit: a cooler slate-blue of the machinery family, so it reads apart from the lavender
       // large subunit at a glance.
-      small: applySurfaceFinish(roleMat("protein", O.ribosomeSmall, { roughness: 0.58, vertexColors: true }), RIBOSOME_FINISH),
+      small: applySurfaceFinish(roleMat("protein", O.ribosomeSmall, { roughness: 0.58, vertexColors: true }), RIBOSOME_FINISH, { name: "ribosome-small" }),
       // Large subunit: one material whose front fades softly in Reveal (no hard slice).
       large: reveal.m,
       // Interior wall seen through the faded front: a slightly deeper tone (drawn only in Reveal).
@@ -374,6 +374,7 @@ export function TranslationScene() {
         clippingPlanes: [new THREE.Plane(new THREE.Vector3(0, 0, -1), INNER_CLIP_Z)],
       }),
         RIBOSOME_INNER_FINISH,
+        { name: "ribosome-large-inner" },
       ),
       // Reveal depth pre-pass: writes only the NEAREST shell depth (after all opaque parts), so the
       // transparent front blends exactly one layer per pixel; concave groove / crater faces no longer

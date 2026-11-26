@@ -10,7 +10,7 @@
 // Both octaves fade smoothly as their features approach pixel size (no aliasing, no LOD pops).
 // A single shared amplitude uniform (About → Surface finish) zeroes every channel without recompiling.
 import * as THREE from "three"
-import { getSurfaceFinishEnabled, subscribeSurfaceFinishEnabled } from "./lookPreview"
+import { getSurfaceFinishEnabled, getSurfaceFinishExaggerated, subscribeSurfaceFinishEnabled } from "./lookPreview"
 
 export type SurfaceProfile = {
   /** Broad-octave frequency in cycles per local unit (fine octave = 3×). */
@@ -23,11 +23,18 @@ export type SurfaceProfile = {
   bumpHeight: number
 }
 
-/** Shared 0/1 amplitude for every finished material (stable object; never reallocated). */
-export const XP_FINISH_AMP = { value: getSurfaceFinishEnabled() ? 1 : 0 }
+/**
+ * Shared amplitude for every finished material (stable object; never reallocated):
+ * 0 = Off, 1 = On, EXAGGERATE = review-only ×3 so the code path is unmistakable in preview.
+ */
+export const EXAGGERATE = 3
+const level = () => (getSurfaceFinishEnabled() ? (getSurfaceFinishExaggerated() ? EXAGGERATE : 1) : 0)
+export const XP_FINISH_AMP = { value: level() }
 subscribeSurfaceFinishEnabled(() => {
-  XP_FINISH_AMP.value = getSurfaceFinishEnabled() ? 1 : 0
+  XP_FINISH_AMP.value = level()
 })
+const DEV = !!(import.meta as { env?: { DEV?: boolean } }).env?.DEV
+let compiled = 0
 
 const VERSION = "xpFinish-v1"
 
@@ -72,6 +79,8 @@ float xpFinishFadeB = 1.0 - smoothstep(0.2, 0.5, xpFinishFoot);
 float xpFinishFadeF = 1.0 - smoothstep(0.2, 0.5, xpFinishFoot * 3.0);
 float xpFinishN = (xpFinishNoise(xpFinishP) * xpFinishFadeB
   + 0.25 * xpFinishFadeF * xpFinishNoise(xpFinishP * 3.0 + vec3(17.3, 5.1, 9.7))) / 1.25;
+// Value noise clusters near zero (typical |n| ≈ 0.3); stretch its contrast, still bounded to [-1, 1].
+xpFinishN = clamp(xpFinishN * 1.8, -1.0, 1.0);
 diffuseColor.rgb *= 1.0 + xpFinishN * uXpFinishColour * uXpFinishAmp;`
 
 const FRAG_ROUGH = /* glsl */ `
@@ -92,9 +101,9 @@ const FRAG_NORMAL = /* glsl */ `
   if (abs(xpDet) > 1e-14) {
     vec3 xpG = (xpDhx * xpR1 + xpDhy * xpR2) / xpDet;
     float xpGl = length(xpG);
-    // Skip degenerate / non-finite gradients; bound the tilt to ~9 degrees (tan = 0.158).
+    // Skip degenerate / non-finite gradients; bound the tilt (~12° at On, wider only when exaggerated).
     if (xpGl > 1e-8 && xpGl < 1e4) {
-      xpG *= min(1.0, 0.158 / xpGl);
+      xpG *= min(1.0, 0.21 * max(1.0, uXpFinishAmp) / xpGl);
       normal = normalize(normal - xpG);
     }
   }
@@ -113,10 +122,11 @@ function insertBefore(src: string, anchor: string, code: string) {
  * tintAfterLumen: insert the colour tint just before <alphamap_fragment>, i.e. after any colour a
  * previous hook wrote at <color_fragment> (lumen materials), instead of right after <color_fragment>.
  */
-export function applySurfaceFinish<T extends THREE.MeshPhysicalMaterial>(material: T, profile: SurfaceProfile, options: { tintAfterLumen?: boolean } = {}): T {
+export function applySurfaceFinish<T extends THREE.MeshPhysicalMaterial>(material: T, profile: SurfaceProfile, options: { tintAfterLumen?: boolean; name?: string } = {}): T {
   const ud = material.userData as { xpFinish?: boolean }
   if (ud.xpFinish) return material
   ud.xpFinish = true
+  if (options.name) material.name = options.name
   const safe = (v: number) => (Number.isFinite(v) && v > 0 ? v : 0)
   const uniforms = {
     uXpFinishAmp: XP_FINISH_AMP,
@@ -154,6 +164,8 @@ export function applySurfaceFinish<T extends THREE.MeshPhysicalMaterial>(materia
     fs = insertAfter(fs, "#include <roughnessmap_fragment>", FRAG_ROUGH)
     fs = insertAfter(fs, "#include <normal_fragment_maps>", FRAG_NORMAL)
     shader.fragmentShader = fs
+    // Dev confirmation that the patch really ran (once per material compile).
+    if (DEV) console.info(`[EXPRESSION] surface finish patched into shader #${++compiled} (${material.name || material.type})`)
   }
   // Structural variant only (no animated values, no random ids).
   const key = `${prevKey}|${VERSION}${after ? ":lumen" : ""}`
@@ -163,9 +175,10 @@ export function applySurfaceFinish<T extends THREE.MeshPhysicalMaterial>(materia
 }
 
 /**
- * Pilot profiles (starting values). The ribosome subunits are unit-scaled meshes ~3.5 units across:
- * broad 4 cycles / unit gives shallow undulations; fine octave at 12 / unit, ¼ amplitude.
+ * Pilot profiles. The ribosome subunits are unit-scaled meshes ~3.5 units across: broad 4 cycles /
+ * unit gives shallow undulations; fine octave at 12 / unit, ¼ amplitude. Raised from the plan's
+ * starting values (0.035 / 0.05 / 0.005), which read as no change in preview.
  */
-export const RIBOSOME_FINISH: SurfaceProfile = { frequency: 4, colourAmount: 0.035, roughnessAmount: 0.05, bumpHeight: 0.005 }
+export const RIBOSOME_FINISH: SurfaceProfile = { frequency: 4, colourAmount: 0.07, roughnessAmount: 0.12, bumpHeight: 0.012 }
 /** Interior wall behind the Reveal front: same field, slightly softer so the two layers don't compete. */
-export const RIBOSOME_INNER_FINISH: SurfaceProfile = { frequency: 4, colourAmount: 0.03, roughnessAmount: 0.045, bumpHeight: 0.004 }
+export const RIBOSOME_INNER_FINISH: SurfaceProfile = { frequency: 4, colourAmount: 0.06, roughnessAmount: 0.1, bumpHeight: 0.01 }

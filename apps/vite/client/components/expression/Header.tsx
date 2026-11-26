@@ -1,6 +1,8 @@
 import { useEffect, useState, useSyncExternalStore } from "react"
 import { Info, X } from "lucide-react"
-import { getLightingMode, getPaletteMode, getSurfaceFinishEnabled, REVIEW_TOOLS, setLightingMode, setPaletteMode, setSurfaceFinishEnabled, subscribeLightingMode, subscribePaletteMode, subscribeSurfaceFinishEnabled } from "./three/lookPreview"
+import { getLightingMode, getPaletteMode, getSurfaceFinishEnabled, getSurfaceFinishExaggerated, REVIEW_TOOLS, setLightingMode, setPaletteMode, setSurfaceFinishEnabled, setSurfaceFinishExaggerated, subscribeLightingMode, subscribePaletteMode, subscribeSurfaceFinishEnabled } from "./three/lookPreview"
+
+const finishLevel = () => (!getSurfaceFinishEnabled() ? "off" : getSurfaceFinishExaggerated() ? "x3" : "on")
 
 export function Header() {
   const [open, setOpen] = useState(false)
@@ -9,7 +11,7 @@ export function Header() {
   // DEV-ONLY palette comparison (remove after review).
   const palette = useSyncExternalStore(subscribePaletteMode, getPaletteMode, getPaletteMode)
   // Task 03 pilot comparison (temporary).
-  const finish = useSyncExternalStore(subscribeSurfaceFinishEnabled, getSurfaceFinishEnabled, getSurfaceFinishEnabled)
+  const finish = useSyncExternalStore(subscribeSurfaceFinishEnabled, finishLevel, finishLevel)
 
   useEffect(() => {
     if (!open) return
@@ -122,7 +124,7 @@ export function Header() {
                 <div className="flex gap-ds-xs">
                   <button
                     type="button"
-                    aria-pressed={!finish}
+                    aria-pressed={finish === "off"}
                     onClick={() => setSurfaceFinishEnabled(false)}
                     className="ds-button ds-button-secondary min-h-10 px-ds-sm aria-pressed:border-primary aria-pressed:text-primary"
                   >
@@ -130,11 +132,20 @@ export function Header() {
                   </button>
                   <button
                     type="button"
-                    aria-pressed={finish}
+                    aria-pressed={finish === "on"}
                     onClick={() => setSurfaceFinishEnabled(true)}
                     className="ds-button ds-button-secondary min-h-10 px-ds-sm aria-pressed:border-primary aria-pressed:text-primary"
                   >
                     On
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={finish === "x3"}
+                    aria-label="Surface finish exaggerated three times (review only)"
+                    onClick={() => setSurfaceFinishExaggerated(true)}
+                    className="ds-button ds-button-secondary min-h-10 px-ds-sm aria-pressed:border-primary aria-pressed:text-primary"
+                  >
+                    ×3
                   </button>
                 </div>
               </div>
