@@ -168,10 +168,85 @@ export function processingPhase(p: number): PrPhase {
 }
 
 /* ---------- nuclear export (16 s) ---------- */
+/**
+ * Transport model shared by the export scene, its captions and its guided camera. All lengths are arc
+ * length along the transport path, measured from the pore centre (negative = nuclear side). Near the
+ * pore the path runs straight along the pore axis, so arc length there equals height above the pore
+ * midplane and the channel faces are the ring faces of the pore complex.
+ */
+export const EXPORT = {
+  /** Beads in the drawn message (body + poly(A) tail) and their arc spacing. */
+  NB: 34,
+  BSP: 0.2,
+  /** The 5′ cap leads the first bead by this much. */
+  CAP_LEAD: 0.24,
+  /** Beads that carry an export receptor (5′ → 3′). */
+  CARRIERS: [4, 14, 24] as const,
+  /** Leading bead: waiting below the basket → parked in the cytoplasm. */
+  HEAD_START: -2.0,
+  HEAD_END: 1.5 + 34 * 0.2,
+  /** Nuclear and cytoplasmic faces of the central channel (pore ring faces). */
+  NUC_FACE: -0.45,
+  CYTO_FACE: 0.45,
+  /** A receptor starts letting go this far past the pore centre and is fully off after RELEASE_SPAN. */
+  RELEASE_AFTER: 1.3,
+  RELEASE_SPAN: 1.1,
+  /** The 3′ end counts as clear of the pore this far past the cytoplasmic face. */
+  TAIL_CLEAR: 0.3,
+  /** Progress window of the transport (finishes before the chapter fade). */
+  TRAVEL: [0.04, 0.8] as const,
+}
 /** Arc progress of the message through the pore (0 = waiting at the basket, 1 = free in the cytoplasm). */
-export const exportTravel = (p: number) => ease(seg(p, 0.04, 0.8))
+export const exportTravel = (p: number) => ease(seg(p, EXPORT.TRAVEL[0], EXPORT.TRAVEL[1]))
+/** Arc position (relative to the pore centre) of the leading bead at progress p. */
+export const exportHead = (p: number) => lerp(EXPORT.HEAD_START, EXPORT.HEAD_END, exportTravel(p))
+/** Receptor k: 0 = bound to its bead, 1 = fully let go (derived from where its bead is on the path). */
+export const exportRelease = (p: number, k: number) =>
+  easeOut(clamp01((exportHead(p) - EXPORT.CARRIERS[k] * EXPORT.BSP - EXPORT.RELEASE_AFTER) / EXPORT.RELEASE_SPAN))
+/** Leading-bead positions at which each physical event happens. */
+const lastCarrier = EXPORT.CARRIERS[EXPORT.CARRIERS.length - 1]
+export const EX_EVENT_HEAD = {
+  /** Cap reaches the nuclear face of the channel. */
+  enter: EXPORT.NUC_FACE - EXPORT.CAP_LEAD,
+  /** Cap passes the cytoplasmic face. */
+  emerge: EXPORT.CYTO_FACE - EXPORT.CAP_LEAD,
+  /** The leading receptor starts to let go. */
+  release: EXPORT.RELEASE_AFTER + EXPORT.CARRIERS[0] * EXPORT.BSP,
+  /** Every receptor is off and the 3′ tail end has cleared the pore. */
+  free: Math.max(
+    EXPORT.RELEASE_AFTER + EXPORT.RELEASE_SPAN + lastCarrier * EXPORT.BSP,
+    EXPORT.CYTO_FACE + EXPORT.TAIL_CLEAR + (EXPORT.NB - 1) * EXPORT.BSP,
+  ),
+}
 export type ExPhaseId = "basket" | "channel" | "emerge" | "release" | "free"
-export const exportPhaseId = (p: number): ExPhaseId => (p < 0.065 ? "basket" : p < 0.35 ? "channel" : p < 0.52 ? "emerge" : p < 0.78 ? "release" : "free")
+export const exportPhaseId = (p: number): ExPhaseId => {
+  const h = exportHead(p)
+  const e = EX_EVENT_HEAD
+  return h < e.enter ? "basket" : h < e.emerge ? "channel" : h < e.release ? "emerge" : h < e.free ? "release" : "free"
+}
+/** Progress at which an export event happens (exact inverse of the monotone transport; cached). */
+const _exEventP: Partial<Record<keyof typeof EX_EVENT_HEAD, number>> = {}
+export function exportEventP(id: keyof typeof EX_EVENT_HEAD): number {
+  const cached = _exEventP[id]
+  if (cached !== undefined) return cached
+  let lo = EXPORT.TRAVEL[0]
+  let hi = EXPORT.TRAVEL[1]
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2
+    if (exportHead(mid) < EX_EVENT_HEAD[id]) lo = mid
+    else hi = mid
+  }
+  _exEventP[id] = hi
+  return hi
+}
+/**
+ * Concluding export shot, measured by the export scene from the final (p = 1) pose of the cap, every
+ * bead and every released receptor, so the whole message stays in frame.
+ */
+let exportFinal: Shot | null = null
+export function setExportFinal(shot: Shot | null) {
+  exportFinal = shot
+}
 
 /* ---------- guided camera shots (target + distance factor of the chapter fit) ---------- */
 /**
@@ -225,10 +300,18 @@ export function guidedShot(chapter: number, p: number, home: [number, number, nu
       return mix(tail, mature, ease(seg(p, PR.RECRUIT, 0.88)))
     }
     case 3: {
+      // Moves are keyed to the transport's physical events (same source as the captions).
       const channel: Shot = { target: [0, 0, 0], k: 0.86 }
-      const emerge: Shot = { target: [1.6, 1.9, 0], k: 0.95 }
-      if (p < 0.2) return mix(base, channel, seg(p, 0.04, 0.2))
-      return mix(channel, emerge, ease(seg(p, 0.4, 0.62)))
+      const emerge: Shot = { target: [0.9, 1.4, 0], k: 0.9 }
+      const final: Shot = exportFinal ?? { target: [3.2, 2.5, 0.1], k: 1.0 }
+      const pEnter = exportEventP("enter")
+      const pEmerge = exportEventP("emerge")
+      const pRelease = exportEventP("release")
+      const pFree = exportEventP("free")
+      if (p < pEnter) return mix(base, channel, ease(seg(p, 0, pEnter)))
+      if (p < pEmerge) return channel
+      if (p < pRelease) return mix(channel, emerge, ease(seg(p, pEmerge, pRelease)))
+      return mix(emerge, final, ease(seg(p, pRelease, pFree)))
     }
     case 4: {
       // Initiation: frame the cap end and the arriving initiator tRNA, then settle on the full ribosome.
@@ -257,7 +340,21 @@ export function runPhaseAudit(): string[] {
     for (let k = 0; k < 3; k++) unit(`pr.receptor${k}@${p}`, r.receptor(k))
     for (let j = 0; j < MESSAGE.tailUnits; j++) unit(`pr.tail${j}@${p}`, r.tail(j))
     unit(`ex.travel@${p}`, exportTravel(p))
+    for (let k = 0; k < EXPORT.CARRIERS.length; k++) unit(`ex.release${k}@${p}`, exportRelease(p, k))
   }
+  // Export captions follow the physical events, in order, and the message is free before the fade.
+  const exOrder: ExPhaseId[] = ["basket", "channel", "emerge", "release", "free"]
+  let exLast = 0
+  for (let i = 0; i <= 400; i++) {
+    const p = i / 400
+    const o = exOrder.indexOf(exportPhaseId(p))
+    if (o < exLast) fails.push(`export phase goes backwards at ${p}`)
+    exLast = Math.max(exLast, o)
+    if (exportPhaseId(p) === "free" && EXPORT.CARRIERS.some((_, k) => exportRelease(p, k) < 1 - 1e-6)) fails.push(`export 'free' while a receptor is bound at ${p}`)
+    if (exportPhaseId(p) === "channel" && exportHead(p) + EXPORT.CAP_LEAD < EXPORT.NUC_FACE) fails.push(`export 'channel' before the cap enters at ${p}`)
+  }
+  if (exportPhaseId(0) !== "basket" || exportPhaseId(1) !== "free") fails.push("export start/end phase wrong")
+  if (exportEventP("free") > EXPORT.TRAVEL[1] - 0.005) fails.push("export message not free before transport ends")
   const t1 = txPhase(1)
   if (t1.open !== 0 || t1.lift !== 1 || t1.release !== 1 || t1.copying || t1.cap !== 1) fails.push("transcription terminal state incomplete")
   const t0 = txPhase(0)

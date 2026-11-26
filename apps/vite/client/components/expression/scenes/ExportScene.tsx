@@ -1,10 +1,11 @@
-import { useMemo, useRef } from "react"
+import { useEffect, useMemo, useRef } from "react"
 import { useFrame } from "@react-three/fiber"
 import * as THREE from "three"
 import { anchorRef } from "../labels"
 import { store, useXState } from "../store"
-import { clamp01, easeOut, lerp } from "../timeline"
-import { exportTravel, MESSAGE } from "../message"
+import { clamp01, lerp } from "../timeline"
+import { EXPORT, exportHead, exportRelease, MESSAGE, setExportFinal } from "../message"
+import { PRESETS } from "../SceneDirector"
 import { blobGeometry, cylinderMatrix, hotspotHandlers, rng, roleMat, sphereMatrix, tube, useHighlight } from "../three/helpers"
 import { MOLECULAR_COLORS as C } from "../three/visuals"
 
@@ -14,12 +15,36 @@ const MEM_Y = 0.3 // half-distance between the two membranes (perinuclear space)
 const BIL = 0.065 // half thickness of each membrane bilayer
 const PORE_R = 0.95 // channel-side edge of the fused membrane lip
 const R_MAX = 6.8
-const NB = 34
-const BSP = 0.2
+// Transport constants come from the shared model (message.ts), which also drives captions and camera.
+const NB = EXPORT.NB
+const BSP = EXPORT.BSP
 /** Same poly(A) tail length as processing and translation (one logical message): 26 exon beads + 8. */
 const TAIL = MESSAGE.tailUnits
-const CARRIERS = [4, 14, 24]
-const RELEASE_AFTER = 1.3 // arc length past the pore centre where receptors let go
+const CARRIERS = EXPORT.CARRIERS
+const RELEASE_AFTER = EXPORT.RELEASE_AFTER // arc length past the pore centre where receptors let go
+
+type Path = { curve: THREE.CatmullRomCurve3; L: number }
+/** Bead pose on the path; a gentle lateral wobble away from the channel (a = ambient time, 0 = rest). */
+function boundPoseOn(g: Path & { sPore: number }, i: number, sArc: number, a: number, out: THREE.Vector3) {
+  g.curve.getPointAt(clamp01(sArc / g.L), out)
+  const away = clamp01((Math.abs(sArc - g.sPore) - 1) / 1.5)
+  out.x += Math.sin(i * 0.8 + a * 1.2) * 0.06 * away
+  out.z += Math.cos(i * 0.6 + a) * 0.06 * away
+  return out
+}
+/**
+ * Receptor k pose: riding beside its bead while bound (d = 0); once released it drifts a short way
+ * clear of the message and stays visible (slightly smaller) so the escort remains recognisable.
+ */
+function carrierPoseOn(g: Path & { sPore: number }, k: number, head: number, d: number, a: number, out: THREE.Vector3) {
+  const bi = CARRIERS[k]
+  boundPoseOn(g, bi, d <= 0 ? head - bi * BSP : g.sPore + RELEASE_AFTER, a, out)
+  out.x += 0.17 + d * (0.32 + 0.1 * k)
+  out.y += 0.04 + d * (0.42 - 0.08 * k)
+  out.z += 0.1 + d * (k - 1) * 0.3
+  return out
+}
+const carrierScale = (d: number) => 1 - 0.22 * d
 // Cut-away sector (same as before, expressed as lathe angles).
 const CUT_START = 1.85
 const CUT_LEN = Math.PI * 2 - 1.6
@@ -150,6 +175,36 @@ export function ExportScene() {
     }
     const sPore = best * L
 
+    // Concluding shot measured from the final (p = 1, rest) pose of cap, beads and released receptors,
+    // projected onto the export preset's view axes, so the whole free message stays inside the frame.
+    const pre = PRESETS[IDX]
+    const fwd = new THREE.Vector3(...pre.dir).normalize()
+    const right = new THREE.Vector3(fwd.z, 0, -fwd.x).normalize()
+    const up = new THREE.Vector3().crossVectors(fwd, right).normalize()
+    const path = { curve, L, sPore }
+    const headF = sPore + exportHead(1)
+    const pts: { v: THREE.Vector3; r: number }[] = []
+    for (let i = 0; i < NB; i++) pts.push({ v: boundPoseOn(path, i, headF - i * BSP, 0, new THREE.Vector3()), r: 0.12 })
+    pts.push({ v: curve.getPointAt(clamp01((headF + EXPORT.CAP_LEAD) / L)), r: 0.16 })
+    CARRIERS.forEach((_, k) => pts.push({ v: carrierPoseOn(path, k, headF, exportRelease(1, k), 0, new THREE.Vector3()), r: 0.27 }))
+    const ext = { r0: Infinity, r1: -Infinity, u0: Infinity, u1: -Infinity, f: 0 }
+    for (const { v, r: pr } of pts) {
+      const a = v.dot(right)
+      const b = v.dot(up)
+      ext.r0 = Math.min(ext.r0, a - pr)
+      ext.r1 = Math.max(ext.r1, a + pr)
+      ext.u0 = Math.min(ext.u0, b - pr)
+      ext.u1 = Math.max(ext.u1, b + pr)
+      ext.f += v.dot(fwd) / pts.length
+    }
+    const centre = new THREE.Vector3()
+      .addScaledVector(right, (ext.r0 + ext.r1) / 2)
+      .addScaledVector(up, (ext.u0 + ext.u1) / 2)
+      .addScaledVector(fwd, ext.f)
+    // 15% margin covers perspective (parts of the strand sit nearer the camera than the target plane).
+    const kFit = Math.max((ext.r1 - ext.r0) / 2 / pre.half[0], (ext.u1 - ext.u0) / 2 / pre.half[1]) * 1.15
+    const finalShot = { target: [centre.x, centre.y, centre.z] as [number, number, number], k: THREE.MathUtils.clamp(kFit, 0.8, 1.6) }
+
     const mid = envelopeMid()
     const profile = envelopeProfile(mid)
     const envelope = new THREE.LatheGeometry(profile, 160, PHI_START, PHI_LEN)
@@ -176,6 +231,7 @@ export function ExportScene() {
       curve,
       L,
       sPore,
+      finalShot,
       envelope,
       cap,
       fg,
@@ -230,6 +286,11 @@ export function ExportScene() {
   useHighlight("ex.mrna", [m.rna, m.tail, m.capM], 0.5, 0.06)
   useHighlight("ex.receptor", [m.carrier], 0.5)
 
+  useEffect(() => {
+    setExportFinal(g.finalShot)
+    return () => setExportFinal(null)
+  }, [g])
+
   const rnaRef = useRef<THREE.InstancedMesh>(null)
   const tailRef = useRef<THREE.InstancedMesh>(null)
   const linkRef = useRef<THREE.InstancedMesh>(null)
@@ -260,17 +321,10 @@ export function ExportScene() {
     const { P, Q, M, positions } = t
     const p = store.getProgress()
     const amb = s.reducedMotion ? 0 : state.clock.elapsedTime
-    const headStart = g.sPore - 2.0
-    const headEnd = g.sPore + 1.5 + NB * BSP
-    // Travel completes at p = 0.8, leaving the free message in clear view before the chapter fade.
-    const head = lerp(headStart, headEnd, exportTravel(p))
-    const boundPose = (i: number, sArc: number, a: number, out: THREE.Vector3) => {
-      g.curve.getPointAt(clamp01(sArc / g.L), out)
-      const away = clamp01((Math.abs(sArc - g.sPore) - 1) / 1.5)
-      out.x += Math.sin(i * 0.8 + a * 1.2) * 0.06 * away
-      out.z += Math.cos(i * 0.6 + a) * 0.06 * away
-      return out
-    }
+    // Shared transport model: travel completes at p = 0.8, leaving the free message in clear view
+    // before the chapter fade. Captions and guided camera read the same head position.
+    const head = g.sPore + exportHead(p)
+    const boundPose = (i: number, sArc: number, a: number, out: THREE.Vector3) => boundPoseOn(g, i, sArc, a, out)
 
     // mRNP: the 5′ cap leads; the strand narrows to single file inside the channel.
     for (let i = 0; i < NB; i++) {
@@ -305,7 +359,7 @@ export function ExportScene() {
 
     const cap = capRef.current
     if (cap) {
-      const sCap = head + 0.24
+      const sCap = head + EXPORT.CAP_LEAD
       cap.visible = sCap > 0 && sCap < g.L
       if (cap.visible) {
         g.curve.getPointAt(sCap / g.L, cap.position)
@@ -323,20 +377,12 @@ export function ExportScene() {
     CARRIERS.forEach((bi, k) => {
       const c = carrierRefs.current[k]
       if (!c) return
-      const sArc = head - bi * BSP
-      const d = easeOut(clamp01((sArc - (g.sPore + RELEASE_AFTER)) / 1.1))
-      if (d <= 0) {
-        const q = positions[bi]
-        c.position.set(q.x + 0.17, q.y + 0.04, q.z + 0.1)
-      } else {
-        // Departure starts from the exact last bound pose (same bead, same ambient offset): no jump.
-        boundPose(bi, g.sPore + RELEASE_AFTER, amb, c.position)
-        c.position.x += 0.17 + d * (0.6 + 0.3 * k)
-        c.position.y += 0.04 + d * (0.5 - 0.2 * k)
-        c.position.z += 0.1 + d * (k - 1) * 0.6
-      }
-      c.visible = positions[bi].y > -40 && d < 0.98
-      c.scale.setScalar(Math.max(0.001, 1 - 0.85 * d))
+      // Release is read from the shared model (same value the captions use). Departure starts from the
+      // exact last bound pose (same bead, same ambient offset): no jump. Released receptors stay in view.
+      const d = exportRelease(p, k)
+      carrierPoseOn(g, k, head, d, amb, c.position)
+      c.visible = d > 0 || positions[bi].y > -40
+      c.scale.setScalar(carrierScale(d))
       c.rotation.set(k * 1.3 + amb * 0.2, k * 0.7 + d * 1.2, 0)
     })
 
