@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react"
 import { Info, X } from "lucide-react"
-import { getLightingMode, getPaletteMode, REVIEW_TOOLS, setLightingMode, setPaletteMode, subscribeLightingMode, subscribePaletteMode } from "./three/lookPreview"
+import { getLightingMode, getPaletteMode, getSurfaceFinishEnabled, REVIEW_TOOLS, setLightingMode, setPaletteMode, setSurfaceFinishEnabled, subscribeLightingMode, subscribePaletteMode, subscribeSurfaceFinishEnabled } from "./three/lookPreview"
 
 export function Header() {
   const [open, setOpen] = useState(false)
@@ -8,6 +8,8 @@ export function Header() {
   const lighting = useSyncExternalStore(subscribeLightingMode, getLightingMode, getLightingMode)
   // DEV-ONLY palette comparison (remove after review).
   const palette = useSyncExternalStore(subscribePaletteMode, getPaletteMode, getPaletteMode)
+  // Task 03 pilot comparison (temporary).
+  const finish = useSyncExternalStore(subscribeSurfaceFinishEnabled, getSurfaceFinishEnabled, getSurfaceFinishEnabled)
 
   useEffect(() => {
     if (!open) return
@@ -110,6 +112,29 @@ export function Header() {
                     className="ds-button ds-button-secondary min-h-10 px-ds-sm aria-pressed:border-primary aria-pressed:text-primary"
                   >
                     Task 02
+                  </button>
+                </div>
+              </div>
+            )}
+            {REVIEW_TOOLS && (
+              <div role="group" aria-labelledby="xp-finish-label" className="flex min-w-0 flex-wrap items-center justify-between gap-ds-sm border-t border-border pt-ds-sm">
+                <span id="xp-finish-label" className="font-caption text-caption text-muted-foreground">Surface finish</span>
+                <div className="flex gap-ds-xs">
+                  <button
+                    type="button"
+                    aria-pressed={!finish}
+                    onClick={() => setSurfaceFinishEnabled(false)}
+                    className="ds-button ds-button-secondary min-h-10 px-ds-sm aria-pressed:border-primary aria-pressed:text-primary"
+                  >
+                    Off
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={finish}
+                    onClick={() => setSurfaceFinishEnabled(true)}
+                    className="ds-button ds-button-secondary min-h-10 px-ds-sm aria-pressed:border-primary aria-pressed:text-primary"
+                  >
+                    On
                   </button>
                 </div>
               </div>

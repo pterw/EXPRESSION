@@ -9,6 +9,7 @@ import { blobGeometry, cylinderMatrix, hotspotHandlers, mat, noRaycast, roleMat,
 import { capsulePrim, curvePrims, meshImplicit, spherePrim, type Prim } from "../three/implicit"
 import { geoStats, isDev, logAudit } from "../three/geometryAudit"
 import { MOLECULAR_COLORS as C, ORGANELLE_COLORS as O, PALETTE_FINISH } from "../three/visuals"
+import { applySurfaceFinish, RIBOSOME_FINISH, RIBOSOME_INNER_FINISH } from "../three/surfaceFinish"
 
 const IDX = 4
 const CW = 0.66 // codon width; A site at +CW, P at 0, E at -CW (ribosome frame)
@@ -348,17 +349,23 @@ export function TranslationScene() {
     }
   }, [])
 
-  const reveal = useMemo(() => revealMaterial(C.machineryAlt, roleParams("protein", C.machineryAlt, { roughness: 0.56, vertexColors: true })), [])
+  const reveal = useMemo(() => {
+    const r = revealMaterial(C.machineryAlt, roleParams("protein", C.machineryAlt, { roughness: 0.56, vertexColors: true }))
+    // Task 03 pilot: chained after the Reveal hook (its uFront / uCut / vRevZ and key are retained).
+    applySurfaceFinish(r.m, RIBOSOME_FINISH)
+    return r
+  }, [])
   const m = useMemo(
     () => ({
       // Ribosome subunits: baked cavity shading defines the tRNA groove, lobes and tunnel mouth.
       // Small subunit: a cooler slate-blue of the machinery family, so it reads apart from the lavender
       // large subunit at a glance.
-      small: roleMat("protein", O.ribosomeSmall, { roughness: 0.58, vertexColors: true }),
+      small: applySurfaceFinish(roleMat("protein", O.ribosomeSmall, { roughness: 0.58, vertexColors: true }), RIBOSOME_FINISH),
       // Large subunit: one material whose front fades softly in Reveal (no hard slice).
       large: reveal.m,
       // Interior wall seen through the faded front: a slightly deeper tone (drawn only in Reveal).
-      largeInner: roleMat("protein", O.ribosomeInner, {
+      largeInner: applySurfaceFinish(
+        roleMat("protein", O.ribosomeInner, {
         roughness: 0.75,
         clearcoat: 0,
         side: THREE.BackSide,
@@ -366,6 +373,8 @@ export function TranslationScene() {
         // World-space clip (renderer.localClippingEnabled is on): keeps z < INNER_CLIP_Z only.
         clippingPlanes: [new THREE.Plane(new THREE.Vector3(0, 0, -1), INNER_CLIP_Z)],
       }),
+        RIBOSOME_INNER_FINISH,
+      ),
       // Reveal depth pre-pass: writes only the NEAREST shell depth (after all opaque parts), so the
       // transparent front blends exactly one layer per pixel; concave groove / crater faces no longer
       // stack on top of each other in arbitrary triangle order. A small polygon offset pushes the

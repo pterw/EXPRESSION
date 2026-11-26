@@ -390,7 +390,7 @@ export function sphereMatrix(p: THREE.Vector3, s: number, out: THREE.Matrix4) {
  * a light sheen tinted with the base colour (white sheen washed out silhouettes).
  * Emissive is reserved for highlight cues. This is the BASELINE response; role presets below refine it.
  */
-export function mat(color: string, o: THREE.MeshPhysicalMaterialParameters = {}): THREE.MeshStandardMaterial {
+export function mat(color: string, o: THREE.MeshPhysicalMaterialParameters = {}): THREE.MeshPhysicalMaterial {
   return new THREE.MeshPhysicalMaterial({
     color,
     roughness: 0.5,

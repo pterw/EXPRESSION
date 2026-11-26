@@ -57,6 +57,32 @@ export const REVIEW_TOOLS = true
  * sets the initial value; the live control wins afterwards. Switching remounts the 3D scenes so every
  * memoized material and vertex-colour attribute is rebuilt from the swapped values.
  */
+/*
+ * Surface finish pilot (Task 03): About → Surface finish On/Off. Drives one shared 0/1 amplitude
+ * uniform (three/surfaceFinish.ts), so switching never remounts scenes or compiles new programs.
+ * Default On; ?xp-finish=0 starts Off; the live control wins afterwards.
+ */
+let finish = (() => {
+  try {
+    return !(typeof window !== "undefined" && new URLSearchParams(window.location.search).get("xp-finish") === "0")
+  } catch {
+    return true
+  }
+})()
+const finishListeners = new Set<() => void>()
+export const getSurfaceFinishEnabled = (): boolean => finish
+export function setSurfaceFinishEnabled(on: boolean) {
+  if (on === finish) return
+  finish = on
+  finishListeners.forEach((l) => l())
+}
+export function subscribeSurfaceFinishEnabled(listener: () => void): () => void {
+  finishListeners.add(listener)
+  return () => {
+    finishListeners.delete(listener)
+  }
+}
+
 export type PaletteMode = "previous" | "task02"
 let palette: PaletteMode = (() => {
   try {

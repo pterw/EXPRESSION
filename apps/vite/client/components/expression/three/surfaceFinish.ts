@@ -1,0 +1,171 @@
+// Task 03 pilot: UV-independent meso/micro surface finish for existing PBR materials.
+//
+// An opt-in onBeforeCompile extension (chained after any existing hook) that samples a smooth,
+// zero-centred two-octave 3D value noise in OBJECT-LOCAL rest space (captured after <begin_vertex>),
+// so the finish stays attached when the mesh moves, rotates or scales. One sample drives:
+//   colour     diffuseColor.rgb *= 1 + n · colourAmount        (alpha untouched)
+//   roughness  roughnessFactor += n · roughnessAmount, clamped to [0.15, 1]
+//   normal     surface-gradient bump (Mikkelsen) from screen-space derivatives of -vViewPosition,
+//              height = n · bumpHeight (local units, × object scale), tilt bounded to ~9°.
+// Both octaves fade smoothly as their features approach pixel size (no aliasing, no LOD pops).
+// A single shared amplitude uniform (About → Surface finish) zeroes every channel without recompiling.
+import * as THREE from "three"
+import { getSurfaceFinishEnabled, subscribeSurfaceFinishEnabled } from "./lookPreview"
+
+export type SurfaceProfile = {
+  /** Broad-octave frequency in cycles per local unit (fine octave = 3×). */
+  frequency: number
+  /** Multiplicative linear colour variation (e.g. 0.035 = ±3.5%). */
+  colourAmount: number
+  /** Absolute roughness variation. */
+  roughnessAmount: number
+  /** Bump height in local geometry units (not an angle or pixel count). */
+  bumpHeight: number
+}
+
+/** Shared 0/1 amplitude for every finished material (stable object; never reallocated). */
+export const XP_FINISH_AMP = { value: getSurfaceFinishEnabled() ? 1 : 0 }
+subscribeSurfaceFinishEnabled(() => {
+  XP_FINISH_AMP.value = getSurfaceFinishEnabled() ? 1 : 0
+})
+
+const VERSION = "xpFinish-v1"
+
+const VERT_DECL = /* glsl */ `
+varying vec3 vXpFinishPos;
+varying float vXpFinishScale;`
+const VERT_BODY = /* glsl */ `
+vXpFinishPos = transformed;
+vXpFinishScale = length((modelMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz);`
+
+const FRAG_DECL = /* glsl */ `
+uniform float uXpFinishAmp;
+uniform float uXpFinishFreq;
+uniform float uXpFinishColour;
+uniform float uXpFinishRough;
+uniform float uXpFinishBump;
+varying vec3 vXpFinishPos;
+varying float vXpFinishScale;
+float xpFinishHash(vec3 p) {
+  p = fract(p * 0.3183099 + vec3(0.71, 0.113, 0.419));
+  p *= 17.0;
+  return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+// Smooth value noise, zero-centred in [-1, 1].
+float xpFinishNoise(vec3 x) {
+  vec3 i = floor(x);
+  vec3 f = fract(x);
+  vec3 u = f * f * (3.0 - 2.0 * f);
+  float a = mix(xpFinishHash(i), xpFinishHash(i + vec3(1.0, 0.0, 0.0)), u.x);
+  float b = mix(xpFinishHash(i + vec3(0.0, 1.0, 0.0)), xpFinishHash(i + vec3(1.0, 1.0, 0.0)), u.x);
+  float c = mix(xpFinishHash(i + vec3(0.0, 0.0, 1.0)), xpFinishHash(i + vec3(1.0, 0.0, 1.0)), u.x);
+  float d = mix(xpFinishHash(i + vec3(0.0, 1.0, 1.0)), xpFinishHash(i + vec3(1.0, 1.0, 1.0)), u.x);
+  return mix(mix(a, b, u.y), mix(c, d, u.y), u.z) * 2.0 - 1.0;
+}`
+
+/** Sample once (shared by colour, roughness and normal); then the colour tint. */
+const FRAG_SAMPLE = /* glsl */ `
+vec3 xpFinishP = vXpFinishPos * uXpFinishFreq;
+// Broad cycles per pixel: fade each octave as its features approach pixel size.
+float xpFinishFoot = length(fwidth(vXpFinishPos)) * uXpFinishFreq;
+float xpFinishFadeB = 1.0 - smoothstep(0.2, 0.5, xpFinishFoot);
+float xpFinishFadeF = 1.0 - smoothstep(0.2, 0.5, xpFinishFoot * 3.0);
+float xpFinishN = (xpFinishNoise(xpFinishP) * xpFinishFadeB
+  + 0.25 * xpFinishFadeF * xpFinishNoise(xpFinishP * 3.0 + vec3(17.3, 5.1, 9.7))) / 1.25;
+diffuseColor.rgb *= 1.0 + xpFinishN * uXpFinishColour * uXpFinishAmp;`
+
+const FRAG_ROUGH = /* glsl */ `
+if (uXpFinishAmp > 0.0) roughnessFactor = clamp(roughnessFactor + xpFinishN * uXpFinishRough * uXpFinishAmp, 0.15, 1.0);`
+
+const FRAG_NORMAL = /* glsl */ `
+{
+  // Surface-gradient bump (UV-free). Height lies along the shaded normal; derivatives are taken
+  // before any branch so they stay in uniform control flow.
+  float xpH = xpFinishN * uXpFinishBump * vXpFinishScale * uXpFinishAmp;
+  vec3 xpDpx = dFdx(-vViewPosition);
+  vec3 xpDpy = dFdy(-vViewPosition);
+  float xpDhx = dFdx(xpH);
+  float xpDhy = dFdy(xpH);
+  vec3 xpR1 = cross(xpDpy, normal);
+  vec3 xpR2 = cross(normal, xpDpx);
+  float xpDet = dot(xpDpx, xpR1);
+  if (abs(xpDet) > 1e-14) {
+    vec3 xpG = (xpDhx * xpR1 + xpDhy * xpR2) / xpDet;
+    float xpGl = length(xpG);
+    // Skip degenerate / non-finite gradients; bound the tilt to ~9 degrees (tan = 0.158).
+    if (xpGl > 1e-8 && xpGl < 1e4) {
+      xpG *= min(1.0, 0.158 / xpGl);
+      normal = normalize(normal - xpG);
+    }
+  }
+}`
+
+function insertAfter(src: string, anchor: string, code: string) {
+  return src.replace(anchor, `${anchor}\n${code}`)
+}
+function insertBefore(src: string, anchor: string, code: string) {
+  return src.replace(anchor, `${code}\n${anchor}`)
+}
+
+/**
+ * Chains the finish after the material's existing onBeforeCompile and keeps its program cache key
+ * (prefix) so prior shader variants never collide. Idempotent per material.
+ * tintAfterLumen: insert the colour tint just before <alphamap_fragment>, i.e. after any colour a
+ * previous hook wrote at <color_fragment> (lumen materials), instead of right after <color_fragment>.
+ */
+export function applySurfaceFinish<T extends THREE.MeshPhysicalMaterial>(material: T, profile: SurfaceProfile, options: { tintAfterLumen?: boolean } = {}): T {
+  const ud = material.userData as { xpFinish?: boolean }
+  if (ud.xpFinish) return material
+  ud.xpFinish = true
+  const safe = (v: number) => (Number.isFinite(v) && v > 0 ? v : 0)
+  const uniforms = {
+    uXpFinishAmp: XP_FINISH_AMP,
+    uXpFinishFreq: { value: safe(profile.frequency) },
+    uXpFinishColour: { value: safe(profile.colourAmount) },
+    uXpFinishRough: { value: safe(profile.roughnessAmount) },
+    uXpFinishBump: { value: safe(profile.bumpHeight) },
+  }
+  // Capture BEFORE replacing: the default key is derived from the callback source.
+  const prevHook = material.onBeforeCompile
+  const prevKey = material.customProgramCacheKey()
+  const after = !!options.tintAfterLumen
+  const colourAnchor = after ? "#include <alphamap_fragment>" : "#include <color_fragment>"
+
+  material.onBeforeCompile = (shader, renderer) => {
+    prevHook.call(material, shader, renderer)
+    const v = shader.vertexShader
+    const f = shader.fragmentShader
+    const anchors = [
+      v.includes("#include <common>"),
+      v.includes("#include <begin_vertex>"),
+      f.includes("#include <common>"),
+      f.includes(colourAnchor),
+      f.includes("#include <roughnessmap_fragment>"),
+      f.includes("#include <normal_fragment_maps>"),
+    ]
+    if (anchors.some((ok) => !ok) || f.includes("uXpFinishAmp")) {
+      console.warn("[EXPRESSION] surface finish skipped: shader anchors missing or already patched")
+      return
+    }
+    Object.assign(shader.uniforms, uniforms)
+    shader.vertexShader = insertAfter(insertAfter(v, "#include <common>", VERT_DECL), "#include <begin_vertex>", VERT_BODY)
+    let fs = insertAfter(f, "#include <common>", FRAG_DECL)
+    fs = after ? insertBefore(fs, colourAnchor, FRAG_SAMPLE) : insertAfter(fs, colourAnchor, FRAG_SAMPLE)
+    fs = insertAfter(fs, "#include <roughnessmap_fragment>", FRAG_ROUGH)
+    fs = insertAfter(fs, "#include <normal_fragment_maps>", FRAG_NORMAL)
+    shader.fragmentShader = fs
+  }
+  // Structural variant only (no animated values, no random ids).
+  const key = `${prevKey}|${VERSION}${after ? ":lumen" : ""}`
+  material.customProgramCacheKey = () => key
+  material.needsUpdate = true
+  return material
+}
+
+/**
+ * Pilot profiles (starting values). The ribosome subunits are unit-scaled meshes ~3.5 units across:
+ * broad 4 cycles / unit gives shallow undulations; fine octave at 12 / unit, ¼ amplitude.
+ */
+export const RIBOSOME_FINISH: SurfaceProfile = { frequency: 4, colourAmount: 0.035, roughnessAmount: 0.05, bumpHeight: 0.005 }
+/** Interior wall behind the Reveal front: same field, slightly softer so the two layers don't compete. */
+export const RIBOSOME_INNER_FINISH: SurfaceProfile = { frequency: 4, colourAmount: 0.03, roughnessAmount: 0.045, bumpHeight: 0.004 }
