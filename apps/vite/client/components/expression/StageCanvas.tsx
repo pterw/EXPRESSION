@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, useSyncExternalStore } from "react"
 import { Canvas, useThree } from "@react-three/fiber"
 import * as THREE from "three"
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js"
@@ -10,7 +10,9 @@ import { ProcessingScene } from "./scenes/ProcessingScene"
 import { ExportScene } from "./scenes/ExportScene"
 import { TranslationScene } from "./scenes/TranslationScene"
 import { useXState } from "./store"
-import { RENDER_FLAGS, SCENE_LOOKS } from "./three/visuals"
+import { RENDER_FLAGS, SCENE_LOOKS, SHAPE_BASELINE, SHAPE_PREVIOUS, SHAPE_STUDIO } from "./three/visuals"
+import { createStudioEnvironment } from "./three/studioEnvironment"
+import { getLightingMode, isLegacyBaseline, subscribeLightingMode, type LightingMode } from "./three/lookPreview"
 import { AOComposer } from "./three/AOComposer"
 
 /**
@@ -31,27 +33,67 @@ function DprManager() {
   return null
 }
 
-/** Locally generated soft environment for broad specular response (no network fetch). */
+/**
+ * Locally generated environment for image-based lighting (no network fetch). Two PMREM sources:
+ * "studio" (authored panels, default) and "previous" (the stock RoomEnvironment, accepted cad4500 look).
+ * Each is baked at most once per canvas mount (studio on mount, previous lazily on first compare) and
+ * only `scene.environment` is swapped, so scenes, camera and playback are untouched.
+ * Fallback: studio capture error → RoomEnvironment → no environment (direct rig only).
+ */
 function LocalEnvironment() {
   const gl = useThree((s) => s.gl)
   const scene = useThree((s) => s.scene)
+  const mode = useSyncExternalStore(subscribeLightingMode, getLightingMode, getLightingMode)
+  const cache = useRef<{ pmrem: THREE.PMREMGenerator | null; targets: Partial<Record<LightingMode, THREE.WebGLRenderTarget | null>> }>({
+    pmrem: null,
+    targets: {},
+  })
+
+  // Ownership: every baked target and the generator are disposed on unmount / renderer change.
   useEffect(() => {
-    let target: THREE.WebGLRenderTarget | null = null
-    const pmrem = new THREE.PMREMGenerator(gl)
-    const room = new RoomEnvironment()
-    try {
-      target = pmrem.fromScene(room, 0.04)
-      scene.environment = target.texture
-    } catch {
-      scene.environment = null
-    }
-    ;(room as unknown as { dispose?: () => void }).dispose?.()
-    pmrem.dispose()
+    const c = cache.current
     return () => {
-      if (target && scene.environment === target.texture) scene.environment = null
-      target?.dispose()
+      const owned = Object.values(c.targets)
+      if (owned.some((t) => t && scene.environment === t.texture)) scene.environment = null
+      owned.forEach((t) => t?.dispose())
+      c.targets = {}
+      c.pmrem?.dispose()
+      c.pmrem = null
     }
   }, [gl, scene])
+
+  useEffect(() => {
+    const c = cache.current
+    const bake = (kind: LightingMode): THREE.WebGLRenderTarget | null => {
+      if (kind in c.targets) return c.targets[kind] ?? null
+      let rt: THREE.WebGLRenderTarget | null = null
+      try {
+        if (!c.pmrem) c.pmrem = new THREE.PMREMGenerator(gl)
+        if (kind === "studio") {
+          const src = createStudioEnvironment()
+          try {
+            rt = c.pmrem.fromScene(src.scene, 0.04)
+          } finally {
+            src.dispose()
+          }
+        } else {
+          const room = new RoomEnvironment()
+          try {
+            rt = c.pmrem.fromScene(room, 0.04)
+          } finally {
+            ;(room as unknown as { dispose?: () => void }).dispose?.()
+          }
+        }
+      } catch {
+        rt?.dispose()
+        rt = null
+      }
+      c.targets[kind] = rt
+      return rt
+    }
+    const rt = bake(mode) ?? (mode === "studio" ? bake("previous") : null)
+    scene.environment = rt ? rt.texture : null
+  }, [mode, gl, scene])
   return null
 }
 
@@ -64,13 +106,15 @@ function LocalEnvironment() {
  * (cell 2.6 / 0.72) and ~4.3:1 (transcription), with the soft PMREM room carrying the turn of form.
  * These are intensity settings, not measured irradiance. Exposure is unchanged.
  */
-const SHAPE_BASELINE = { key: 1.5, fill: 0.5, rim: 1.9, hemi: 0.42, ambient: 0.35, env: 0.65, exposure: 1.04 }
-const SHAPE_SCULPT = { key: 1.3, fill: 0.85, rim: 1.6, hemi: 0.42, ambient: 0.35, env: 0.85, exposure: 1.04 }
-const SHAPE = RENDER_FLAGS.sculptLight ? SHAPE_SCULPT : SHAPE_BASELINE
+// Values live in three/visuals.ts: SHAPE_BASELINE (legacy URL), SHAPE_PREVIOUS (cad4500 snapshot,
+// formerly SHAPE_SCULPT) and SHAPE_STUDIO (candidate under review).
+const lightingKey = () => getLightingMode() + (isLegacyBaseline() ? ":legacy" : "")
 
-/** One shared key / fill / rim / hemisphere rig; values switch per chapter look. */
+/** One shared key / fill / rim / hemisphere rig; values switch per chapter look and lighting mode. */
 function Rig() {
   const chapter = useXState((s) => s.chapter)
+  const look = useSyncExternalStore(subscribeLightingMode, lightingKey, lightingKey)
+  const SHAPE = look.startsWith("studio") ? SHAPE_STUDIO : look.endsWith(":legacy") ? SHAPE_BASELINE : SHAPE_PREVIOUS
   const gl = useThree((s) => s.gl)
   const scene = useThree((s) => s.scene)
   const key = useRef<THREE.DirectionalLight>(null)
@@ -103,7 +147,7 @@ function Rig() {
     const fog = scene.fog as THREE.Fog | null
     fog?.color.set(L.fogColor)
     scene.environmentIntensity = L.envIntensity * SHAPE.env
-  }, [chapter, gl, scene])
+  }, [chapter, gl, scene, SHAPE])
 
 
   return (

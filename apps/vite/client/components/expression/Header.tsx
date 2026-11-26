@@ -1,8 +1,11 @@
-import { useEffect, useState } from "react"
+import { useEffect, useState, useSyncExternalStore } from "react"
 import { Info, X } from "lucide-react"
+import { getLightingMode, setLightingMode, subscribeLightingMode } from "./three/lookPreview"
 
 export function Header() {
   const [open, setOpen] = useState(false)
+  // Temporary preview comparison (remove once the lighting look is accepted).
+  const lighting = useSyncExternalStore(subscribeLightingMode, getLightingMode, getLightingMode)
 
   useEffect(() => {
     if (!open) return
@@ -63,6 +66,27 @@ export function Header() {
             <p className="font-body text-sm leading-normal text-muted-foreground">
               Shapes, sizes and timing are simplified for clarity. The sequence is an illustrative fragment, not a real gene.
             </p>
+            <div role="group" aria-labelledby="xp-lighting-label" className="flex items-center justify-between gap-ds-sm border-t border-border pt-ds-sm">
+              <span id="xp-lighting-label" className="font-caption text-caption text-muted-foreground">Lighting (preview)</span>
+              <div className="flex gap-ds-xs">
+                <button
+                  type="button"
+                  aria-pressed={lighting === "previous"}
+                  onClick={() => setLightingMode("previous")}
+                  className="ds-button ds-button-secondary min-h-10 px-ds-sm aria-pressed:border-primary aria-pressed:text-primary"
+                >
+                  Previous
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={lighting === "studio"}
+                  onClick={() => setLightingMode("studio")}
+                  className="ds-button ds-button-secondary min-h-10 px-ds-sm aria-pressed:border-primary aria-pressed:text-primary"
+                >
+                  Studio
+                </button>
+              </div>
+            </div>
           </div>
         )}
       </div>

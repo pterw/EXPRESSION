@@ -161,6 +161,45 @@ const LOOKS: SceneLook[] = [
 
 export const SCENE_LOOKS: SceneLook[] = LOOKS.map((l) => ({ ...l, ...STAGE_BG }))
 
+/** Multipliers applied on top of each chapter look by the shared rig. */
+export interface ShapeMultipliers {
+  key: number
+  fill: number
+  rim: number
+  hemi: number
+  ambient: number
+  env: number
+  exposure: number
+}
+/** Legacy ?xp-light=baseline multipliers (pre-sculpt pass). */
+export const SHAPE_BASELINE: ShapeMultipliers = { key: 1.5, fill: 0.5, rim: 1.9, hemi: 0.42, ambient: 0.35, env: 0.65, exposure: 1.04 }
+/** Literal snapshot of the accepted cad4500 multipliers ("Previous" in the comparison). Do not edit. */
+export const SHAPE_PREVIOUS: ShapeMultipliers = { key: 1.3, fill: 0.85, rim: 1.6, hemi: 0.42, ambient: 0.35, env: 0.85, exposure: 1.04 }
+/**
+ * Studio candidate: the broad environment key carries more of the form, so the direct key steps down
+ * and fill drops for a deeper lit-to-shadow gradient; rim restrained; hemisphere / ambient trimmed so
+ * the shadow side is defined by the environment's fill panel rather than flat ambient. Exposure kept.
+ */
+export const SHAPE_STUDIO: ShapeMultipliers = { key: 1.12, fill: 0.7, rim: 1.25, hemi: 0.4, ambient: 0.3, env: 0.92, exposure: 1.04 }
+
+/**
+ * Authored studio environment (PMREM source). Positions match the direct rig directions
+ * (key [-6,9,8], fill [8,1.5,6], rim [3,6,-10]); radiance ratio key : fill : rim = 4 : 1 : 2.
+ * Linear radiance values, artistic starting points (not photometric units).
+ */
+export const STUDIO_ENV = {
+  radius: 14,
+  enclosureColor: "#8FA3AC",
+  /** Linear multipliers of the enclosure colour overhead / underfoot (≈0.09 / 0.045 linear). */
+  enclosureTop: 0.3,
+  enclosureBottom: 0.15,
+  panels: [
+    { name: "key", position: [-6, 8, 7] as [number, number, number], size: [9, 6] as [number, number], color: "#FFF1E1", radiance: 5.0 },
+    { name: "fill", position: [7, 2, 5] as [number, number, number], size: [7, 7] as [number, number], color: "#C7E0E5", radiance: 1.25 },
+    { name: "rim", position: [3, 6, -9] as [number, number, number], size: [5, 2] as [number, number], color: "#D5ECEB", radiance: 2.5 },
+  ],
+}
+
 export function stageGradient(look: SceneLook) {
   return `radial-gradient(ellipse 78% 72% at 46% 46%, ${look.backgroundCenter} 0%, ${look.backgroundEdge} 100%)`
 }
