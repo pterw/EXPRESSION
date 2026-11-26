@@ -1,12 +1,14 @@
 import { CHAPTERS } from "./chapters"
+import { DISPLAY_COLORS as D } from "./three/visuals"
 
-const RNA = "hsl(36.6 83.2% 64.9%)"
-const DNA = "hsl(198.5 41.2% 55.3%)"
-const DNA2 = "hsl(190.9 47.8% 68.4%)"
-const MACH = "hsl(251.4 26.3% 68.6%)"
-const PEP = "hsl(43.3 59.2% 79.8%)"
-const INTRON = "hsl(267.9 33.7% 66.3%)"
-const TRNA = "hsl(132.7 18% 64.1%)"
+// Same semantic roles as the 3D stage and legend (one source: DISPLAY_COLORS).
+const RNA = D.rna
+const DNA = D.dna
+const DNA2 = D.dnaAlt
+const MACH = D.machineryAlt
+const PEP = D.peptide
+const INTRON = D.intron
+const TRNA = D.trna
 const LINE = "hsl(203.2 24.4% 34%)"
 
 function Schematic({ chapter }: { chapter: number }) {
@@ -54,7 +56,7 @@ function Schematic({ chapter }: { chapter: number }) {
   return (
     <g>
       <path d="M10 160 L390 160" stroke={RNA} strokeWidth="5" strokeLinecap="round" />
-      <ellipse cx="200" cy="184" rx="80" ry="26" fill="hsl(251 20% 52%)" />
+      <ellipse cx="200" cy="184" rx="80" ry="26" fill={D.ribosomeSmall} />
       <ellipse cx="205" cy="110" rx="95" ry="52" fill={MACH} opacity="0.9" />
       <path d="M190 156 L190 112 L214 92" stroke={TRNA} strokeWidth="8" fill="none" strokeLinecap="round" />
       <circle cx="222" cy="86" r="9" fill={PEP} />

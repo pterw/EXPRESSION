@@ -2,27 +2,72 @@
 // Pure data, no Three.js runtime import, so the DOM shell and fallback can use it too.
 // Colours are sRGB hex inputs; Three.js converts them to linear working space once.
 
+// Task 02 palette (against the accepted studio light). Previous cad4500 values in trailing comments.
 export const MOLECULAR_COLORS = {
-  dna: "#569AAF",
-  dnaAlt: "#91D0DB",
-  rna: "#E6A052",
-  machinery: "#8389AB",
-  machineryAlt: "#A9A6C5",
+  dna: "#498DA5", // was #569AAF
+  dnaAlt: "#91CBD5", // was #91D0DB
+  rna: "#DCA14B", // was #E6A052
+  machinery: "#777EA4", // was #8389AB
+  machineryAlt: "#9893B7", // was #A9A6C5
   peptide: "#E9D6AC",
   intron: "#AC91C9",
-  trna: "#87B5A0",
+  trna: "#699F89", // was #87B5A0 (tRNA body)
   /** Export receptor: a rose unique to the escort proteins, distinct from pore / machinery violet. */
   receptor: "#D9768E",
-  membrane: "#86B7A4",
-  nucleus: "#678DA8",
+  membrane: "#7BAA99", // was #86B7A4
+  nucleus: "#6287A5", // was #678DA8
   mitochondria: "#BC896D",
   /** Rough / smooth ER: muted periwinkle, clearly apart from the green cell membrane. */
-  er: "#7296C0",
+  er: "#678FBA", // was #7296C0
   /** Spliceosome subunits: U1 (5′ site) indigo, U2 (branch point) moss — distinct from the body and intron. */
   u1: "#5466B0",
   u2: "#7E9C6A",
-  golgi: "#A78CA6",
+  /** Golgi actual surface (was an unused #A78CA6 here while the scene hardcoded #C3829F). */
+  golgi: "#B87699",
 } as const
+
+/**
+ * Authored variants that sit beside a semantic role (one source each; previously hardcoded at the
+ * callsites). Interior / accent tones stay deliberately distinct from their parent role.
+ */
+export const ORGANELLE_COLORS = {
+  /** tRNA anticodon end (vertex-colour blend target from MOLECULAR_COLORS.trna). Was #5F8A76. */
+  trnaAnticodon: "#4F7D6B",
+  /** Translation small subunit: cooler slate-blue of the machinery family. Was #7D93BE. */
+  ribosomeSmall: "#7088B1",
+  /** Large-subunit interior wall seen through Reveal: a step deeper than machineryAlt. Was #77749E. */
+  ribosomeInner: "#6B6890",
+  /** Golgi lumen (deep wine) behind the rose surface. */
+  golgiLumen: "#76405E",
+  /** Release factor: coral, apart from the ribosome and tRNAs. */
+  releaseFactor: "#E07A5F",
+  /** Pol II jaw / stalk / knob: machinery-family steps around the (darkened) core. */
+  polJaw: "#6B7194", // was #767C9E
+  polStalk: "#8E8BB1", // was #9A98BC
+  polKnob: "#8186A8", // was #8C90B0
+} as const
+
+/**
+ * Legend / fallback swatches (UI only, never shader inputs). Slightly lighter than the physical base
+ * colours where a small swatch on the dark UI would otherwise read muddy.
+ */
+export const DISPLAY_COLORS = {
+  dna: "#5A9DB4",
+  dnaAlt: "#9BD2DB",
+  rna: "#E2A955",
+  machinery: "#868DB2",
+  machineryAlt: "#A5A0C3",
+  peptide: "#E9D6AC",
+  intron: "#AC91C9",
+  trna: "#7AAE98",
+  receptor: "#D9768E",
+  u1: "#5D6FBA",
+  u2: "#7E9C6A",
+  factor: ORGANELLE_COLORS.releaseFactor,
+  ribosomeSmall: "#7C93BB",
+} as const
+/** CSS custom properties consumed by `.xp-swatch[data-kind=…]` in expression.css. */
+export const SWATCH_VARS = Object.fromEntries(Object.entries(DISPLAY_COLORS).map(([k, v]) => [`--xp-c-${k}`, v])) as Record<string, string>
 
 export type MolecularRole = keyof typeof MOLECULAR_COLORS
 

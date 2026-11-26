@@ -6,7 +6,7 @@ import { store, useXState } from "../store"
 import { clamp01, easeOut, lerp, seg } from "../timeline"
 import { MESSAGE, regionOfBead, TX, txPhase } from "../message"
 import { blobGeometry, cylinderMatrix, fadeMaterial, hotspotHandlers, mat, noRaycast, rng, roleMat, smoothstep, sphereMatrix, useHighlight } from "../three/helpers"
-import { MOLECULAR_COLORS as C } from "../three/visuals"
+import { MOLECULAR_COLORS as C, ORGANELLE_COLORS as O } from "../three/visuals"
 
 const IDX = 1
 const BP = 84
@@ -137,14 +137,14 @@ export function TranscriptionScene() {
       // glazed clearcoat; the white-based rungs (instance-coloured) get no white sheen.
       strandA: roleMat("nucleic", C.dnaAlt, { roughness: 0.48 }),
       strandB: roleMat("nucleic", C.dna, { roughness: 0.48 }),
-      rungA: roleMat("nucleic", "#ffffff", { roughness: 0.45, clearcoat: 0.14, sheen: 0, emissive: "#5FB3C4" }),
-      rungB: roleMat("nucleic", "#ffffff", { roughness: 0.45, clearcoat: 0.14, sheen: 0, emissive: "#5FB3C4" }),
+      rungA: roleMat("nucleic", "#ffffff", { roughness: 0.45, clearcoat: 0.1, sheen: 0, emissive: "#5FB3C4" }),
+      rungB: roleMat("nucleic", "#ffffff", { roughness: 0.45, clearcoat: 0.1, sheen: 0, emissive: "#5FB3C4" }),
       // Polymerase domains: baked cavity shading (vertex colours) carves clefts and lobes.
       core: roleMat("protein", C.machinery, { roughness: 0.55, vertexColors: true }),
-      jaw: roleMat("protein", "#767C9E", { roughness: 0.58, vertexColors: true }),
+      jaw: roleMat("protein", O.polJaw, { roughness: 0.58, vertexColors: true }),
       clamp: roleMat("protein", C.machineryAlt, { roughness: 0.54, transparent: true, opacity: 1, vertexColors: true }),
-      stalk: roleMat("protein", "#9A98BC", { roughness: 0.55, vertexColors: true }),
-      knob: roleMat("protein", "#8C90B0", { roughness: 0.57, vertexColors: true }),
+      stalk: roleMat("protein", O.polStalk, { roughness: 0.55, vertexColors: true }),
+      knob: roleMat("protein", O.polKnob, { roughness: 0.57, vertexColors: true }),
       rna: roleMat("nucleic", C.rna, { roughness: 0.44, emissiveIntensity: 0.06 }),
       // Same logical regions as in processing: intron beads in the intron violet from the start.
       rnaIntron: roleMat("nucleic", C.intron, { roughness: 0.5, emissiveIntensity: 0.04 }),

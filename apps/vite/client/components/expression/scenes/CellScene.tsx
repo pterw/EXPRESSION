@@ -5,7 +5,7 @@ import { anchorRef, occluderRef, registerResolver, worldVisible, type Target } f
 import { actions, store, useXState } from "../store"
 import { seg } from "../timeline"
 import { hotspotHandlers, instancedTarget, lumenMaterial, mat, noRaycast, objectTarget, rng, roleMat, roleParams, smoothstep, type PickEvent } from "../three/helpers"
-import { MOLECULAR_COLORS as C } from "../three/visuals"
+import { MOLECULAR_COLORS as C, ORGANELLE_COLORS as O } from "../three/visuals"
 import { cellTravel, setCellFollow } from "../message"
 import { buildCell, CENT, F, G, G_ROT, GOLGI_LIGHT, GOLGI_SCALE, MITO, MITO_K, MITO_SWAY, N, NUC_SHELL, PORE_PICK, TRAD, TSEG } from "./cellBuild"
 import { nearFade } from "./cellParts"
@@ -43,7 +43,7 @@ export function CellScene() {
       nucleolus: roleMat("protein", "#5B6788", { roughness: 0.72 }),
       // Chromatin: luminous cobalt (DNA blue family) — saturated and bluer than the pale-cyan smooth ER,
       // and bright against the dark nucleoplasm.
-      chromatin: roleMat("nucleic", "#7C9BFF", { roughness: 0.46, clearcoat: 0.12 }),
+      chromatin: roleMat("nucleic", "#7C9BFF", { roughness: 0.46, clearcoat: 0.1 }),
       // Rough ER: periwinkle membrane, deeper lumen where the top slice opens it.
       // Rough ER: periwinkle sheets (no reveal cut; the folded margins show the thin lumen).
       er: lumenMaterial(C.er, "#3E5578", roleParams("membrane", C.er, { roughness: 0.48, clearcoat: 0.18 })),
@@ -53,7 +53,7 @@ export function CellScene() {
       // Ribosomes: deep violet (machinery family), dark enough to stand out as dots on the ER.
       ribo: roleMat("protein", "#5D5A9E", { roughness: 0.6, vertexColors: true }),
       // Golgi: warmer rose-mauve, its lumen a deep wine tone.
-      golgi: lumenMaterial("#C3829F", "#76405E", roleParams("membrane", "#C3829F", { roughness: 0.44, clearcoat: 0.22, clearcoatRoughness: 0.3, clippingPlanes: g.golgiClip })),
+      golgi: lumenMaterial(C.golgi, O.golgiLumen, roleParams("membrane", C.golgi, { roughness: 0.44, clearcoat: 0.22, clearcoatRoughness: 0.3, clippingPlanes: g.golgiClip })),
       // Vesicles: thin, glassy membrane bubbles (Golgi family) with visible cargo inside.
       vesicle: mat("#D6A8C2", { roughness: 0.15, clearcoat: 1, clearcoatRoughness: 0.08, transparent: true, opacity: 0.5, depthWrite: false }),
       cargo: roleMat("protein", "#F0D6E4", { roughness: 0.6 }),

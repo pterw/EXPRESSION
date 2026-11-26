@@ -75,18 +75,20 @@
   flex: none;
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--foreground) 40%, transparent);
 }
-.xp-swatch[data-kind="dna"] { background: #569AAF; }
-.xp-swatch[data-kind="dnaAlt"] { background: #91D0DB; }
-.xp-swatch[data-kind="rna"] { background: #E6A052; }
-.xp-swatch[data-kind="machinery"] { background: #8389AB; }
-.xp-swatch[data-kind="peptide"] { background: #E9D6AC; }
-.xp-swatch[data-kind="trna"] { background: #87B5A0; }
-.xp-swatch[data-kind="receptor"] { background: #D9768E; }
-.xp-swatch[data-kind="u1"] { background: #5466B0; }
-.xp-swatch[data-kind="u2"] { background: #7E9C6A; }
-.xp-swatch[data-kind="factor"] { background: #E07A5F; }
+/* Swatch colours come from DISPLAY_COLORS (three/visuals.ts) as --xp-c-* on .xp-stage; fallbacks keep
+   the legend coloured if the variables are ever missing. */
+.xp-swatch[data-kind="dna"] { background: var(--xp-c-dna, #5A9DB4); }
+.xp-swatch[data-kind="dnaAlt"] { background: var(--xp-c-dnaAlt, #9BD2DB); }
+.xp-swatch[data-kind="rna"] { background: var(--xp-c-rna, #E2A955); }
+.xp-swatch[data-kind="machinery"] { background: var(--xp-c-machinery, #868DB2); }
+.xp-swatch[data-kind="peptide"] { background: var(--xp-c-peptide, #E9D6AC); }
+.xp-swatch[data-kind="trna"] { background: var(--xp-c-trna, #7AAE98); }
+.xp-swatch[data-kind="receptor"] { background: var(--xp-c-receptor, #D9768E); }
+.xp-swatch[data-kind="u1"] { background: var(--xp-c-u1, #5D6FBA); }
+.xp-swatch[data-kind="u2"] { background: var(--xp-c-u2, #7E9C6A); }
+.xp-swatch[data-kind="factor"] { background: var(--xp-c-factor, #E07A5F); }
 .xp-swatch[data-kind="intron"] {
-  background: repeating-linear-gradient(90deg, #AC91C9 0 4px, transparent 4px 7px);
+  background: repeating-linear-gradient(90deg, var(--xp-c-intron, #AC91C9) 0 4px, transparent 4px 7px);
 }
 
 /* Projected stage labels: position is written by the 3D projector, visibility via data-on. */

@@ -8,7 +8,7 @@ import { MESSAGE } from "../message"
 import { blobGeometry, cylinderMatrix, hotspotHandlers, mat, noRaycast, roleMat, roleParams, smoothstep, sphereMatrix, useHighlight } from "../three/helpers"
 import { capsulePrim, curvePrims, meshImplicit, spherePrim, type Prim } from "../three/implicit"
 import { geoStats, isDev, logAudit } from "../three/geometryAudit"
-import { MOLECULAR_COLORS as C } from "../three/visuals"
+import { MOLECULAR_COLORS as C, ORGANELLE_COLORS as O } from "../three/visuals"
 
 const IDX = 4
 const CW = 0.66 // codon width; A site at +CW, P at 0, E at -CW (ribosome frame)
@@ -121,8 +121,9 @@ function revealMaterial(color: string, o: THREE.MeshPhysicalMaterialParameters =
   return { m, u }
 }
 
-const TRNA_BODY = new THREE.Color("#87B5A0")
-const TRNA_ANTICODON = new THREE.Color("#5F8A76")
+// One authoritative source for the tRNA body / anticodon (palette in three/visuals.ts).
+const TRNA_BODY = new THREE.Color(C.trna)
+const TRNA_ANTICODON = new THREE.Color(O.trnaAnticodon)
 const PITCH = 0.3
 
 /** A-form helical arm: rounded ends, two backbone ridges winding around major/minor grooves. */
@@ -350,11 +351,11 @@ export function TranslationScene() {
       // Ribosome subunits: baked cavity shading defines the tRNA groove, lobes and tunnel mouth.
       // Small subunit: a cooler slate-blue of the machinery family, so it reads apart from the lavender
       // large subunit at a glance.
-      small: roleMat("protein", "#7D93BE", { roughness: 0.58, vertexColors: true }),
+      small: roleMat("protein", O.ribosomeSmall, { roughness: 0.58, vertexColors: true }),
       // Large subunit: one material whose front fades softly in Reveal (no hard slice).
       large: reveal.m,
       // Interior wall seen through the faded front: a slightly deeper tone (drawn only in Reveal).
-      largeInner: roleMat("protein", "#77749E", {
+      largeInner: roleMat("protein", O.ribosomeInner, {
         roughness: 0.75,
         clearcoat: 0,
         side: THREE.BackSide,
@@ -379,12 +380,12 @@ export function TranslationScene() {
       capM: roleMat("nucleic", MESSAGE.colors.cap, { roughness: 0.42 }),
       tail: roleMat("nucleic", MESSAGE.colors.tail, { roughness: 0.46, emissiveIntensity: 0.04 }),
       // One material per tRNA so each can fade in as it arrives and out as it leaves (no pop-in).
-      trnas: Array.from({ length: NT }, () => roleMat("nucleic", "#ffffff", { roughness: 0.5, clearcoat: 0.12, vertexColors: true, emissive: C.trna })),
+      trnas: Array.from({ length: NT }, () => roleMat("nucleic", "#ffffff", { roughness: 0.5, clearcoat: 0.1, vertexColors: true, emissive: C.trna })),
       peptide: roleMat("protein", C.peptide, { roughness: 0.5, emissiveIntensity: 0.04 }),
       // One warm, light tint per amino acid (Met, Ala, Phe, Glu, Leu): same peptide family, each unique.
       peptides: AA_COLORS.map((c) => roleMat("protein", c, { roughness: 0.5, emissiveIntensity: 0.04 })),
       // Release factor: coral, clearly apart from the lavender ribosome and the green tRNAs.
-      factor: roleMat("protein", "#E07A5F", { roughness: 0.6 }),
+      factor: roleMat("protein", O.releaseFactor, { roughness: 0.6 }),
     }),
     [reveal],
   )

@@ -5,7 +5,7 @@ import { labelElRef, representative } from "./labels"
 import { actions, store, useProgress, useXState } from "./store"
 import { eventCaption } from "./sceneEvents"
 import { IllustratedView } from "./IllustratedView"
-import { SCENE_LOOKS, stageGradient } from "./three/visuals"
+import { SCENE_LOOKS, stageGradient, SWATCH_VARS } from "./three/visuals"
 
 const StageCanvas = lazy(() => import("./StageCanvas"))
 
@@ -157,6 +157,7 @@ export function Stage() {
   return (
     <section
       className="xp-stage overflow-hidden rounded-xl border border-border bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      style={SWATCH_VARS}
       aria-label={`Model stage: ${ch.location}. Press Space to play or pause.`}
       tabIndex={0}
       onKeyDown={onKeyDown}
