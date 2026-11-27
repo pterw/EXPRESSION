@@ -100,9 +100,9 @@ export function applySoftScatter<T extends THREE.MeshPhysicalMaterial>(material:
 
 /**
  * ONE universal profile (revised after review: the 0.045 pilot was negligible). Albedo-relative, so
- * each element keeps its own hue and gets the same relative lift: at full backlight about 0.22 × 0.7 ×
- * key (≈ 2.2) ≈ 0.34 of its albedo, capped at 0.3. Neutral warm tint (no per-element hue shift).
+ * each element keeps its own hue and gets the same relative lift: at full backlight about 0.15 × 0.7 ×
+ * key (≈ 2.2) ≈ 0.23 of its albedo (cap 0.3 not reached). Neutral warm tint (no per-element hue shift).
  */
-export const SCATTER: ScatterProfile = { strength: 0.22, thickness: 0.3, tint: new THREE.Color("#FFE9DC") }
+export const SCATTER: ScatterProfile = { strength: 0.15, thickness: 0.3, tint: new THREE.Color("#FFE9DC") }
 /** Kept for reference: the Golgi now uses SCATTER like every other opted-in element. */
 export const GOLGI_SCATTER = SCATTER

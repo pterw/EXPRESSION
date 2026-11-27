@@ -227,7 +227,7 @@ export function sizedProfile(size: number, bump = 1): SurfaceProfile {
   return familyProfile(PILOT_CYCLES / Math.max(0.1, size), 1, 1, bump)
 }
 
-/** Presets by approximate object size (local units across). */
+/** Presets by approximate object size (local units across). Prefer finishFor(geometry) (measured). */
 export const FINISH = {
   /** Golgi cisternae stack (~1.2 across). */
   golgi: sizedProfile(1.2),
@@ -247,4 +247,33 @@ export const FINISH = {
   machinery: sizedProfile(3.5),
   /** Spliceosome body (~1.9 across). */
   spliceosome: sizedProfile(1.9),
+}
+
+/** Largest bounding-box extent of a geometry in its LOCAL units (the space the finish samples). */
+export function geoSize(geo: THREE.BufferGeometry) {
+  if (!geo.boundingBox) geo.computeBoundingBox()
+  const b = geo.boundingBox
+  if (!b || b.isEmpty()) return 1
+  return Math.max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z)
+}
+
+const auditRows: { name: string; size: number; freq: number; colour: number; rough: number; slope: number }[] = []
+let auditTimer: ReturnType<typeof setTimeout> | null = null
+/**
+ * Uniform profile measured from the actual geometry (feature count per object = PILOT_CYCLES), with
+ * a dev-console audit row so the per-element relative change can be checked.
+ * `slope` = broad-octave bump slope (2π·h·f), identical for every element at bump = 1.
+ */
+export function finishFor(name: string, geo: THREE.BufferGeometry | THREE.BufferGeometry[], bump = 1): SurfaceProfile {
+  const size = Array.isArray(geo) ? Math.max(...geo.map(geoSize)) : geoSize(geo)
+  const p = sizedProfile(size, bump)
+  if (DEV) {
+    auditRows.push({ name, size: +size.toFixed(2), freq: +p.frequency.toFixed(2), colour: p.colourAmount, rough: p.roughnessAmount, slope: +(2 * Math.PI * p.bumpHeight * p.frequency).toFixed(3) })
+    if (auditTimer) clearTimeout(auditTimer)
+    auditTimer = setTimeout(() => {
+      console.info("[EXPRESSION] surface finish audit (same colour / roughness / slope = same relative change):")
+      console.table(auditRows.splice(0))
+    }, 0)
+  }
+  return p
 }
