@@ -3,7 +3,7 @@
 // Thin membranes / proteins seen against the key light pick up a little light "through" them: an
 // opt-in PBR extension adds a bounded, tinted term in the linear lighting stage (before
 // <opaque_fragment>, i.e. before fog, tone mapping and sRGB output). The term is driven by:
-//   back      pow(clamp(-dot(N, L), 0, 1), 2)  — only faces turned AWAY from the key
+//   back      smoothstep(-0.2, 0.9, -dot(N, L)) — faces turned away from the key (soft into the terminator)
 //   viewAlign 0.5 + 0.5·clamp(dot(V, -L), 0, 1) — broad: strongest when looking towards the light
 //   thin      1 − thickness proxy (per material, normalized [0, 1], authored — not measured)
 // scaled by the diffuse albedo, a subdued tint and the accepted key radiance, and capped at 25% of
@@ -53,13 +53,12 @@ if (uXpScatterAmp > 0.0) {
   // World-locked key direction in view space (viewMatrix is live, so it tracks orbit correctly).
   vec3 xpScL = normalize((viewMatrix * vec4(uXpScatterKeyDir, 0.0)).xyz);
   vec3 xpScV = normalize(vViewPosition);
-  float xpScBack = clamp(-dot(normal, xpScL), 0.0, 1.0);
-  xpScBack *= xpScBack;
+  float xpScBack = smoothstep(-0.2, 0.9, -dot(normal, xpScL));
   float xpScView = 0.5 + 0.5 * clamp(dot(xpScV, -xpScL), 0.0, 1.0);
   vec3 xpScAdd = diffuseColor.rgb * uXpScatterTint * uXpScatterKey
     * (uXpScatterStrength * uXpScatterThin * xpScBack * xpScView * uXpScatterAmp);
   // Bounded relative to the albedo: lifts backlit thin regions, never reads as emission.
-  outgoingLight += min(xpScAdd, diffuseColor.rgb * 0.25);
+  outgoingLight += min(xpScAdd, diffuseColor.rgb * 0.3);
 }`
 
 /**
@@ -99,5 +98,11 @@ export function applySoftScatter<T extends THREE.MeshPhysicalMaterial>(material:
   return material
 }
 
-/** Membrane pilot (Golgi): thin cisternae, subdued rose-cream tint. */
-export const GOLGI_SCATTER: ScatterProfile = { strength: 0.045, thickness: 0.3, tint: new THREE.Color("#F4D2DC") }
+/**
+ * ONE universal profile (revised after review: the 0.045 pilot was negligible). Albedo-relative, so
+ * each element keeps its own hue and gets the same relative lift: at full backlight about 0.22 × 0.7 ×
+ * key (≈ 2.2) ≈ 0.34 of its albedo, capped at 0.3. Neutral warm tint (no per-element hue shift).
+ */
+export const SCATTER: ScatterProfile = { strength: 0.22, thickness: 0.3, tint: new THREE.Color("#FFE9DC") }
+/** Kept for reference: the Golgi now uses SCATTER like every other opted-in element. */
+export const GOLGI_SCATTER = SCATTER

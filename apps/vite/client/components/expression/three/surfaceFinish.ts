@@ -215,22 +215,36 @@ export function familyProfile(frequency: number, colour: number, roughness: numb
   }
 }
 
-/** Family presets (multipliers within the plan's ranges). Frequencies in cycles per local unit. */
+/**
+ * Uniform finish (revised after review): every element gets the SAME relative change. Feature size
+ * is normalized to the object (PILOT_CYCLES broad cycles across its size, as on the accepted
+ * ribosome), colour and roughness amplitudes equal the pilot, and the bump keeps the pilot's slope
+ * (height scales with feature size). Previously the cell families were deliberately weaker and
+ * coarser, which is why the cell scene changed much less than the polymerase.
+ */
+export const PILOT_CYCLES = RIBOSOME_FINISH.frequency * 3.5
+export function sizedProfile(size: number, bump = 1): SurfaceProfile {
+  return familyProfile(PILOT_CYCLES / Math.max(0.1, size), 1, 1, bump)
+}
+
+/** Presets by approximate object size (local units across). */
 export const FINISH = {
-  /** Golgi cisternae (~1.2 units across): smooth organic sheets, lumen contrast preserved. */
-  golgi: familyProfile(6, 0.5, 0.65, 0.35),
-  /** Rough ER sheets and smooth ER tubules share ONE field (same frequency) so the junction is seamless. */
-  er: familyProfile(5, 0.45, 0.6, 0.3),
-  /** Nuclear envelope (~3 units across): broad continuity, barely any relief. */
-  nucleus: familyProfile(2.6, 0.25, 0.4, 0.15),
-  /** Cell cutaway shell (~8 units across): broadest field; no bump on cut rims. */
-  cellShell: familyProfile(1.4, 0.2, 0.35, 0.1),
-  /** Cytoplasmic face of the cut shell: colour / roughness only. */
-  cellInner: familyProfile(1.4, 0.15, 0.3, 0),
-  /** Mitochondrial outer membrane: low membrane finish. */
-  mitoOuter: familyProfile(7, 0.3, 0.45, 0.2),
-  /** Mitochondrial inner membrane / cristae: matte, no bump (no false folds, no brightened cavities). */
-  mitoInner: familyProfile(7, 0.4, 0.5, 0),
-  /** Hero protein machinery seen close (Pol II, spliceosome): a little below the pilot. */
-  machinery: familyProfile(5, 0.85, 0.85, 0.8),
+  /** Golgi cisternae stack (~1.2 across). */
+  golgi: sizedProfile(1.2),
+  /** Rough + smooth ER share ONE field (same frequency) so the junction stays seamless (~2.5). */
+  er: sizedProfile(2.5),
+  /** Nuclear envelope (~2.9 across). */
+  nucleus: sizedProfile(2.9),
+  /** Cell cutaway shell (~8.4 across); cut rims stay untextured. */
+  cellShell: sizedProfile(8.4),
+  /** Cytoplasmic face of the cut shell. */
+  cellInner: sizedProfile(8.4),
+  /** Mitochondrial outer membrane (~1.3 long). */
+  mitoOuter: sizedProfile(1.3),
+  /** Mitochondrial inner membrane / cristae: same colour / roughness change, half bump (no false folds). */
+  mitoInner: sizedProfile(1.3, 0.5),
+  /** Pol II (~3.5 across, = pilot). */
+  machinery: sizedProfile(3.5),
+  /** Spliceosome body (~1.9 across). */
+  spliceosome: sizedProfile(1.9),
 }

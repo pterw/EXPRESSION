@@ -9,6 +9,7 @@ import { blobGeometry, cavityShade, cylinderMatrix, fadeMaterial, hotspotHandler
 import { meshImplicit, type Prim } from "../three/implicit"
 import { MOLECULAR_COLORS as C, ORGANELLE_COLORS as O, PALETTE_FINISH } from "../three/visuals"
 import { applySurfaceFinish, FINISH } from "../three/surfaceFinish"
+import { applySoftScatter, SCATTER } from "../three/softScatter"
 
 const IDX = 1
 const BP = 84
@@ -321,18 +322,18 @@ export function TranscriptionScene() {
       // white; emissive / sheen keep each domain's own hue for highlight and the faint protein sheen.
       // Task 04 finish: the offset puts every domain's field in shared enzyme space, so the pattern
       // continues across the joins once assembled.
-      core: applySurfaceFinish(roleMat("protein", "#ffffff", { roughness: 0.55, vertexColors: true, emissive: C.machinery, sheenColor: new THREE.Color(C.machinery) }), FINISH.machinery, { name: "pol-core", offset: DOMAINS[0].pos }),
-      jaw: applySurfaceFinish(roleMat("protein", "#ffffff", { roughness: 0.58, vertexColors: true, emissive: O.polJaw, sheenColor: new THREE.Color(O.polJaw) }), FINISH.machinery, { name: "pol-jaw", offset: DOMAINS[1].pos }),
-      clamp: applySurfaceFinish(
+      core: applySoftScatter(applySurfaceFinish(roleMat("protein", "#ffffff", { roughness: 0.55, vertexColors: true, emissive: C.machinery, sheenColor: new THREE.Color(C.machinery) }), FINISH.machinery, { name: "pol-core", offset: DOMAINS[0].pos }), SCATTER),
+      jaw: applySoftScatter(applySurfaceFinish(roleMat("protein", "#ffffff", { roughness: 0.58, vertexColors: true, emissive: O.polJaw, sheenColor: new THREE.Color(O.polJaw) }), FINISH.machinery, { name: "pol-jaw", offset: DOMAINS[1].pos }), SCATTER),
+      clamp: applySoftScatter(applySurfaceFinish(
         roleMat("protein", "#ffffff", { roughness: 0.54, transparent: true, opacity: 1, vertexColors: true, emissive: O.polClamp, sheenColor: new THREE.Color(O.polClamp) }),
         FINISH.machinery,
         { name: "pol-clamp", offset: DOMAINS[4].pos },
-      ),
-      stalk: applySurfaceFinish(roleMat("protein", "#ffffff", { roughness: 0.55, vertexColors: true, emissive: O.polStalk, sheenColor: new THREE.Color(O.polStalk) }), FINISH.machinery, { name: "pol-stalk", offset: DOMAINS[2].pos }),
-      knob: applySurfaceFinish(roleMat("protein", "#ffffff", { roughness: 0.57, vertexColors: true, emissive: O.polKnob, sheenColor: new THREE.Color(O.polKnob) }), FINISH.machinery, { name: "pol-knob", offset: DOMAINS[3].pos }),
+      ), SCATTER),
+      stalk: applySoftScatter(applySurfaceFinish(roleMat("protein", "#ffffff", { roughness: 0.55, vertexColors: true, emissive: O.polStalk, sheenColor: new THREE.Color(O.polStalk) }), FINISH.machinery, { name: "pol-stalk", offset: DOMAINS[2].pos }), SCATTER),
+      knob: applySoftScatter(applySurfaceFinish(roleMat("protein", "#ffffff", { roughness: 0.57, vertexColors: true, emissive: O.polKnob, sheenColor: new THREE.Color(O.polKnob) }), FINISH.machinery, { name: "pol-knob", offset: DOMAINS[3].pos }), SCATTER),
       // Fused unit: already in enzyme space (no offset). Pulled forward by a polygon offset so it wins
       // cleanly over the coincident domain surfaces while it fades in.
-      fused: applySurfaceFinish(
+      fused: applySoftScatter(applySurfaceFinish(
         roleMat("protein", "#ffffff", {
           roughness: 0.56,
           vertexColors: true,
@@ -346,7 +347,7 @@ export function TranscriptionScene() {
         }),
         FINISH.machinery,
         { name: "pol-fused" },
-      ),
+      ), SCATTER),
       rna: roleMat("nucleic", C.rna, { roughness: 0.44, emissiveIntensity: 0.06 }),
       // Same logical regions as in processing: intron beads in the intron violet from the start.
       rnaIntron: roleMat("nucleic", C.intron, { roughness: 0.5, emissiveIntensity: 0.04 }),

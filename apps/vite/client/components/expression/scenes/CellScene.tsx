@@ -7,7 +7,7 @@ import { seg } from "../timeline"
 import { hotspotHandlers, instancedTarget, lumenMaterial, mat, noRaycast, objectTarget, rng, roleMat, roleParams, smoothstep, type PickEvent } from "../three/helpers"
 import { MOLECULAR_COLORS as C, ORGANELLE_COLORS as O, PALETTE_FINISH } from "../three/visuals"
 import { applySurfaceFinish, FINISH } from "../three/surfaceFinish"
-import { applySoftScatter, GOLGI_SCATTER } from "../three/softScatter"
+import { applySoftScatter, SCATTER } from "../three/softScatter"
 import { cellTravel, setCellFollow } from "../message"
 import { buildCell, CENT, F, G, G_ROT, GOLGI_LIGHT, GOLGI_SCALE, MITO, MITO_K, MITO_SWAY, N, NUC_SHELL, PORE_PICK, TRAD, TSEG } from "./cellBuild"
 import { nearFade } from "./cellParts"
@@ -40,10 +40,13 @@ export function CellScene() {
       // Centrioles: clear gold, apart from the tan mitochondria (microtubule bundles: fibre-matte).
       centriole: roleMat("fibre", "#D2AE58", { roughness: 0.6 }),
       // Nuclear envelope: one continuous surface (leaflets, fusion rims, cut lip) coloured per vertex.
-      nucleus: applySurfaceFinish(
-        roleMat("membrane", "#ffffff", { roughness: 0.52, clearcoat: 0.12, side: THREE.DoubleSide, vertexColors: true, emissive: C.nucleus }),
-        FINISH.nucleus,
-        { name: "nuclear-envelope" },
+      nucleus: applySoftScatter(
+        applySurfaceFinish(
+          roleMat("membrane", "#ffffff", { roughness: 0.52, clearcoat: 0.12, side: THREE.DoubleSide, vertexColors: true, emissive: C.nucleus }),
+          FINISH.nucleus,
+          { name: "nuclear-envelope" },
+        ),
+        SCATTER,
       ),
       // Nuclear pore complexes: protein machinery (violet family), eightfold rings around open channels.
       // Mid violet-grey close in value to the envelope, so the complexes read as embedded, not pasted on.
@@ -55,23 +58,26 @@ export function CellScene() {
       // Rough ER: periwinkle membrane, deeper lumen where the top slice opens it.
       // Rough ER: periwinkle sheets (no reveal cut; the folded margins show the thin lumen).
       // Finish tint goes after the lumen write (tintAfterLumen), so both faces get the same field.
-      er: applySurfaceFinish(lumenMaterial(C.er, "#3E5578", roleParams("membrane", C.er, { roughness: 0.48, clearcoat: 0.18 })), FINISH.er, { tintAfterLumen: true, name: "rough-er" }),
+      er: applySoftScatter(applySurfaceFinish(lumenMaterial(C.er, "#3E5578", roleParams("membrane", C.er, { roughness: 0.48, clearcoat: 0.18 })), FINISH.er, { tintAfterLumen: true, name: "rough-er" }), SCATTER),
       // Smooth ER: same membrane family, shifted towards cyan so the tubular network reads apart.
       // Vertex-coloured: rough-ER periwinkle at the sheet margin blending into SER cyan (no colour seam).
-      ser: applySurfaceFinish(
-        roleMat("membrane", "#ffffff", { roughness: 0.46, clearcoat: 0.18, vertexColors: true, emissive: "#78B6D2", sheenColor: new THREE.Color("#78B6D2") }),
-        FINISH.er,
-        { name: "smooth-er" },
+      ser: applySoftScatter(
+        applySurfaceFinish(
+          roleMat("membrane", "#ffffff", { roughness: 0.46, clearcoat: 0.18, vertexColors: true, emissive: "#78B6D2", sheenColor: new THREE.Color("#78B6D2") }),
+          FINISH.er,
+          { name: "smooth-er" },
+        ),
+        SCATTER,
       ),
       // Ribosomes: deep violet (machinery family), dark enough to stand out as dots on the ER.
       ribo: roleMat("protein", "#5D5A9E", { roughness: 0.6, vertexColors: true }),
       // Golgi: warmer rose-mauve, its lumen a deep wine tone.
       // Task 05 pilot: soft backlit scattering chained after lumen + finish (off by default).
-      golgi: applySoftScatter(applySurfaceFinish(lumenMaterial(C.golgi, O.golgiLumen, roleParams("membrane", C.golgi, { roughness: 0.44, clearcoat: 0.22, clearcoatRoughness: 0.3, clippingPlanes: g.golgiClip })), FINISH.golgi, { tintAfterLumen: true, name: "golgi" }), GOLGI_SCATTER),
+      golgi: applySoftScatter(applySurfaceFinish(lumenMaterial(C.golgi, O.golgiLumen, roleParams("membrane", C.golgi, { roughness: 0.44, clearcoat: 0.22, clearcoatRoughness: 0.3, clippingPlanes: g.golgiClip })), FINISH.golgi, { tintAfterLumen: true, name: "golgi" }), SCATTER),
       // Vesicles: thin, glassy membrane bubbles (Golgi family) with visible cargo inside.
       vesicle: mat("#D6A8C2", { roughness: 0.15, clearcoat: 1, clearcoatRoughness: 0.08, transparent: true, opacity: 0.5, depthWrite: false }),
       cargo: roleMat("protein", "#F0D6E4", { roughness: 0.6 }),
-      mitoOuter: MITO.map(() => applySurfaceFinish(roleMat("membrane", C.mitochondria, { roughness: 0.55, clearcoat: 0.12 }), FINISH.mitoOuter, { name: "mito-outer" })),
+      mitoOuter: MITO.map(() => applySoftScatter(applySurfaceFinish(roleMat("membrane", C.mitochondria, { roughness: 0.55, clearcoat: 0.12 }), FINISH.mitoOuter, { name: "mito-outer" }), SCATTER)),
       // Intermembrane face of the outer membrane: a touch lighter than the inner wall so the two
       // membranes separate; the cut lip is a muted tone instead of a bright outline.
       mitoOuterIn: mat("#A57560", { roughness: 0.78, clearcoat: 0, sheen: 0 }),

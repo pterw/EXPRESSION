@@ -10,6 +10,7 @@ import { capsulePrim, curvePrims, meshImplicit, spherePrim, type Prim } from "..
 import { geoStats, isDev, logAudit } from "../three/geometryAudit"
 import { MOLECULAR_COLORS as C, ORGANELLE_COLORS as O, PALETTE_FINISH } from "../three/visuals"
 import { applySurfaceFinish, RIBOSOME_FINISH, RIBOSOME_INNER_FINISH } from "../three/surfaceFinish"
+import { applySoftScatter, SCATTER } from "../three/softScatter"
 
 const IDX = 4
 const CW = 0.66 // codon width; A site at +CW, P at 0, E at -CW (ribosome frame)
@@ -360,7 +361,7 @@ export function TranslationScene() {
       // Ribosome subunits: baked cavity shading defines the tRNA groove, lobes and tunnel mouth.
       // Small subunit: a cooler slate-blue of the machinery family, so it reads apart from the lavender
       // large subunit at a glance.
-      small: applySurfaceFinish(roleMat("protein", O.ribosomeSmall, { roughness: 0.58, vertexColors: true }), RIBOSOME_FINISH, { name: "ribosome-small" }),
+      small: applySoftScatter(applySurfaceFinish(roleMat("protein", O.ribosomeSmall, { roughness: 0.58, vertexColors: true }), RIBOSOME_FINISH, { name: "ribosome-small" }), SCATTER),
       // Large subunit: one material whose front fades softly in Reveal (no hard slice).
       large: reveal.m,
       // Interior wall seen through the faded front: a slightly deeper tone (drawn only in Reveal).
