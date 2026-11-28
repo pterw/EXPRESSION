@@ -218,7 +218,7 @@ export const actions = {
 
 let running = false
 export function startEngine() {
-  if (running) return () => {}
+  if (running) return () => { }
   running = true
   let raf = 0
   let last = performance.now()
