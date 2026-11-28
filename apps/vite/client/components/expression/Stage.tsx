@@ -162,6 +162,35 @@ export function Stage() {
     }
   }, [mode])
 
+  useEffect(() => {
+    const onGlobalKey = (e: globalThis.KeyboardEvent) => {
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return
+      const target = e.target as HTMLElement | null
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) {
+        return
+      }
+      if (e.key === "Escape") {
+        if (store.get().selected) {
+          e.preventDefault()
+          actions.select(null)
+        }
+      } else if (e.key === "r" || e.key === "R") {
+        if (store.get().live3d) {
+          e.preventDefault()
+          actions.resetCamera()
+        }
+      } else if (e.key === "[") {
+        e.preventDefault()
+        actions.prev()
+      } else if (e.key === "]") {
+        e.preventDefault()
+        actions.next()
+      }
+    }
+    window.addEventListener("keydown", onGlobalKey)
+    return () => window.removeEventListener("keydown", onGlobalKey)
+  }, [])
+
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     if (e.key === " " && e.target === e.currentTarget) {
       e.preventDefault()

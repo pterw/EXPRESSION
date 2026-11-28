@@ -9,7 +9,7 @@ import { TranscriptionScene } from "./scenes/TranscriptionScene"
 import { ProcessingScene } from "./scenes/ProcessingScene"
 import { ExportScene } from "./scenes/ExportScene"
 import { TranslationScene } from "./scenes/TranslationScene"
-import { useXState } from "./store"
+import { actions, store, useXState } from "./store"
 import { SCENE_LOOKS, SHAPE_BASELINE, SHAPE_PREVIOUS, SHAPE_STUDIO } from "./three/visuals"
 import { createStudioEnvironment } from "./three/studioEnvironment"
 import { publishScatterKey } from "./three/softScatter"
@@ -191,6 +191,7 @@ function Rig() {
 
 export default function StageCanvas({ onReady, onLost }: { onReady: () => void; onLost: () => void }) {
   const cleanup = useRef<(() => void) | null>(null)
+  const pointerDown = useRef<{ x: number; y: number } | null>(null)
   useEffect(() => () => cleanup.current?.(), [])
   // DEV-ONLY palette comparison: remount the scene subtree (not the camera / director / labels) so every
   // memoized material and vertex-colour attribute is rebuilt from the swapped palette.
@@ -209,6 +210,12 @@ export default function StageCanvas({ onReady, onLost }: { onReady: () => void; 
       camera={{ fov: 36, near: 0.1, far: 200, position: [8, 5, 11] }}
       dpr={[0.7, 1.5]}
       gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
+      onPointerMissed={(e) => {
+        if (!store.get().selected) return
+        const down = pointerDown.current
+        if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) return
+        actions.select(null)
+      }}
       onCreated={({ gl }) => {
         // Single colour pipeline: sRGB inputs → linear working space → ACES → one sRGB output.
         gl.toneMapping = THREE.ACESFilmicToneMapping
@@ -221,9 +228,16 @@ export default function StageCanvas({ onReady, onLost }: { onReady: () => void; 
           e.preventDefault()
           onLost()
         }
+        const onDown = (e: PointerEvent) => {
+          pointerDown.current = { x: e.clientX, y: e.clientY }
+        }
         cleanup.current?.()
         el.addEventListener("webglcontextlost", lost)
-        cleanup.current = () => el.removeEventListener("webglcontextlost", lost)
+        el.addEventListener("pointerdown", onDown)
+        cleanup.current = () => {
+          el.removeEventListener("webglcontextlost", lost)
+          el.removeEventListener("pointerdown", onDown)
+        }
         onReady()
       }}
     >
