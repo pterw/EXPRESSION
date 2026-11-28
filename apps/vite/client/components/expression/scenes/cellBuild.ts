@@ -736,19 +736,19 @@ export function buildCell() {
     )
   }
 
-  // ---- smooth ER: an organic anastomosing network of 3-way (tripartite Y-junction) curved tubules
-  // emerging via flared stalks directly out of the outer rough-ER cisterna's free margin and curving
-  // gracefully around the back-left of the stack. Uses a staggered hexagonal degree-3 lattice (no
-  // tightly packed parallel horizontal rails) plus an explicit minimum non-adjacent tubule gap so
-  // marching-cubes SDF blending stays completely free of thin-web pinching artifacts.
+  // ---- smooth ER: a lush, coral-like anastomosing network of plump undulating tubules, rounded
+  // 3-way Y-junction swellings, arched loops, and bulbous terminal lobes emerging via softly flared
+  // stalks directly from the outer rough-ER cisterna's free margin and sweeping organically around
+  // the back-left of the stack. Explicit minimum non-adjacent gap (`SER_MIN_GAP > 2·SER_R + 2·k`)
+  // keeps SDF junctions organic and completely free of thin-web pinching artifacts.
   const rs = rng(97)
-  const serPaths: { pts: V3[]; r0: number; r1?: number; flare?: boolean }[] = []
+  const serPaths: { pts: V3[]; r0: number; r1?: number; flare?: boolean; bulbous?: boolean }[] = []
   const toW = (p: V3) => p.clone().add(N)
-  /** Tubule radius: sleek smooth-ER caliber (~0.84× rough-ER half-thickness). */
-  const SER_R = ER_T * 0.84
-  const SER_TIP_R = 0.016
+  /** Plump biological smooth-ER tubule caliber (~1.34× rough-ER half-thickness) with rounded coral tips. */
+  const SER_R = ER_T * 1.34
+  const SER_TIP_R = ER_T * 1.36
   /** Minimum clearance between non-joined tubule centerlines (> 2·SER_R + 2·k prevents thin-web pinching). */
-  const SER_MIN_GAP = 0.145
+  const SER_MIN_GAP = 0.178
   let serMaxR = 0
   const serSegClear = (pts: V3[], minGap = SER_MIN_GAP) => {
     const curve = new THREE.CatmullRomCurve3(pts, false, "centripetal")
@@ -757,16 +757,16 @@ export function buildCell() {
     const q = V()
     for (let s = 1; s <= 6; s++) {
       curve.getPointAt(s / 7, q)
-      if (q.distanceTo(endA) < 0.09 || q.distanceTo(endB) < 0.09) continue
+      if (q.distanceTo(endA) < 0.105 || q.distanceTo(endB) < 0.105) continue
       for (const existing of serPaths) {
         const ex = existing.pts
         for (let i = 0; i < ex.length - 1; i++) {
           // Allow joining smoothly at shared junction endpoints.
           if (
-            ex[i].distanceTo(endA) < 0.06 ||
-            ex[i + 1].distanceTo(endA) < 0.06 ||
-            ex[i].distanceTo(endB) < 0.06 ||
-            ex[i + 1].distanceTo(endB) < 0.06
+            ex[i].distanceTo(endA) < 0.07 ||
+            ex[i + 1].distanceTo(endA) < 0.07 ||
+            ex[i].distanceTo(endB) < 0.07 ||
+            ex[i + 1].distanceTo(endB) < 0.07
           ) {
             continue
           }
@@ -776,10 +776,10 @@ export function buildCell() {
     }
     return true
   }
-  const addPath = (pts: V3[], r0: number, r1 = r0, obstacle = true, flare = false) => {
+  const addPath = (pts: V3[], r0: number, r1 = r0, obstacle = true, flare = false, bulbous = false) => {
     serMaxR = Math.max(serMaxR, r0, r1)
-    serPaths.push({ pts, r0, r1, flare })
-    if (obstacle) for (let i = 0; i < pts.length - 1; i++) add("ser", toW(pts[i]), toW(pts[i + 1]), Math.max(r0, r1) * 1.15)
+    serPaths.push({ pts, r0, r1, flare, bulbous })
+    if (obstacle) for (let i = 0; i < pts.length - 1; i++) add("ser", toW(pts[i]), toW(pts[i + 1]), Math.max(r0, r1) * 1.18)
   }
   const T = V()
   const uAt = (layer: number, a: number) => {
@@ -797,10 +797,10 @@ export function buildCell() {
     return best
   }
   /**
-   * Point on the hugging manifold outside the outermost rough-ER cisterna, clearing its docked
-   * ribosomes while allowing gentle 3D radial undulation (`extra`) so tubules weave organically.
+   * Point on the billowing organic manifold outside the outermost rough-ER cisterna, clearing its
+   * docked ribosomes while allowing graceful 3D radial undulation (`extra`) so tubules weave like coral.
    */
-  const HUG = ER_T * 1.3 + 0.095 + SER_R + 0.03
+  const HUG = ER_T * 1.3 + 0.095 + SER_R + 0.04
   const HUG_LO = 1.98
   const HUG_HI = 4.74
   const YAX = V(0, 1, 0)
@@ -810,11 +810,11 @@ export function buildCell() {
     let pull = 0
     if (a !== ac) {
       p.applyAxisAngle(YAX, -(a - ac))
-      if (a < HUG_LO) pull = 0.14 * smoothstep(0, 0.12, HUG_LO - a)
+      if (a < HUG_LO) pull = 0.1 * smoothstep(0, 0.14, HUG_LO - a)
     }
     return p.addScaledVector(V(p.x, 0, p.z).normalize(), HUG + extra - pull)
   }
-  const okPt = (p: V3, rr: number) => contained(toW(p), rr + 0.02) && clearance(toW(p), ["er", "ser"]) > rr + 0.03
+  const okPt = (p: V3, rr: number) => contained(toW(p), rr + 0.025) && clearance(toW(p), ["er", "ser"]) > rr + 0.035
   const okSeg = (a: V3, b: V3, rr: number) => segClear(toW(a), toW(b), rr, ["er", "ser"], 0)
 
   // Roots embedded slightly inside the rough-ER free margin for continuous colour & membrane transitions.
@@ -822,21 +822,22 @@ export function buildCell() {
   const roots: V3[] = []
   for (let i = 0; i <= 8; i++) roots.push(erMid(uRim, 0.1 + (0.8 * i) / 8, V()))
 
-  // Spacious staggered hexagonal degree-3 nodes (11 cols × 3 rows): alternating vertical shifts turn
-  // rows into undulating ~120° honeycomb zigzags so no two parallel pipes ever crowd each other.
-  const A0 = 1.94
-  const A1 = 4.65
-  const COLS = 11
+  // Spacious staggered hexagonal degree-3 nodes (10 cols × 3 rows): alternating vertical waves and
+  // radial billowing turn rows into plush ~120° coral-like polygons without parallel pipe crowding.
+  const A0 = 1.88
+  const A1 = 4.62
+  const COLS = 10
   const ROWS = 3
   const nodes: ({ p: V3; a: number; v: number; ex: number } | null)[][] = []
   for (let c = 0; c < COLS; c++) {
     const col: ({ p: V3; a: number; v: number; ex: number } | null)[] = []
     for (let rI = 0; rI < ROWS; rI++) {
-      const a = A0 + ((A1 - A0) * (c + 0.35 + (rs() - 0.5) * 0.24)) / COLS
-      // Alternating ±0.11 vertical wave turns horizontal pairs into true ~120° hexagonal Y-junctions.
-      const vWave = (c + rI) % 2 === 0 ? -0.095 : 0.095
-      const v = THREE.MathUtils.clamp(0.14 + (0.72 * rI) / (ROWS - 1) + vWave + (rs() - 0.5) * 0.06, 0.05, 0.95)
-      const ex = (rs() - 0.5) * 0.14 + 0.05 * Math.sin(c * 1.15 + rI * 1.9)
+      const a = A0 + ((A1 - A0) * (c + 0.35 + (rs() - 0.5) * 0.22)) / COLS
+      const vWave = (c + rI) % 2 === 0 ? -0.105 : 0.105
+      const v = THREE.MathUtils.clamp(0.15 + (0.7 * rI) / (ROWS - 1) + vWave + (rs() - 0.5) * 0.055, 0.06, 0.94)
+      // Gentle outward coral billowing strongest toward the front-left cytoplasmic bay.
+      const frontBloom = 0.09 * (1 - c / (COLS - 1))
+      const ex = frontBloom + (rs() - 0.5) * 0.14 + 0.065 * Math.sin(c * 1.25 + rI * 2.0)
       const p = hug(a, v, ex)
       col.push(okPt(p, SER_R) ? { p, a, v, ex } : null)
     }
@@ -845,13 +846,15 @@ export function buildCell() {
   let serEdges = 0
   let serNodes = 0
   const linked = new Set<string>()
+  const deg = new Map<string, number>()
+  const bumpDeg = (k: string) => deg.set(k, (deg.get(k) ?? 0) + 1)
   const link = (c0: number, r0: number, c1: number, r1: number) => {
     const n0 = nodes[c0]?.[r0]
     const n1 = nodes[c1]?.[r1]
     if (!n0 || !n1) return
-    const bowV = (rs() - 0.5) * 0.07
-    const bowA = (rs() - 0.5) * 0.05
-    const bowEx = (rs() - 0.5) * 0.07
+    const bowV = (rs() - 0.5) * 0.09
+    const bowA = (rs() - 0.5) * 0.055
+    const bowEx = (rs() - 0.5) * 0.09 + 0.03
     const m1 = hug(
       THREE.MathUtils.lerp(n0.a, n1.a, 0.34) + bowA,
       THREE.MathUtils.lerp(n0.v, n1.v, 0.34) + bowV,
@@ -860,31 +863,33 @@ export function buildCell() {
     const m2 = hug(
       THREE.MathUtils.lerp(n0.a, n1.a, 0.66) - bowA * 0.6,
       THREE.MathUtils.lerp(n0.v, n1.v, 0.66) + bowV * 0.6,
-      THREE.MathUtils.lerp(n0.ex, n1.ex, 0.66) - bowEx * 0.5,
+      THREE.MathUtils.lerp(n0.ex, n1.ex, 0.66) + bowEx * 0.4,
     )
     const pts = [n0.p.clone(), m1, m2, n1.p.clone()]
     if (!okSeg(n0.p, m1, SER_R) || !okSeg(m1, m2, SER_R) || !okSeg(m2, n1.p, SER_R) || !serSegClear(pts)) return
-    const rad = SER_R * (0.92 + rs() * 0.16)
-    addPath(pts, rad, rad * (0.94 + rs() * 0.12))
+    const rad = SER_R * (0.94 + rs() * 0.16)
+    addPath(pts, rad, rad * (0.94 + rs() * 0.14))
     linked.add(`${c0},${r0}`)
     linked.add(`${c1},${r1}`)
+    bumpDeg(`${c0},${r0}`)
+    bumpDeg(`${c1},${r1}`)
     serEdges++
   }
   for (let c = 0; c < COLS; c++) {
-    const fade = 1 - 0.16 * (c / (COLS - 1))
+    const fade = 1 - 0.14 * (c / (COLS - 1))
     for (let rI = 0; rI < ROWS; rI++) {
-      // Undulating honeycomb zigzags across columns + alternating cross-links where ridges meet troughs → pure 3-way polygons.
-      if (c < COLS - 1 && rs() < 0.9 * fade) link(c, rI, c + 1, rI)
-      if (rI < ROWS - 1 && (c + rI) % 2 === 1 && rs() < 0.88 * fade) link(c, rI, c, rI + 1)
+      // Undulating coral-like honeycomb zigzags + alternating cross-links → plush 3-way loops.
+      if (c < COLS - 1 && rs() < 0.92 * fade) link(c, rI, c + 1, rI)
+      if (rI < ROWS - 1 && (c + rI) % 2 === 1 && rs() < 0.9 * fade) link(c, rI, c, rI + 1)
     }
   }
   serNodes = linked.size
 
-  // Direct flared sheet-to-tubule transitions: all 3 rows emerge smoothly from the outer rough-ER
-  // free margin and flow continuously into the front honeycomb junctions (no disconnected stubs).
+  // Direct broadly flared sheet-to-tubule transitions: all 3 rows emerge organically out of the
+  // outer rough-ER free margin in sweeping curves (no sharp 90° wire bends).
   let serHairpins = 0
   for (let rI = 0; rI < ROWS; rI++) {
-    let best: { p: V3; v: number } | null = null
+    let best: { p: V3; v: number; key: string } | null = null
     let bd = Infinity
     const vRef = 0.16 + (0.68 * rI) / (ROWS - 1)
     const pRef = erMid(uRim, vRef, V())
@@ -894,50 +899,66 @@ export function buildCell() {
       const dd = pRef.distanceTo(n.p)
       if (dd < bd) {
         bd = dd
-        best = { p: n.p, v: n.v }
+        best = { p: n.p, v: n.v, key: `${c},${rI}` }
       }
     }
     if (!best) continue
-    // Anchor the flared root inside the cisterna's rounded free margin and curve tangentially out into the SER network.
     const vRoot = THREE.MathUtils.clamp(best.v, 0.14, 0.86)
     const p0 = erMid(uRim, vRoot, V())
     erMid(1, vRoot, T)
     const along = T.clone().sub(p0).normalize()
     const out = V(p0.x, 0, p0.z).normalize()
-    const p1 = p0.clone().addScaledVector(along, 0.06).addScaledVector(out, 0.075)
-    const p2 = p1.clone().lerp(best.p, 0.55).addScaledVector(out, 0.055)
+    const p1 = p0.clone().addScaledVector(along, 0.075).addScaledVector(out, 0.085)
+    const p2 = p1.clone().lerp(best.p, 0.55).addScaledVector(out, 0.065)
     const pts = [p0, p1, p2, best.p.clone()]
     if (!okSeg(p1, p2, SER_R) || !okSeg(p2, best.p, SER_R) || !serSegClear(pts, SER_MIN_GAP * 0.72)) continue
-    addPath(pts, ER_T * 1.16, SER_R, true, true)
+    addPath(pts, ER_T * 1.34, SER_R, true, true)
+    bumpDeg(best.key)
     serHairpins++
   }
 
-  // Sinuous free tubular extensions curling organically off the top/bottom margins; a few bud vesicles.
+  // Plump coral-like bulbous terminal lobes & arched loops curling organically off top/bottom margins.
   const buds: { p: V3; r: number; neck: V3 }[] = []
-  const BUD_R = ER_T * 0.92
+  const BUD_R = ER_T * 1.18
   let serTips = 0
   for (let c = 0; c < COLS - 1 && serTips < 9; c++) {
     const rI = c % 2 === 0 ? 0 : ROWS - 1
     const n = nodes[c][rI]
-    if (!n) continue
+    if (!n || !linked.has(`${c},${rI}`)) continue
     const sg = rI === 0 ? -1 : 1
-    const aMid = n.a + (rs() - 0.5) * 0.14
-    const aEnd = aMid + (rs() - 0.5) * 0.16
-    const mid = hug(aMid, n.v + sg * 0.13, n.ex + 0.04)
-    const end = hug(aEnd, n.v + sg * 0.26, n.ex + 0.07)
+    const aMid = n.a + (rs() - 0.5) * 0.16
+    const aEnd = aMid + (rs() - 0.5) * 0.18
+    const mid = hug(aMid, n.v + sg * 0.14, n.ex + 0.055)
+    const end = hug(aEnd, n.v + sg * 0.27, n.ex + 0.095)
     const pts = [n.p.clone(), mid, end]
     if (!okPt(end, SER_TIP_R) || !okSeg(n.p, mid, SER_TIP_R) || !okSeg(mid, end, SER_TIP_R) || !serSegClear(pts)) continue
-    addPath(pts, SER_R, SER_TIP_R)
+    addPath(pts, SER_R, SER_TIP_R, true, false, true)
+    bumpDeg(`${c},${rI}`)
     serTips++
     if (serTips % 2 === 0 && buds.length < 4) {
-      const bc = hug(aEnd, n.v + sg * 0.34, n.ex + 0.08)
+      const bc = hug(aEnd, n.v + sg * 0.36, n.ex + 0.11)
       if (okPt(bc, BUD_R)) {
         buds.push({ p: bc, r: BUD_R, neck: end.clone() })
         add("ser", toW(bc), toW(bc), BUD_R)
       }
     }
   }
-  const ser = serNetwork(serPaths, 0.016, 0.034, buds, { roots, from: C.er, to: "#72B5CF", near: 0.05, far: 0.45 })
+  // Soft organic node pillows at every degree >= 2 junction so Y-branches read as plush coral swellings.
+  const serJunctions: { p: V3; r: number }[] = []
+  for (const [k, d] of deg) {
+    if (d < 2) continue
+    const [ci, ri] = k.split(",").map(Number)
+    const n = nodes[ci]?.[ri]
+    if (n) serJunctions.push({ p: n.p, r: SER_R * (d >= 3 ? 1.18 : 1.06) })
+  }
+  const ser = serNetwork(
+    serPaths,
+    0.018,
+    0.044,
+    buds,
+    { roots, from: C.er, to: "#70BFC8", near: 0.05, far: 0.48 },
+    serJunctions,
+  )
   const anchorNode = nodes[3]?.find((n) => n) ?? nodes[1]?.find((n) => n) ?? nodes[0]?.find((n) => n)
   const serAnchor = (anchorNode?.p ?? V(-1.2, 0, 2.2)).clone()
 

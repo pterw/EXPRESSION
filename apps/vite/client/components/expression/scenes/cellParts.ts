@@ -844,16 +844,18 @@ diffuseColor.a *= mix(${min.toFixed(3)}, 1.0, smoothstep(${near.toFixed(3)}, ${f
 }
 
 /**
- * Smooth-ER network: one implicit surface for all tubules plus budding vesicles (sphere + narrow neck).
+ * Smooth-ER network: one implicit surface for all anastomosing tubules, soft 3-way junction
+ * swellings, bulbous coral-like terminal lobes, and budding vesicles (sphere + narrow neck).
  * Optional `tint`: vertices near the roots take the rough-ER colour and blend into the SER colour,
  * so the sheet → tubule transition reads as one continuous membrane rather than a colour seam.
  */
 export function serNetwork(
-  paths: { pts: V3[]; r0: number; r1?: number; flare?: boolean }[],
-  voxel = 0.016,
-  k = 0.045,
+  paths: { pts: V3[]; r0: number; r1?: number; flare?: boolean; bulbous?: boolean }[],
+  voxel = 0.018,
+  k = 0.044,
   buds: { p: V3; r: number; neck: V3 }[] = [],
   tint?: { roots: V3[]; from: string; to: string; near: number; far: number },
+  junctions: { p: V3; r: number }[] = [],
 ) {
   const prims: Prim[] = []
   paths.forEach((p, i) => {
@@ -864,18 +866,21 @@ export function serNetwork(
         curve,
         (t) =>
           THREE.MathUtils.lerp(p.r0, p.r1 ?? p.r0, t) *
-          (1 + 0.06 * Math.sin(t * 7 + i * 1.7)) *
-          (p.flare ? 1 + 0.2 * (1 - smoothstep(0, 0.18, t)) : 1),
-        0.04,
+          (1 + 0.12 * Math.sin(t * 8.5 + i * 2.1)) *
+          (p.flare ? 1 + 0.26 * (1 - smoothstep(0, 0.24, t)) : 1) *
+          (p.bulbous ? 1 + 0.22 * smoothstep(0.66, 1, t) : 1),
+        0.036,
       ),
     )
   })
+  for (const j of junctions) prims.push(spherePrim(j.p, j.r))
   for (const b of buds) {
-    prims.push(capsulePrim(b.neck, b.p, b.r * 0.32, b.r * 0.4))
+    prims.push(capsulePrim(b.neck, b.p, b.r * 0.34, b.r * 0.42))
     prims.push(spherePrim(b.p, b.r))
   }
   const cFrom = new THREE.Color(tint?.from ?? "#ffffff")
   const cTo = new THREE.Color(tint?.to ?? "#ffffff")
+  const cShade = new THREE.Color()
   const geo = meshImplicit(prims, {
     voxel,
     k,
@@ -884,8 +889,12 @@ export function serNetwork(
         let d = Infinity
         for (const r of tint.roots) d = Math.min(d, p.distanceTo(r))
         out.copy(cFrom).lerp(cTo, smoothstep(tint.near, tint.far, d))
+        // Subtle organic curvature/elevation shading so outer coral lobes glow softly above recessed undersides.
+        const lift = 1 + 0.055 * smoothstep(-0.35, 0.45, p.y) - 0.05 * (1 - smoothstep(2.15, 2.55, Math.hypot(p.x, p.z)))
+        cShade.copy(out).multiplyScalar(lift)
+        out.copy(cShade)
       }
       : undefined,
   })
-  return applyTriplanarUVs(geo, 0.9)
+  return applyTriplanarUVs(geo, 0.95)
 }
