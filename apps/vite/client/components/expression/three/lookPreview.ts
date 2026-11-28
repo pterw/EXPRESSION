@@ -118,6 +118,50 @@ export function subscribeSoftScatterEnabled(listener: () => void): () => void {
   }
 }
 
+/*
+ * Contact shading experiment (Task 06): About → Contact shading Off/On. Default OFF; the older
+ * ?xp-ao=1 flag starts it On (compatibility); the live control wins. "supported" turns false for the
+ * session if the GTAO setup / render fails (the ordinary renderer is restored). "active" reports
+ * whether AO is actually being applied this moment (eligible view + fully opaque frame).
+ */
+let ao = (() => {
+  try {
+    return typeof window !== "undefined" && new URLSearchParams(window.location.search).get("xp-ao") === "1"
+  } catch {
+    return false
+  }
+})()
+let aoSupported = true
+let aoActive = false
+const aoListeners = new Set<() => void>()
+const emitAO = () => aoListeners.forEach((l) => l())
+export const getAOEnabled = (): boolean => ao && aoSupported
+export const getAOSupported = (): boolean => aoSupported
+export const getAOActive = (): boolean => aoActive
+export function setAOEnabled(on: boolean) {
+  if (on === ao) return
+  ao = on
+  emitAO()
+}
+export function setAOActive(on: boolean) {
+  if (on === aoActive) return
+  aoActive = on
+  emitAO()
+}
+export function markAOUnsupported(reason: string) {
+  console.warn(`[EXPRESSION] contact shading disabled: ${reason}`)
+  aoSupported = false
+  ao = false
+  aoActive = false
+  emitAO()
+}
+export function subscribeAOEnabled(listener: () => void): () => void {
+  aoListeners.add(listener)
+  return () => {
+    aoListeners.delete(listener)
+  }
+}
+
 export type PaletteMode = "previous" | "task02"
 let palette: PaletteMode = (() => {
   try {

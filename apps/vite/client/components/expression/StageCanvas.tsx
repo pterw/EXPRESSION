@@ -10,10 +10,10 @@ import { ProcessingScene } from "./scenes/ProcessingScene"
 import { ExportScene } from "./scenes/ExportScene"
 import { TranslationScene } from "./scenes/TranslationScene"
 import { useXState } from "./store"
-import { RENDER_FLAGS, SCENE_LOOKS, SHAPE_BASELINE, SHAPE_PREVIOUS, SHAPE_STUDIO } from "./three/visuals"
+import { SCENE_LOOKS, SHAPE_BASELINE, SHAPE_PREVIOUS, SHAPE_STUDIO } from "./three/visuals"
 import { createStudioEnvironment } from "./three/studioEnvironment"
 import { publishScatterKey } from "./three/softScatter"
-import { getLightingMode, getPaletteMode, isLegacyBaseline, subscribeLightingMode, subscribePaletteMode, type LightingMode } from "./three/lookPreview"
+import { getAOEnabled, getLightingMode, getPaletteMode, isLegacyBaseline, subscribeAOEnabled, subscribeLightingMode, subscribePaletteMode, type LightingMode } from "./three/lookPreview"
 import { AOComposer } from "./three/AOComposer"
 
 /**
@@ -172,6 +172,7 @@ export default function StageCanvas({ onReady, onLost }: { onReady: () => void; 
   // DEV-ONLY palette comparison: remount the scene subtree (not the camera / director / labels) so every
   // memoized material and vertex-colour attribute is rebuilt from the swapped palette.
   const palette = useSyncExternalStore(subscribePaletteMode, getPaletteMode, getPaletteMode)
+  const ao = useSyncExternalStore(subscribeAOEnabled, getAOEnabled, getAOEnabled)
 
   return (
     <Canvas
@@ -209,7 +210,8 @@ export default function StageCanvas({ onReady, onLost }: { onReady: () => void; 
         <TranslationScene />
       </group>
       <LabelProjector />
-      {RENDER_FLAGS.ao && <AOComposer />}
+      {/* Task 06 contact shading: mounted only while About → Contact shading is On (no canvas remount). */}
+      {ao && <AOComposer />}
     </Canvas>
   )
 }

@@ -1,5 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react"
 import { Info, X } from "lucide-react"
+import { useXState } from "./store"
+import { getAOActive, getAOEnabled, getAOSupported, setAOEnabled, subscribeAOEnabled } from "./three/lookPreview"
 import { getLightingMode, getPaletteMode, getSoftScatterEnabled, getSurfaceFinishEnabled, getSurfaceFinishExaggerated, REVIEW_TOOLS, setLightingMode, setPaletteMode, setSoftScatterEnabled, setSurfaceFinishEnabled, setSurfaceFinishExaggerated, subscribeLightingMode, subscribePaletteMode, subscribeSoftScatterEnabled, subscribeSurfaceFinishEnabled } from "./three/lookPreview"
 
 const finishLevel = () => (!getSurfaceFinishEnabled() ? "off" : getSurfaceFinishExaggerated() ? "x3" : "on")
@@ -14,6 +16,11 @@ export function Header() {
   const finish = useSyncExternalStore(subscribeSurfaceFinishEnabled, finishLevel, finishLevel)
   // Task 05 experiment (temporary, default Off).
   const scatter = useSyncExternalStore(subscribeSoftScatterEnabled, getSoftScatterEnabled, getSoftScatterEnabled)
+  // Task 06 experiment (temporary, default Off). Eligible only in Translation → Overview.
+  const ao = useSyncExternalStore(subscribeAOEnabled, getAOEnabled, getAOEnabled)
+  const aoSupported = useSyncExternalStore(subscribeAOEnabled, getAOSupported, getAOSupported)
+  const aoActive = useSyncExternalStore(subscribeAOEnabled, getAOActive, getAOActive)
+  const aoEligible = useXState((s) => s.chapter === 4 && s.views[4] !== "b")
 
   useEffect(() => {
     if (!open) return
@@ -169,6 +176,43 @@ export function Header() {
                     aria-pressed={scatter}
                     onClick={() => setSoftScatterEnabled(true)}
                     className="ds-button ds-button-secondary min-h-10 px-ds-sm aria-pressed:border-primary aria-pressed:text-primary"
+                  >
+                    On
+                  </button>
+                </div>
+              </div>
+            )}
+            {REVIEW_TOOLS && (
+              <div role="group" aria-labelledby="xp-ao-label" className="flex min-w-0 flex-wrap items-center justify-between gap-ds-sm border-t border-border pt-ds-sm">
+                <div className="flex min-w-0 flex-col">
+                  <span id="xp-ao-label" className="font-caption text-caption text-muted-foreground">Contact shading (experimental)</span>
+                  <p className="font-caption text-caption text-muted-foreground" aria-live="polite">
+                    {!aoSupported
+                      ? "Unavailable on this device"
+                      : !ao
+                        ? "Translation · Overview only"
+                        : aoActive
+                          ? "Active"
+                          : aoEligible
+                            ? "Paused while parts are translucent"
+                            : "Inactive here · Translation Overview only"}
+                  </p>
+                </div>
+                <div className="flex gap-ds-xs">
+                  <button
+                    type="button"
+                    aria-pressed={!ao}
+                    onClick={() => setAOEnabled(false)}
+                    className="ds-button ds-button-secondary min-h-10 px-ds-sm aria-pressed:border-primary aria-pressed:text-primary"
+                  >
+                    Off
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={ao}
+                    disabled={!aoSupported}
+                    onClick={() => setAOEnabled(true)}
+                    className="ds-button ds-button-secondary min-h-10 px-ds-sm aria-pressed:border-primary aria-pressed:text-primary disabled:opacity-50"
                   >
                     On
                   </button>
