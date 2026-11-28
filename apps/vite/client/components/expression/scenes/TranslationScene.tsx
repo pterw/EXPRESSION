@@ -93,16 +93,16 @@ const LOBE_L = new THREE.Vector3(-0.97, 0.22, -0.1).normalize()
 const LOBE_P = new THREE.Vector3(0.99, 0.16, 0.04).normalize()
 const LOBE_HEAD = new THREE.Vector3(-0.97, -0.03, 0.23).normalize()
 const LOBE_PLAT = new THREE.Vector3(0.89, -0.23, -0.39).normalize()
-/** Reveal fades the front of the large subunit around this world z (soft gradient, per pixel). */
-const CUT_Z = -0.05
+/** Reveal fades the front of the large subunit back behind the polypeptide exit tunnel (z ∈ [-0.6, -0.3]). */
+const CUT_Z = -0.52
 /** Reveal: opacity of the front of the large subunit, and the soft band over which it fades. */
-const REVEAL_FRONT = 0.26
+const REVEAL_FRONT = 0.2
 /** Reveal: the interior wall fades smoothly out across the cut band (no hard clipping rim). */
-const INNER_PICK_Z = CUT_Z + 0.15
+const INNER_PICK_Z = CUT_Z + 0.18
 
 /**
  * Large-subunit material with a soft Reveal gradient: alpha fades from opaque (back) to REVEAL_FRONT
- * (front) across a band around CUT_Z in world z, instead of a hard clipping slice.
+ * (front) across a band around CUT_Z in world z, exposing both the tRNA cleft and exit tunnel bore.
  */
 function revealMaterial(color: string, o: THREE.MeshPhysicalMaterialParameters = {}) {
   const m = mat(color, { transparent: true, ...o })
@@ -114,9 +114,9 @@ function revealMaterial(color: string, o: THREE.MeshPhysicalMaterialParameters =
       .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvRevZ = (modelMatrix * vec4(transformed, 1.0)).z;")
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <common>", "#include <common>\nuniform float uFront;\nuniform float uCut;\nvarying float vRevZ;")
-      .replace("#include <alphamap_fragment>", "#include <alphamap_fragment>\ndiffuseColor.a *= mix(1.0, uFront, smoothstep(uCut - 0.35, uCut + 0.45, vRevZ));")
+      .replace("#include <alphamap_fragment>", "#include <alphamap_fragment>\ndiffuseColor.a *= mix(1.0, uFront, smoothstep(uCut - 0.24, uCut + 0.32, vRevZ));")
   }
-  m.customProgramCacheKey = () => "reveal-v1"
+  m.customProgramCacheKey = () => "reveal-v2"
   return { m, u }
 }
 
@@ -141,10 +141,10 @@ function revealInnerMaterial(
       .replace("#include <common>", "#include <common>\nuniform float uFront;\nuniform float uCut;\nvarying float vRevZ;")
       .replace(
         "#include <alphamap_fragment>",
-        `#include <alphamap_fragment>\nfloat revK = clamp((1.0 - uFront) / ${(1 - REVEAL_FRONT).toFixed(4)}, 0.0, 1.0);\ndiffuseColor.a *= revK * (1.0 - smoothstep(uCut - 0.28, uCut + 0.20, vRevZ));`,
+        `#include <alphamap_fragment>\nfloat revK = clamp((1.0 - uFront) / ${(1 - REVEAL_FRONT).toFixed(4)}, 0.0, 1.0);\ndiffuseColor.a *= revK * (1.0 - smoothstep(uCut - 0.24, uCut + 0.22, vRevZ));`,
       )
   }
-  m.customProgramCacheKey = () => "reveal-inner-v1"
+  m.customProgramCacheKey = () => "reveal-inner-v2"
   return m
 }
 
@@ -349,9 +349,9 @@ function auditTrna(geo: THREE.BufferGeometry) {
   for (let i = 0; i < pos.count; i++) {
     v.fromBufferAttribute(pos, i)
     accGap = Math.min(accGap, v.distanceTo(ACC))
-    ;[-0.2, 0, 0.2].forEach((x, k) => {
-      if (Math.abs(v.x - x) < 0.03) low[k] = Math.min(low[k], v.y)
-    })
+      ;[-0.2, 0, 0.2].forEach((x, k) => {
+        if (Math.abs(v.x - x) < 0.03) low[k] = Math.min(low[k], v.y)
+      })
   }
   logAudit("tRNA", [{ ...geoStats("tRNA (shared by 5 instances)", geo) }], [
     `Nearest surface point to ACC: ${accGap.toFixed(3)} (amino-acid radius 0.17 → attached when < 0.17).`,
@@ -427,8 +427,8 @@ function chainPoint(B: THREE.Vector3, d: number, out: THREE.Vector3) {
 if (isDev()) {
   console.info(
     `[EXPRESSION] initiation: 5′ UTR ${U5} nt, loading P site over nt ${LOAD_Q} (cap-proximal triplet), ` +
-      `scan ${SCAN_CODONS.toFixed(3)} codons = ${(SCAN_CODONS * CW).toFixed(3)} units, cap at x = ${CAP_AT_LOAD.toFixed(3)} on loading ` +
-      `(E site at ${(-CW).toFixed(2)}, anticodon 5′ base at ${(-NT_SP).toFixed(2)}).`,
+    `scan ${SCAN_CODONS.toFixed(3)} codons = ${(SCAN_CODONS * CW).toFixed(3)} units, cap at x = ${CAP_AT_LOAD.toFixed(3)} on loading ` +
+    `(E site at ${(-CW).toFixed(2)}, anticodon 5′ base at ${(-NT_SP).toFixed(2)}).`,
   )
   if (U5 < 3 || Math.abs(SCAN_CODONS - Math.round(SCAN_CODONS)) > 1e-9) console.warn("[EXPRESSION] initiation: loading region is not a whole triplet upstream of AUG")
 }
@@ -818,13 +818,13 @@ export function TranslationScene() {
           <mesh geometry={g.small} material={m.small} position={[0.1, -0.65, 0.05]} />
         </group>
         <group ref={largeRef}>
-        {/* Order: opaque parts (small subunit, tRNAs, mRNA, peptide) → soft-faded interior wall (1) →
+          {/* Order: opaque parts (small subunit, tRNAs, mRNA, peptide) → soft-faded interior wall (1) →
             concave exit tunnel bore (2) → shell depth pre-pass (3) → transparent shell colour (4). */}
-        <mesh ref={innerRef} geometry={g.large} material={m.largeInner} position={[0.25, 1.35, -0.4]} scale={0.985} renderOrder={1} raycast={pick.inner} />
-        <mesh ref={tunnelRef} geometry={g.tunnelBore} material={m.tunnel} renderOrder={2} visible={false} raycast={noRaycast} />
-        <mesh ref={depthRef} geometry={g.large} material={m.largeDepth} position={[0.25, 1.35, -0.4]} renderOrder={3} raycast={noRaycast} />
-        <mesh ref={shellRef} geometry={g.large} material={m.large} position={[0.25, 1.35, -0.4]} renderOrder={4} raycast={pick.shell} />
-        <object3D ref={anchorRef("tl.ribosome")} position={[0.3, 2.5, -0.4]} />
+          <mesh ref={innerRef} geometry={g.large} material={m.largeInner} position={[0.25, 1.35, -0.4]} scale={0.985} renderOrder={1} raycast={pick.inner} />
+          <mesh ref={tunnelRef} geometry={g.tunnelBore} material={m.tunnel} renderOrder={2} visible={false} raycast={noRaycast} />
+          <mesh ref={depthRef} geometry={g.large} material={m.largeDepth} position={[0.25, 1.35, -0.4]} renderOrder={3} raycast={noRaycast} />
+          <mesh ref={shellRef} geometry={g.large} material={m.large} position={[0.25, 1.35, -0.4]} renderOrder={4} raycast={pick.shell} />
+          <object3D ref={anchorRef("tl.ribosome")} position={[0.3, 2.5, -0.4]} />
         </group>
       </group>
 
