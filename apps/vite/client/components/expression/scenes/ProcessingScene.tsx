@@ -38,6 +38,43 @@ const AWAY = new THREE.Vector3(0, 1.8, -1.4)
  * Connectivity is explicit: exon1–intron–exon2 → (cut 1) intron 5′ end bonded to the branch A, intron
  * still joined to exon 2 → (cut 2) exon1–exon2 bond, lariat free. Beads and links share one position set.
  */
+/** Soft volumetric radial-Fresnel catalytic pulse (replaces flat solid sphere on cut/ligation sites). */
+function catalyticGlowMaterial() {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uOpacity: { value: 0 },
+      uInner: { value: new THREE.Color("#FFF6DC") },
+      uOuter: { value: new THREE.Color("#F4C46A") },
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vN;
+      varying vec3 vV;
+      void main() {
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vN = normalize(normalMatrix * normal);
+        vV = -mv.xyz;
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uOpacity;
+      uniform vec3 uInner;
+      uniform vec3 uOuter;
+      varying vec3 vN;
+      varying vec3 vV;
+      void main() {
+        float facing = clamp(abs(dot(normalize(vN), normalize(vV))), 0.0, 1.0);
+        float glow = pow(facing, 2.4);
+        vec3 col = mix(uOuter, uInner, pow(facing, 1.4));
+        gl_FragColor = vec4(col * glow * uOpacity, glow * uOpacity);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  })
+}
+
 export function ProcessingScene() {
   const visible = useXState((s) => s.chapter === IDX)
 
@@ -74,7 +111,7 @@ export function ProcessingScene() {
       u2: applySoftScatter(applySurfaceFinish(roleMat("protein", C.u2, { roughness: 0.56, transparent: true, opacity: 0 }), finishFor("processing: U2 snRNP", g.u2), { name: "pr-u2" }), SCATTER),
       // Task 04: spliceosome body takes the machinery finish (alpha / depth policy untouched).
       splBody: applySoftScatter(applySurfaceFinish(roleMat("protein", C.machineryAlt, { roughness: 0.62, transparent: true, opacity: 0, depthWrite: false }), finishFor("spliceosome body", g.body), { name: "spliceosome-body" }), SCATTER),
-      flash: new THREE.MeshBasicMaterial({ color: "#FFF1C9", transparent: true, opacity: 0, depthWrite: false }),
+      flash: catalyticGlowMaterial(),
     }),
     [g],
   )
@@ -281,7 +318,7 @@ export function ProcessingScene() {
     fl(flash1.current, P.copy(A0).add(L.set(0.1, 0, 0)), ph.flash1)
     fl(flash2.current, S.copy(B0).add(L.set(-0.1, 0, 0)), ph.flash2)
     fl(flash3.current, K.copy(A).lerp(B, 0.5), ph.flashLig)
-    m.flash.opacity = Math.max(ph.flash1, ph.flash2, ph.flashLig) * 0.85
+    m.flash.uniforms.uOpacity.value = Math.max(ph.flash1, ph.flash2, ph.flashLig) * 0.92
 
     // 5′ cap (added during transcription) leads the message, covalently bridged to exon bead 0.
     if (capRef.current) {
@@ -419,9 +456,9 @@ export function ProcessingScene() {
       <mesh ref={u1Ref} geometry={g.u1} material={m.u1} visible={false} {...h("pr.u1")} />
       <mesh ref={u2Ref} geometry={g.u2} material={m.u2} visible={false} {...h("pr.u2")} />
       <mesh ref={bodyRef} geometry={g.body} material={m.splBody} visible={false} renderOrder={1} {...h("pr.spliceosome")} />
-      <mesh ref={flash1} geometry={g.bead} material={m.flash} visible={false} raycast={noRaycast} renderOrder={5} />
-      <mesh ref={flash2} geometry={g.bead} material={m.flash} visible={false} raycast={noRaycast} renderOrder={5} />
-      <mesh ref={flash3} geometry={g.bead} material={m.flash} visible={false} raycast={noRaycast} renderOrder={5} />
+      <mesh ref={flash1} userData={{ noAO: true }} geometry={g.bead} material={m.flash} visible={false} raycast={noRaycast} renderOrder={5} />
+      <mesh ref={flash2} userData={{ noAO: true }} geometry={g.bead} material={m.flash} visible={false} raycast={noRaycast} renderOrder={5} />
+      <mesh ref={flash3} userData={{ noAO: true }} geometry={g.bead} material={m.flash} visible={false} raycast={noRaycast} renderOrder={5} />
 
       <object3D ref={pin("pr.exon", an.exon)} />
       <object3D ref={pin("pr.intron", an.intron)} />

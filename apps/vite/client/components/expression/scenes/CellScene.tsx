@@ -147,6 +147,31 @@ float xpCytoTip = smoothstep(max(0.0, xpCytoFront - 0.11), xpCytoFront, vCytoG.x
   return material
 }
 
+/** Fresnel-weighted translucent membrane for peroxisomes so the internal crystalline core reads crisply. */
+function translucentPeroxiMaterial(color: string) {
+  const m = mat(color, {
+    roughness: 0.42,
+    clearcoat: 0.16,
+    clearcoatRoughness: 0.4,
+    transparent: true,
+    opacity: 0.64,
+    depthWrite: false,
+  })
+  m.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace(
+      "#include <alphamap_fragment>",
+      `#include <alphamap_fragment>
+{
+  vec3 xpPV = normalize(vViewPosition);
+  float xpPF = pow(1.0 - abs(dot(normalize(vNormal), xpPV)), 1.9);
+  diffuseColor.a *= mix(0.46, 1.38, xpPF);
+}`,
+    )
+  }
+  m.customProgramCacheKey = () => "peroxi-fresnel-v1"
+  return m
+}
+
 export function CellScene() {
   const visible = useXState((s) => s.chapter === IDX)
   const whole = useXState((s) => s.views[IDX] === "b")
@@ -209,14 +234,14 @@ export function CellScene() {
       // cutaway shell no longer reads as glazed plastic (was clearcoat 0.85 / roughness 0.3).
       // Task 04 finish: applied AFTER nearFade (which replaces onBeforeCompile), so it chains on top;
       // the fade's alpha write and transparency are untouched. Cut rims stay untextured.
-      memOuter: applySurfaceFinish(nearFade(roleMat("membrane", C.membrane, { roughness: 0.42, clearcoat: 0.2, clearcoatRoughness: 0.3, vertexColors: true })), FINISH_M.cellShell, { name: "cell-shell" }),
+      memOuter: applySurfaceFinish(nearFade(roleMat("membrane", C.membrane, { roughness: 0.46, clearcoat: 0.14, clearcoatRoughness: 0.42, vertexColors: true })), FINISH_M.cellShell, { name: "cell-shell" }),
       memRim: nearFade(roleMat("membrane", "#B7D7C9", { roughness: 0.56, side: THREE.DoubleSide })),
       memInner: applySurfaceFinish(nearFade(roleMat("membrane", "#CFE2DA", { roughness: 0.72, clearcoat: 0, vertexColors: true })), FINISH_M.cellShell, { name: "cell-inner" }),
       memWhole: translucentShellMaterial(C.membrane, uViewMix),
       // Lysosomes: deep berry with a satin finish — a hue no other organelle uses, so they read at a glance.
       lyso: g.lysosomes.map(() => roleMat("membrane", "#A03F6C", { roughness: 0.48, clearcoat: 0.22, clearcoatRoughness: 0.3, vertexColors: true })),
-      // Peroxisomes: warm olive-sage translucent membrane revealing a dense crystalline urate-oxidase core.
-      peroxi: g.peroxisomes.map(() => mat("#8EA96A", { roughness: 0.36, clearcoat: 0.24, clearcoatRoughness: 0.28, transparent: true, opacity: 0.62, depthWrite: false })),
+      // Peroxisomes: warm olive-sage Fresnel translucent membrane revealing a dense crystalline urate-oxidase core.
+      peroxi: g.peroxisomes.map(() => translucentPeroxiMaterial("#8EA96A")),
       peroxiCore: roleMat("protein", "#D2DF9E", { roughness: 0.55 }),
       // Centrioles: clear gold, apart from the tan mitochondria (microtubule bundles: fibre-matte).
       centriole: roleMat("fibre", "#D2AE58", { roughness: 0.6 }),

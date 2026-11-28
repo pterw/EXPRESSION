@@ -196,7 +196,7 @@ const LOOKS: SceneLook[] = [
     fillColor: "#A6CBD6",
     rimColor: "#C8E6EE",
     skyColor: "#D4E8EC",
-    groundColor: "#1E3138",
+    groundColor: "#253D46",
     keyIntensity: 2.0,
     fillIntensity: 0.85,
     rimIntensity: 0.55,
@@ -213,7 +213,7 @@ const LOOKS: SceneLook[] = [
     fillColor: "#9FC6D8",
     rimColor: "#BFE3F0",
     skyColor: "#CFE6EC",
-    groundColor: "#1A2C33",
+    groundColor: "#223A43",
     keyIntensity: 2.1,
     fillIntensity: 0.75,
     rimIntensity: 0.55,
@@ -230,7 +230,7 @@ const LOOKS: SceneLook[] = [
     fillColor: "#A6CBD6",
     rimColor: "#C8E6EE",
     skyColor: "#D4E8EC",
-    groundColor: "#1E3138",
+    groundColor: "#243B44",
     keyIntensity: 2.0,
     fillIntensity: 0.8,
     rimIntensity: 0.5,
@@ -247,7 +247,7 @@ const LOOKS: SceneLook[] = [
     fillColor: "#A2CCD8",
     rimColor: "#CBE8EF",
     skyColor: "#F3E7D2",
-    groundColor: "#22414C",
+    groundColor: "#2F5563",
     keyIntensity: 1.95,
     fillIntensity: 0.8,
     rimIntensity: 0.5,
@@ -264,7 +264,7 @@ const LOOKS: SceneLook[] = [
     fillColor: "#A7C8D1",
     rimColor: "#D0E6EC",
     skyColor: "#E2EEE8",
-    groundColor: "#22353B",
+    groundColor: "#2E4A52",
     keyIntensity: 2.15,
     fillIntensity: 0.75,
     rimIntensity: 0.5,
@@ -299,20 +299,23 @@ export const SHAPE_PREVIOUS: ShapeMultipliers = { key: 1.3, fill: 0.85, rim: 1.6
 export const SHAPE_STUDIO: ShapeMultipliers = { key: 1.12, fill: 0.7, rim: 1.25, hemi: 0.4, ambient: 0.3, env: 0.92, exposure: 1.04 }
 
 /**
- * Authored studio environment (PMREM source). Positions match the direct rig directions
- * (key [-6,9,8], fill [8,1.5,6], rim [3,6,-10]); radiance ratio key : fill : rim = 4 : 1 : 2.
- * Linear radiance values, artistic starting points (not photometric units).
+ * Authored studio environment (PMREM source). Main softboxes align with the direct rig
+ * (key [-6,9,8], fill [8,1.5,6], broadened rim [3,6,-9]) plus a subtle rear-left bounce and
+ * lower-hemisphere fill so 360° orbit views (back of Cell, Pol II, nuclear basket, ribosome
+ * underside) retain rich sculptural form turn without competing with the front key.
  */
 export const STUDIO_ENV = {
   radius: 14,
   enclosureColor: "#8FA3AC",
-  /** Linear multipliers of the enclosure colour overhead / underfoot (≈0.09 / 0.045 linear). */
+  /** Linear multipliers of the enclosure colour overhead / underfoot. */
   enclosureTop: 0.3,
-  enclosureBottom: 0.15,
+  enclosureBottom: 0.21,
   panels: [
     { name: "key", position: [-6, 8, 7] as [number, number, number], size: [9, 6] as [number, number], color: "#FFF1E1", radiance: 5.0 },
     { name: "fill", position: [7, 2, 5] as [number, number, number], size: [7, 7] as [number, number], color: "#C7E0E5", radiance: 1.25 },
-    { name: "rim", position: [3, 6, -9] as [number, number, number], size: [5, 2] as [number, number], color: "#D5ECEB", radiance: 2.5 },
+    { name: "rim", position: [3, 6, -9] as [number, number, number], size: [9, 5] as [number, number], color: "#D5ECEB", radiance: 1.75 },
+    { name: "backFill", position: [-8, 0.5, -7] as [number, number, number], size: [9, 6] as [number, number], color: "#A9C8D4", radiance: 0.95 },
+    { name: "underBounce", position: [0, -9, 1] as [number, number, number], size: [11, 11] as [number, number], color: "#7FA2AC", radiance: 0.62 },
   ],
 }
 
