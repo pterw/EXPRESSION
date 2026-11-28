@@ -80,8 +80,9 @@ float xpFinishFadeB = 1.0 - smoothstep(0.2, 0.5, xpFinishFoot);
 float xpFinishFadeF = 1.0 - smoothstep(0.2, 0.5, xpFinishFoot * 3.0);
 float xpFinishN = (xpFinishNoise(xpFinishP) * xpFinishFadeB
   + 0.25 * xpFinishFadeF * xpFinishNoise(xpFinishP * 3.0 + vec3(17.3, 5.1, 9.7))) / 1.25;
-// Value noise clusters near zero (typical |n| ≈ 0.3); stretch its contrast, still bounded to [-1, 1].
-xpFinishN = clamp(xpFinishN * 1.8, -1.0, 1.0);
+// Value noise clusters near zero (typical |n| ≈ 0.3); stretch contrast smoothly without hard-clamp flat plateaus.
+float xpFinishRaw = xpFinishN * 1.85;
+xpFinishN = xpFinishRaw / (1.0 + 0.55 * abs(xpFinishRaw));
 diffuseColor.rgb *= 1.0 + xpFinishN * uXpFinishColour * uXpFinishAmp;`
 
 const FRAG_ROUGH = /* glsl */ `

@@ -190,7 +190,7 @@ export function shellRimGeometry(o: ShellOptions, kIn: number, rows = 6) {
       shellPoint(o, e.th - e.dir * 0.03, phi, (1 + kIn) / 2, T)
       T.sub(P.addVectors(A, B).multiplyScalar(0.5))
       if (T.lengthSq() > 1e-10) T.normalize()
-      const w = A.distanceTo(B) * 0.5
+      const w = A.distanceTo(B) * 0.5 * Math.sin(phi)
       for (let r = 0; r <= rows; r++) {
         const t = r / rows
         P.lerpVectors(A, B, t).addScaledVector(T, Math.sin(Math.PI * t) * w)
@@ -544,7 +544,7 @@ export function disposeResources(...roots: unknown[]) {
     if (!x || typeof x !== "object" || seen.has(x)) return
     seen.add(x)
     if ((x as THREE.BufferGeometry).isBufferGeometry) {
-      ;(x as THREE.BufferGeometry).dispose()
+      ; (x as THREE.BufferGeometry).dispose()
       return
     }
     if ((x as THREE.Material).isMaterial) {
