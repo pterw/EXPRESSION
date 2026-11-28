@@ -1112,9 +1112,28 @@ export function buildCell() {
       if (pts.length < 6) continue
       afs.push(tube(pts, 0.0045, pts.length * 6, 4))
     }
+    // Translucent-only front-wedge cortical actin patch: completes the 360° sub-membrane mesh without entering Cutaway.
+    const afsWedge: THREE.BufferGeometry[] = []
+    for (let tries = 0; tries < 200 && afsWedge.length < 11; tries++) {
+      const th = (MEM_SHELL.gapStart ?? 0) + rx() * (MEM_SHELL.gapLength ?? Math.PI / 2)
+      const phi = 0.25 + rx() * (Math.PI - 0.5)
+      const a = V(Math.cos(th) * Math.sin(phi), Math.cos(phi), Math.sin(th) * Math.sin(phi)).normalize()
+      const axis = V(rx() - 0.5, rx() - 0.5, rx() - 0.5).cross(a).normalize()
+      const span = 0.55 + rx() * 0.45
+      const pts: V3[] = []
+      for (let k = -6; k <= 6; k++) {
+        const dd = a.clone().applyAxisAngle(axis, (span * k) / 12)
+        const q = shellAt(dd, ACTIN_ROOM)
+        if (!inCutWedge(q) || !freeAt(q, 0.005)) continue
+        pts.push(q)
+      }
+      if (pts.length < 5) continue
+      afsWedge.push(tube(pts, 0.0045, pts.length * 6, 4))
+    }
     return {
       microtubules: mts.length ? mergeAndDispose(mts) : new THREE.BufferGeometry(),
       microfilaments: afs.length ? mergeAndDispose(afs) : new THREE.BufferGeometry(),
+      microfilamentsWedge: afsWedge.length ? mergeAndDispose(afsWedge) : new THREE.BufferGeometry(),
       pcm: blobGeometry({ detail: 4, scale: [PCM_R, PCM_R, PCM_R], amp: 0.1, freq: 2.4, seed: 91 }),
     }
   }

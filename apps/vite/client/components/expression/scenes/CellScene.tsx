@@ -122,6 +122,7 @@ export function CellScene() {
       // cortical actin microfilaments pale silver, pericentriolar cloud faint gold haze around centrioles.
       microtubule: roleMat("fibre", "#8FAFC8", { roughness: 0.7 }),
       microfilament: roleMat("fibre", "#D3DBE3", { roughness: 0.72 }),
+      microfilamentWedge: roleMat("fibre", "#D3DBE3", { roughness: 0.72, transparent: true, opacity: 0, depthWrite: false }),
       pcm: mat("#E2C98A", { roughness: 0.6, clearcoat: 0, sheen: 0, transparent: true, opacity: 0.32, depthWrite: false }),
       // Nuclear envelope: one continuous surface (leaflets, fusion rims, cut lip) coloured per vertex.
       nucleus: applySoftScatter(
@@ -221,6 +222,7 @@ export function CellScene() {
   const serAnchorRef = useRef<THREE.Object3D>(null)
   const lysoRefs = useRef<(THREE.Mesh | null)[]>([])
   const centRef = useRef<THREE.Group>(null)
+  const cytoWedgeRef = useRef<THREE.Mesh>(null)
   const chromatinAnchor = useRef<THREE.Object3D>(null)
   const envelopeAnchor = useRef<THREE.Object3D>(null)
   const erAnchor = useRef<THREE.Object3D>(null)
@@ -390,6 +392,8 @@ export function CellScene() {
       })
       if (wholeRef.current) wholeRef.current.userData.aoMaskWeight = 1 - (1 - t) * (1 - t)
       m.memWhole.opacity = WHOLE_OPACITY * t
+      m.microfilamentWedge.opacity = t
+      if (cytoWedgeRef.current) cytoWedgeRef.current.visible = s.cytoskeleton && t > 0.01
     }
     if (s.chapter !== IDX) return
     const p = store.getProgress()
@@ -556,6 +560,7 @@ export function CellScene() {
         <group visible={cytoOn}>
           <mesh geometry={cytoGeo.microtubules} material={m.microtubule} raycast={noRaycast} />
           <mesh geometry={cytoGeo.microfilaments} material={m.microfilament} raycast={noRaycast} />
+          <mesh ref={cytoWedgeRef} geometry={cytoGeo.microfilamentsWedge} material={m.microfilamentWedge} visible={false} renderOrder={1} raycast={noRaycast} />
           <mesh geometry={cytoGeo.pcm} material={m.pcm} position={CENT} renderOrder={2} raycast={noRaycast} />
         </group>
       )}
