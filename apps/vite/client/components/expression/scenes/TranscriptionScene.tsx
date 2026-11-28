@@ -5,8 +5,8 @@ import { anchorRef } from "../labels"
 import { store, useXState } from "../store"
 import { clamp01, easeOut, lerp, seg } from "../timeline"
 import { MESSAGE, regionOfBead, TX, txPhase } from "../message"
-import { blobGeometry, cavityShade, cylinderMatrix, disposeResources, fadeMaterial, hotspotHandlers, mat, mergeAndDispose, noise3, noRaycast, rng, roleMat, smoothstep, sphereMatrix, useHighlight, type BlobOptions } from "../three/helpers"
-import { meshImplicit, type Prim } from "../three/implicit"
+import { blobGeometry, cavityShade, cylinderMatrix, disposeResources, fadeMaterial, hotspotHandlers, mat, mergeAndDispose, noise3, noRaycast, rng, roleMat, smoothstep, sphereMatrix, sweep, useHighlight, type BlobOptions } from "../three/helpers"
+import { meshImplicit, smin, type Prim } from "../three/implicit"
 import { MOLECULAR_COLORS as C, ORGANELLE_COLORS as O, PALETTE_FINISH } from "../three/visuals"
 import { applySurfaceFinish, finishFor } from "../three/surfaceFinish"
 import { applySoftScatter, SCATTER } from "../three/softScatter"
@@ -73,22 +73,34 @@ const MELD_R = 0.5
 const FILLET = 0.06
 const FILLET_R = 0.24
 
+/** Sub-ellipsoids of the hinged Pol II clamp in enzyme space (shield + crown arch + jaw bridge). */
+const CLAMP_SUBS: { pos: [number, number, number]; scale: [number, number, number] }[] = [
+  { pos: DOMAINS[4].pos, scale: [1.3, 1.04, 0.48] },
+  { pos: [DOMAINS[4].pos[0] + 0.16, DOMAINS[4].pos[1] + 0.98, DOMAINS[4].pos[2] - 0.84], scale: [0.74, 0.3, 0.9] },
+  { pos: [DOMAINS[4].pos[0] - 0.14, DOMAINS[4].pos[1] - 1.18, DOMAINS[4].pos[2] - 0.48], scale: [0.84, 0.38, 0.64] },
+]
+function ellipSd(o: [number, number, number], s: [number, number, number], x: number, y: number, z: number) {
+  const k = Math.hypot((x - o[0]) / s[0], (y - o[1]) / s[1], (z - o[2]) / s[2])
+  return (k - 1) * Math.min(s[0], s[1], s[2])
+}
+function clampSd(x: number, y: number, z: number) {
+  let d = ellipSd(CLAMP_SUBS[0].pos, CLAMP_SUBS[0].scale, x, y, z)
+  d = smin(d, ellipSd(CLAMP_SUBS[1].pos, CLAMP_SUBS[1].scale, x, y, z), 0.28)
+  return smin(d, ellipSd(CLAMP_SUBS[2].pos, CLAMP_SUBS[2].scale, x, y, z), 0.28)
+}
+
 /**
  * Melds the assembled Pol II domains into one unit (appearance only; assembly motion unchanged).
  * Each domain's tint is baked into its vertex colours (times the existing cavity shading) and blends
  * towards every neighbour it touches, reaching an exact 50 / 50 mix at the contact, so no colour seam
  * shows where the meshes meet. Domains also flare slightly outward right at the contact, so the join
  * reads as a soft fillet instead of a hard intersection crease. Distances use each neighbour's rest
- * ellipsoid in enzyme space (cheap, smooth; the blob noise is small relative to the blend reach).
+ * ellipsoid in enzyme space (and exact hinged-clamp sub-ellipsoids for j = 4).
  */
 function meldDomains(geos: THREE.BufferGeometry[]) {
   const cols = domainColors().map((h) => new THREE.Color(h))
-  const sd = (j: number, x: number, y: number, z: number) => {
-    const s = DOMAIN_SCALE[j]
-    const o = DOMAINS[j].pos
-    const k = Math.hypot((x - o[0]) / s[0], (y - o[1]) / s[1], (z - o[2]) / s[2])
-    return (k - 1) * Math.min(s[0], s[1], s[2])
-  }
+  const sd = (j: number, x: number, y: number, z: number) =>
+    j === 4 ? clampSd(x, y, z) : ellipSd(DOMAINS[j].pos, DOMAIN_SCALE[j], x, y, z)
   const P = new THREE.Vector3()
   const N = new THREE.Vector3()
   geos.forEach((geo, i) => {
@@ -208,7 +220,9 @@ function buildFlankingChromatin() {
   const R_SUP = 0.92
   const H_SUP = 0.28 // half-height of 1.65 gyres along spool axis (pitch ~0.34)
   const R_CHROM = 0.115 // compact double-helix radius along chromatin wrap
-  const TH0 = 0.15 * Math.PI // 27°: both T_in and T_out progress outward along +eMid (126° V-angle)
+  // 0.42π places w1In at the top-tangent rim of N1 with t1In pointing outward (+eMid, gently curving down),
+  // matching startTan almost collinearly so the entry linker rolls tangentially onto the spool with zero gyre crossing.
+  const TH0 = 0.42 * Math.PI
   const TH1 = TH0 - TURNS * Math.PI * 2
   const Y_UP = new THREE.Vector3(0, 1, 0)
 
@@ -357,8 +371,10 @@ function buildFlankingChromatin() {
     }
 
     const tubeSegs = Math.min(260, pts.length + 24)
-    strandAGeos.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(aPts), tubeSegs, 0.056, 8, false))
-    strandBGeos.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(bPts), tubeSegs, 0.056, 8, false))
+    const entryFrac = entryEndIdx / Math.max(1, pts.length - 1)
+    const radFn = (t: number) => lerp(0.075, 0.056, smoothstep(0, entryFrac, t))
+    strandAGeos.push(sweep(new THREE.CatmullRomCurve3(aPts), radFn, tubeSegs, 8, false))
+    strandBGeos.push(sweep(new THREE.CatmullRomCurve3(bPts), radFn, tubeSegs, 8, false))
 
     // Cross-rungs connecting the two chromatin backbones along linkers and superhelical gyres.
     const mat4 = new THREE.Matrix4()
@@ -431,12 +447,12 @@ const DOMAIN_BLOBS: BlobOptions[] = [
 function clampPolGeometry() {
   const shield = blobField(DOMAIN_BLOBS[4], [0, 0, 0])
   const crownArch = blobField(
-    { detail: 8, scale: [0.68, 0.28, 0.82], amp: 0.08, freq: 2.2, seed: 31, cavity: 1.4, shape: (n) => crease(n, 0.7) },
-    [0.18, 1.02, -0.76],
+    { detail: 8, scale: [0.74, 0.3, 0.9], amp: 0.08, freq: 2.2, seed: 31, cavity: 1.4, shape: (n) => crease(n, 0.7) },
+    [0.16, 0.98, -0.84],
   )
   const jawBridge = blobField(
-    { detail: 8, scale: [0.76, 0.32, 0.54], amp: 0.08, freq: 2.1, seed: 37, cavity: 1.4, shape: (n) => crease(n, 0.7) },
-    [-0.14, -1.04, -0.34],
+    { detail: 8, scale: [0.84, 0.38, 0.64], amp: 0.08, freq: 2.1, seed: 37, cavity: 1.4, shape: (n) => crease(n, 0.7) },
+    [-0.14, -1.18, -0.48],
   )
   const parts = [
     { f: shield, cav: DOMAIN_BLOBS[4].cavity ?? 1.7 },
@@ -538,7 +554,18 @@ function fusedPolGeometry() {
           b += c.b * cav * w
           wsum += w
         })
-        out.setRGB(r / wsum, g / wsum, b / wsum)
+        // Gently blend Core & Jaw sockets toward the Clamp hue right where the crown arch & jaw bridge seat in.
+        const dc = Math.max(0, clampSd(p.x, p.y, p.z))
+        const wc = 0.5 * (1 - smoothstep(0, MELD_R, dc))
+        if (wc > 0) {
+          const br = r / wsum
+          const bg = g / wsum
+          const bb = b / wsum
+          const cc = cols[4]
+          out.setRGB(br * (1 - wc) + cc.r * wc, bg * (1 - wc) + cc.g * wc, bb * (1 - wc) + cc.b * wc)
+        } else {
+          out.setRGB(r / wsum, g / wsum, b / wsum)
+        }
       },
     },
   )
