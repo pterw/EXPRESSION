@@ -345,12 +345,12 @@ export const GOLGI_CIS: Cis[] = [
   // cisternae roughly 1/3 of the nuclear diameter across, gently curved: convex cis face to the ER /
   // nucleus, concave trans face outwards. Broad plates (b ≈ 0.7 a) and mild curvature, so the stack reads as
   // stacked dishes rather than curled ribbons; slim rims and an even 0.165 pitch keep each sac distinct.
-  { y: -0.41, a: 0.44, b: 0.34, ox: 0.03, cx: 0.5, cz: 0.2, tb: 0.022, rr: 0.034, holes: 3, seed: 1 },
-  { y: -0.245, a: 0.53, b: 0.39, ox: 0.0, cx: 0.53, cz: 0.2, tb: 0.022, rr: 0.035, holes: 3, seed: 2 },
-  { y: -0.08, a: 0.6, b: 0.42, ox: -0.02, cx: 0.56, cz: 0.2, tb: 0.022, rr: 0.036, holes: 2, seed: 3 },
-  { y: 0.085, a: 0.6, b: 0.41, ox: 0.0, cx: 0.6, cz: 0.21, tb: 0.023, rr: 0.038, holes: 3, seed: 4 },
-  { y: 0.25, a: 0.54, b: 0.37, ox: 0.03, cx: 0.64, cz: 0.22, tb: 0.024, rr: 0.04, holes: 4, seed: 5 },
-  { y: 0.415, a: 0.46, b: 0.32, ox: 0.06, cx: 0.68, cz: 0.23, tb: 0.025, rr: 0.041, holes: 6, seed: 6 },
+  { y: -0.41, a: 0.44, b: 0.34, ox: 0.03, cx: 0.5, cz: 0.2, tb: 0.027, rr: 0.038, holes: 3, seed: 1 },
+  { y: -0.245, a: 0.53, b: 0.39, ox: 0.0, cx: 0.53, cz: 0.2, tb: 0.027, rr: 0.039, holes: 3, seed: 2 },
+  { y: -0.08, a: 0.6, b: 0.42, ox: -0.02, cx: 0.56, cz: 0.2, tb: 0.028, rr: 0.04, holes: 2, seed: 3 },
+  { y: 0.085, a: 0.6, b: 0.41, ox: 0.0, cx: 0.6, cz: 0.21, tb: 0.028, rr: 0.041, holes: 3, seed: 4 },
+  { y: 0.25, a: 0.54, b: 0.37, ox: 0.03, cx: 0.64, cz: 0.22, tb: 0.029, rr: 0.042, holes: 4, seed: 5 },
+  { y: 0.415, a: 0.46, b: 0.32, ox: 0.06, cx: 0.68, cz: 0.23, tb: 0.03, rr: 0.043, holes: 6, seed: 6 },
 ]
 /** Local x beyond which the stack is cut open to show the lumen (a modest end reveal). */
 export const GOLGI_CUT_X = 0.36
@@ -434,6 +434,22 @@ export function buildGolgi() {
   const groups: Prim[][] = GOLGI_CIS.map((c, k) => [cisternaPrim(c, k, k === GOLGI_CIS.length - 1)])
   const rv = rng(733)
 
+  // Inter-cisternal tubular membrane bridges (cryo-ET Golgi stack continuity between adjacent sacs).
+  const bridges: [number, number, number][] = [
+    [0, 1, 2.35],
+    [2, 3, -0.75],
+    [3, 4, 2.85],
+  ]
+  for (const [k0, k1, psi] of bridges) {
+    const a = rimPoint(GOLGI_CIS[k0], psi, 0.86)
+    const b = rimPoint(GOLGI_CIS[k1], psi, 0.86)
+    const mid = a.p.clone().lerp(b.p, 0.5).addScaledVector(a.out, 0.045)
+    groups[k0].push(...curvePrims(new THREE.CatmullRomCurve3([a.p, mid, b.p]), () => 0.023, 0.03))
+  }
+
+  // Track bud centers in local Golgi space so free secretory vesicles keep clear of attached buds.
+  const budCenters: V3[] = []
+
   // Cis: an incoming carrier fusing with the first cisterna through a short neck.
   {
     const c = GOLGI_CIS[0]
@@ -442,6 +458,7 @@ export function buildGolgi() {
     const top = V(x, golgiH(c, x, z), z)
     const ves = top.clone().add(V(0, -c.tb - 0.085, 0))
     groups[0].push(capsulePrim(top, ves, 0.022, 0.024), spherePrim(ves, 0.052))
+    budCenters.push(ves)
   }
 
   // Trans cisterna: buds pinching off its rim.
@@ -451,6 +468,7 @@ export function buildGolgi() {
       const { p, out } = rimPoint(c, psi, 0.93)
       const dir = out.clone().add(V(0, 0.35, 0)).normalize()
       groups[4].push(...budPrims(p, dir, 0.021, 0.06, 0.05))
+      budCenters.push(p.clone().addScaledVector(dir, 0.06 + 0.05 * 0.85))
     }
   }
 
@@ -471,6 +489,7 @@ export function buildGolgi() {
       if (i % 2 === 0) {
         const dir = p2.clone().sub(p1).normalize()
         groups[5].push(...budPrims(p2, dir, 0.02, 0.05, 0.05))
+        budCenters.push(p2.clone().addScaledVector(dir, 0.05 + 0.05 * 0.85))
       }
     })
     for (let i = 1; i < tips.length - 1; i += 2) {
@@ -482,14 +501,25 @@ export function buildGolgi() {
     }
   }
 
-  const geos = groups.map((prims) => meshImplicit(prims, { voxel: 0.024, k: 0.026 }))
+  // Subtle cis → trans biochemical maturation gradient (cooler ER-facing plum-mauve → warm secretory rose).
+  const cCis = new THREE.Color("#A6729B")
+  const cTrans = new THREE.Color("#C77B9C")
+  const geos = groups.map((prims) =>
+    meshImplicit(prims, {
+      voxel: 0.021,
+      k: 0.026,
+      color: (p, out) => {
+        out.copy(cCis).lerp(cTrans, smoothstep(-0.45, 0.52, p.y))
+      },
+    }),
+  )
   const geo = mergeAndDispose(geos)
   geo.computeBoundingSphere()
 
-  // Free carriers near each face (cis: arriving from the ER; trans: leaving for the surface).
-  const incoming = [V(-0.24, -0.66, 0.16), V(0.14, -0.64, -0.16)]
-  const outgoing = [V(-0.3, 0.72, 0.2), V(0.02, 0.7, -0.22), V(-0.72, 0.5, 0.05)]
-  return { geo, incoming, outgoing }
+  // Free carriers seated cleanly beyond the cis & trans budding zones (no collision with attached buds).
+  const incoming = [V(-0.22, -0.72, 0.2), V(0.18, -0.7, -0.2)]
+  const outgoing = [V(-0.34, 0.94, 0.26), V(0.14, 0.92, -0.28), V(-0.92, 0.64, 0.08)]
+  return { geo, incoming, outgoing, budCenters }
 }
 
 /* =====================================================================================

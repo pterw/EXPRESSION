@@ -116,6 +116,9 @@ export function CellScene() {
       memWhole: translucentShellMaterial(C.membrane),
       // Lysosomes: deep berry with a satin finish — a hue no other organelle uses, so they read at a glance.
       lyso: g.lysosomes.map(() => roleMat("membrane", "#A03F6C", { roughness: 0.48, clearcoat: 0.22, clearcoatRoughness: 0.3, vertexColors: true })),
+      // Peroxisomes: warm olive-sage translucent membrane revealing a dense crystalline urate-oxidase core.
+      peroxi: g.peroxisomes.map(() => mat("#8EA96A", { roughness: 0.36, clearcoat: 0.24, clearcoatRoughness: 0.28, transparent: true, opacity: 0.62, depthWrite: false })),
+      peroxiCore: roleMat("protein", "#D2DF9E", { roughness: 0.55 }),
       // Centrioles: clear gold, apart from the tan mitochondria (microtubule bundles: fibre-matte).
       centriole: roleMat("fibre", "#D2AE58", { roughness: 0.6 }),
       // Cytoskeleton (toggle): fibre-matte. Microtubules cool grey-blue radiating from centrosome,
@@ -165,9 +168,15 @@ export function CellScene() {
       ),
       // Ribosomes: deep violet (machinery family), dark enough to stand out as dots on the ER.
       ribo: roleMat("protein", "#5D5A9E", { roughness: 0.6, vertexColors: true }),
-      // Golgi: warmer rose-mauve, its lumen a deep wine tone.
-      // Task 05 pilot: soft backlit scattering chained after lumen + finish (Task 05, default On).
-      golgi: applySoftScatter(applySurfaceFinish(lumenMaterial(C.golgi, O.golgiLumen, roleParams("membrane", C.golgi, { roughness: 0.44, clearcoat: 0.22, clearcoatRoughness: 0.3, clippingPlanes: g.golgiClip })), FINISH_M.golgi, { tintAfterLumen: true, name: "golgi" }), SCATTER),
+      // Golgi: subtle cis→trans vertex-colour maturation gradient (plum-mauve → rose-mauve), deep wine lumen.
+      golgi: applySoftScatter(
+        applySurfaceFinish(
+          lumenMaterial("#ffffff", O.golgiLumen, roleParams("membrane", "#ffffff", { roughness: 0.44, clearcoat: 0.22, clearcoatRoughness: 0.3, vertexColors: true, emissive: C.golgi, sheenColor: new THREE.Color(C.golgi), clippingPlanes: g.golgiClip })),
+          FINISH_M.golgi,
+          { tintAfterLumen: true, name: "golgi" },
+        ),
+        SCATTER,
+      ),
       // Vesicles: soft satin membrane bubbles (Golgi family) with visible cargo inside (no pinpoint glare).
       vesicle: mat("#D6A8C2", { roughness: 0.28, clearcoat: 0.35, clearcoatRoughness: 0.25, transparent: true, opacity: 0.5, depthWrite: false }),
       cargo: roleMat("protein", "#F0D6E4", { roughness: 0.6 }),
@@ -221,6 +230,7 @@ export function CellScene() {
   const vesicleRefs = useRef<(THREE.Object3D | null)[]>([])
   const serAnchorRef = useRef<THREE.Object3D>(null)
   const lysoRefs = useRef<(THREE.Mesh | null)[]>([])
+  const peroxiRefs = useRef<(THREE.Group | null)[]>([])
   const centRef = useRef<THREE.Group>(null)
   const cytoWedgeRef = useRef<THREE.Mesh>(null)
   const chromatinAnchor = useRef<THREE.Object3D>(null)
@@ -337,6 +347,15 @@ export function CellScene() {
         },
         "0",
       ),
+      registerResolver(
+        "cell.peroxisome",
+        (k) => {
+          const i = Number(k ?? 0)
+          if (!(i >= 0 && i < g.peroxisomes.length)) return undefined
+          return cached(`peroxi:${i}`, () => objectTarget(() => peroxiRefs.current[i], 0.2, 0.16))
+        },
+        "0",
+      ),
       registerResolver("cell.centrosome", () => cached("cent", () => objectTarget(() => centRef.current, 0.3, 0.25))),
       registerResolver("cell.golgi", () => cached("golgi", () => objectTarget(() => golgiRef.current, 0.75, 0.75))),
       registerResolver(
@@ -426,6 +445,12 @@ export function CellScene() {
       o.position.set(l.p.x + Math.sin(time * 0.37 + i * 1.9) * 0.028, l.p.y + Math.sin(time * 0.29 + i * 2.7) * 0.032, l.p.z + Math.sin(time * 0.33 + i * 0.8) * 0.022)
       o.rotation.set(Math.sin(time * 0.21 + i) * 0.25, Math.sin(time * 0.17 + i * 1.3) * 0.3, 0)
     })
+    g.peroxisomes.forEach((px, i) => {
+      const o = peroxiRefs.current[i]
+      if (!o) return
+      o.position.set(px.p.x + Math.sin(time * 0.34 + i * 2.2) * 0.024, px.p.y + Math.sin(time * 0.27 + i * 1.5) * 0.028, px.p.z + Math.sin(time * 0.31 + i * 1.1) * 0.02)
+      o.rotation.set(px.rot[0] + Math.sin(time * 0.18 + i) * 0.2, px.rot[1] + Math.sin(time * 0.15 + i * 1.4) * 0.24, px.rot[2])
+    })
     g.vesicles.forEach((v, i) => {
       const o = vesicleRefs.current[i]
       if (!o) return
@@ -454,6 +479,7 @@ export function CellScene() {
     lift([m.ser], 0.4 * on("cell.ser"))
     lift([m.centriole], 0.5 * on("cell.centrosome"))
     m.lyso.forEach((mm, i) => lift([mm], 0.45 * on("cell.lysosome", String(i))))
+    m.peroxi.forEach((mm, i) => lift([mm], 0.45 * on("cell.peroxisome", String(i))))
     lift([m.golgi], 0.4 * on("cell.golgi"))
     lift([m.featured, m.featuredSmall], 0.55 * on("cell.ribosome", "featured") + pulseRibo)
     MITO.forEach((_, i) => lift([m.mitoOuter[i], m.mitoInner[i]], 0.4 * on("cell.mitochondria", String(i))))
@@ -578,6 +604,23 @@ export function CellScene() {
           scale={l.s}
           {...h("cell.lysosome", String(i))}
         />
+      ))}
+
+      {/* Peroxisomes: oxidative sacs with a translucent olive membrane revealing a crystalline core */}
+      {g.peroxisomes.map((px, i) => (
+        <group
+          key={i}
+          ref={(el) => {
+            peroxiRefs.current[i] = el
+          }}
+          position={px.p}
+          rotation={px.rot}
+          scale={px.s}
+          {...h("cell.peroxisome", String(i))}
+        >
+          <mesh geometry={g.peroxiCoreGeo} material={m.peroxiCore} />
+          <mesh geometry={g.sphere} material={m.peroxi[i]} renderOrder={2} />
+        </group>
       ))}
 
       {/* Nucleus: one continuous double envelope opened at every pore (fusion rims), plus pore scaffolds */}

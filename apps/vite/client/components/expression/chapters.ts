@@ -146,6 +146,11 @@ export const CHAPTERS: Chapter[] = [
         description: "A small sac filled with digestive enzymes. It breaks down worn-out organelles, unneeded proteins and material taken in from outside so the parts can be reused.",
       },
       {
+        id: "cell.peroxisome",
+        name: "Peroxisome",
+        description: "A small oxidative sac with a dense crystalline enzyme core. It breaks down fatty acids and neutralises reactive peroxides. Unlike lysosomal enzymes from the rough ER, its proteins are built on free ribosomes and imported directly.",
+      },
+      {
         id: "cell.centrosome",
         name: "Centrosome",
         description: "Two centrioles at right angles, each a short cylinder of nine microtubule triplets. The centrosome organises the microtubules and helps pull chromosomes apart when the cell divides.",

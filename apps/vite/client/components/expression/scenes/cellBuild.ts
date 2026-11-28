@@ -859,15 +859,29 @@ export function buildCell() {
     }
   }
   const gW = (l: V3) => l.clone().multiplyScalar(GOLGI_SCALE).applyQuaternion(G_QUAT).add(G)
+  const golgiBudsW = golgi.budCenters.map(gW)
+  const clearOfGolgiBuds = (p: V3, s: number) => golgiBudsW.every((b) => p.distanceTo(b) > s + 0.055 * GOLGI_SCALE + 0.07)
   for (const l of [...golgi.incoming, ...golgi.outgoing]) {
-    tryVesicle(() => gW(l.clone().add(V((r() - 0.5) * 0.06, (r() - 0.5) * 0.04, (r() - 0.5) * 0.06))), 0.085 + r() * 0.02, ["golgi"])
+    tryVesicle(
+      () => {
+        const p = gW(l.clone().add(V((r() - 0.5) * 0.08, (r() - 0.5) * 0.05, (r() - 0.5) * 0.08)))
+        return clearOfGolgiBuds(p, 0.1) ? p : V(99, 99, 99)
+      },
+      0.08 + r() * 0.018,
+      ["golgi"],
+    )
   }
-  // Carriers gathered in the gap between the nucleus / ER and the cis face (a straight line from the far
-  // ER margin used to pass through the nucleus, so those carriers were silently rejected).
-  const cisW = gW(V(0, -0.85, 0))
+  // Carriers gathered in the gap between the nucleus / ER and the cis face.
+  const cisW = gW(V(0, -0.82, 0))
   const toNuc = N.clone().sub(cisW).normalize()
   for (let i = 0; i < 3; i++) {
-    tryVesicle(() => cisW.clone().addScaledVector(toNuc, 0.04 + i * 0.07).add(V((r() - 0.5) * 0.5, (r() - 0.5) * 0.4, (r() - 0.5) * 0.5)), 0.08)
+    tryVesicle(
+      () => {
+        const p = cisW.clone().addScaledVector(toNuc, 0.06 + i * 0.08).add(V((r() - 0.5) * 0.42, (r() - 0.5) * 0.34, (r() - 0.5) * 0.42))
+        return clearOfGolgiBuds(p, 0.08) ? p : V(99, 99, 99)
+      },
+      0.078,
+    )
   }
   for (const d of [
     [-0.55, 0.6, -0.58],
@@ -889,6 +903,19 @@ export function buildCell() {
     if (!contained(p, s + 0.04) || clearance(p) < s + 0.12) continue
     lysosomes.push({ p, s })
     add("lysosome", p, p, s)
+  }
+
+  // ---- peroxisomes: oxidative organelles containing a dense crystalline urate-oxidase core (proteins
+  // imported post-translationally from free cytosolic ribosomes — contrasting with the ER/Golgi pathway).
+  const peroxisomes: { p: V3; s: number; rot: [number, number, number] }[] = []
+  for (let pg = 0; peroxisomes.length < 3 && pg < 4000; pg++) {
+    const s = 0.105 + r() * 0.02
+    const p = V((r() * 2 - 1) * MEM[0], (r() * 2 - 1) * MEM[1], (r() * 2 - 1) * MEM[2])
+    if (!contained(p, s + 0.28) || clearance(p) < s + 0.18) continue
+    // Keep the lead peroxisome prominently framed in the cutaway interior (not tucked by the outer rim).
+    if (peroxisomes.length === 0 && (p.y < -0.6 || p.y > 1.3 || p.x > 1.8 || p.x < -1.2 || p.z < -2.2)) continue
+    peroxisomes.push({ p, s, rot: [r() * Math.PI, r() * Math.PI, r() * Math.PI] })
+    add("peroxisome", p, p, s)
   }
 
   // ---- ribosomes: bound ones sit on the cytosolic faces of the rough ER (with their attachment
@@ -1218,7 +1245,7 @@ export function buildCell() {
       worstBound = Math.max(worstBound, Math.abs(n.length() - 1))
       void i
     })
-    const outside = [...ribos.map((p, i) => memRoom(p) - riboS[i]), ...vesicles.map((v) => memRoom(v.p) - v.s), ...lysosomes.map((l) => memRoom(l.p) - l.s)].filter((d) => d < 0).length
+    const outside = [...ribos.map((p, i) => memRoom(p) - riboS[i]), ...vesicles.map((v) => memRoom(v.p) - v.s), ...lysosomes.map((l) => memRoom(l.p) - l.s), ...peroxisomes.map((px) => memRoom(px.p) - px.s)].filter((d) => d < 0).length
     logAudit("cell", rows.map((x) => ({ ...x })), [
       `Pore through-channel: nearest envelope hit along each pore axis starting 0.30 outside = ${minChannel.toFixed(3)} (> 0.4 means the channel is open; the next hit is the far side of the nucleus).`,
       `Pore scaffold axis ray: ${Number.isFinite(scaffoldHit) ? `blocked at ${scaffoldHit.toFixed(3)}` : "open"}.`,
@@ -1227,7 +1254,7 @@ export function buildCell() {
       `Message source: pore ${msgPore}; curve starts ${curve.getPointAt(0).distanceTo(pO).toFixed(3)} inside its channel (thread radius there ${(MSG_R * 0.42).toFixed(3)} < channel ${channelR.toFixed(3)}).`,
       `Golgi: scale ${GOLGI_SCALE}, clearance radius ${(golgi.geo.boundingSphere!.radius * GOLGI_SCALE).toFixed(2)}, distance to nucleus centre ${golgiCenter.distanceTo(N).toFixed(2)}.`,
       `Ribosomes: ${nBound} ER-bound (normal-aligned; per cisterna outer/inner ${faceCount.map((f) => f.join("/")).join(", ")}; folds ${turnCount.join("/")}), ${ribos.length - nBound} free; objects breaching the membrane by extent: ${outside}.`,
-      `Vesicles ${vesicles.length}, lysosomes ${lysosomes.length}. Mitochondria envelope DRIFT = ${DRIFT.toFixed(3)}.`,
+      `Vesicles ${vesicles.length}, lysosomes ${lysosomes.length}, peroxisomes ${peroxisomes.length}. Mitochondria envelope DRIFT = ${DRIFT.toFixed(3)}.`,
       `Build time ${(performance.now() - t0).toFixed(0)} ms.`,
     ])
     logAudit("mitochondria clearance (movement envelope included; ≥ 0 means no contact)", mitoRows)
@@ -1259,6 +1286,7 @@ export function buildCell() {
     nBound,
     vesicles,
     lysosomes,
+    peroxisomes,
     curve,
     thread,
     mito,
@@ -1266,6 +1294,7 @@ export function buildCell() {
     buildCytoskeleton,
     centriole,
     lysoGeo: blobGeometry({ detail: 4, amp: 0.06, freq: 2.2, seed: 81, cavity: 1.2 }),
+    peroxiCoreGeo: new THREE.OctahedronGeometry(0.46, 0),
     sphere: new THREE.SphereGeometry(1, 28, 20),
     riboGeo,
     featuredLarge: blobGeometry({ detail: 5, scale: [0.2, 0.15, 0.18], amp: 0.12, freq: 2.4, seed: 61, cavity: 1.7 }),
