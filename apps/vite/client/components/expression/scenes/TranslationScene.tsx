@@ -9,7 +9,7 @@ import { blobGeometry, cylinderMatrix, disposeResources, hotspotHandlers, mat, n
 import { capsulePrim, curvePrims, meshImplicit, spherePrim, type Prim } from "../three/implicit"
 import { geoStats, isDev, logAudit } from "../three/geometryAudit"
 import { MOLECULAR_COLORS as C, ORGANELLE_COLORS as O, PALETTE_FINISH } from "../three/visuals"
-import { applySurfaceFinish, RIBOSOME_FINISH, RIBOSOME_INNER_FINISH } from "../three/surfaceFinish"
+import { applySurfaceFinish, finishFor, RIBOSOME_FINISH, RIBOSOME_INNER_FINISH } from "../three/surfaceFinish"
 import { applySoftScatter, SCATTER } from "../three/softScatter"
 import { isCaptureStill } from "../three/capture"
 
@@ -511,9 +511,8 @@ export function TranslationScene() {
       largeDepth: new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: true, transparent: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
       bond: roleMat("protein", C.peptide, { roughness: 0.55, emissiveIntensity: 0.03 }),
       coding: roleMat("nucleic", C.rna, { roughness: 0.44, emissiveIntensity: 0.06 }),
-      // Same message as in export: the non-coding regions keep the RNA amber and the same bead size
-      // rather than switching look at the chapter cut.
-      utr: roleMat("nucleic", C.rna, { roughness: 0.5, emissiveIntensity: 0.03 }),
+      // Non-coding UTRs: slightly softer amber so the 18-nt coding window reads subtly distinct while preserving continuity.
+      utr: roleMat("nucleic", "#C99A58", { roughness: 0.5, emissiveIntensity: 0.03 }),
       // 5′ cap and poly(A) tail: identical colours to processing and export (one logical message).
       capM: roleMat("nucleic", MESSAGE.colors.cap, { roughness: 0.42 }),
       tail: roleMat("nucleic", MESSAGE.colors.tail, { roughness: 0.46, emissiveIntensity: 0.04 }),
@@ -522,10 +521,10 @@ export function TranslationScene() {
       peptide: roleMat("protein", C.peptide, { roughness: 0.5, emissiveIntensity: 0.04 }),
       // One warm, light tint per amino acid (Met, Ala, Phe, Glu, Leu): same peptide family, each unique.
       peptides: AA_COLORS.map((c) => roleMat("protein", c, { roughness: 0.5, emissiveIntensity: 0.04 })),
-      // Release factor: coral, clearly apart from the lavender ribosome and the green tRNAs.
-      factor: roleMat("protein", O.releaseFactor, { roughness: 0.6 }),
+      // Release factor: coral with matching protein surface finish + soft scatter.
+      factor: applySoftScatter(applySurfaceFinish(roleMat("protein", O.releaseFactor, { roughness: 0.6 }), finishFor("translation: release factor", g.factor), { name: "tl-release-factor" }), SCATTER),
     }),
-    [reveal],
+    [reveal, g],
   )
   useEffect(() => () => disposeResources(g), [g])
   useEffect(() => () => disposeResources(m), [m])
@@ -550,6 +549,7 @@ export function TranslationScene() {
   const tailRef = useRef<THREE.InstancedMesh>(null)
   const tailLinkRef = useRef<THREE.InstancedMesh>(null)
   const capRef = useRef<THREE.Mesh>(null)
+  const capLinkRef = useRef<THREE.Mesh>(null)
   const capAnchor = useRef<THREE.Object3D | null>(null)
   const largeRef = useRef<THREE.Group>(null)
   const smallRef = useRef<THREE.Group>(null)
@@ -620,7 +620,14 @@ export function TranslationScene() {
         if (lk && i > 0) lk.setMatrixAt(li++, cylinderMatrix(B, P, 0.035, M))
         if (i === 0) {
           const cap = capRef.current
-          if (cap) cap.position.set(P.x - CAP_GAP, P.y, P.z)
+          if (cap) {
+            cap.position.set(P.x - CAP_GAP, P.y, P.z)
+            const cl = capLinkRef.current
+            if (cl) {
+              cylinderMatrix(cap.position, P, 0.034, M)
+              M.decompose(cl.position, cl.quaternion, cl.scale)
+            }
+          }
         }
         B.copy(P)
       }
@@ -826,8 +833,9 @@ export function TranslationScene() {
         <instancedMesh ref={linkRef} args={[g.link, m.coding, NBODY - 1]} frustumCulled={false} />
         <instancedMesh ref={tailRef} args={[g.bead, m.tail, TAIL_N]} frustumCulled={false} />
         <instancedMesh ref={tailLinkRef} args={[g.link, m.tail, TAIL_N]} frustumCulled={false} />
-        {/* 5′ cap: same smooth dome as in export, leading the message towards −x. */}
+        {/* 5′ cap: same smooth dome + covalent bridge as in transcription / processing / export. */}
         <mesh ref={capRef} geometry={g.capDome} material={m.capM} rotation={[0, Math.PI, 0]} />
+        <mesh ref={capLinkRef} geometry={g.link} material={m.capM} />
       </group>
 
       {trnas.map((j) => (

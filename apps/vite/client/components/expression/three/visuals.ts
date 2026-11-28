@@ -46,7 +46,7 @@ const ORGANELLE_TASK02 = {
   polJaw: "#5E6C9C", // deeper blue slate (was #6B7194; cad4500 #767C9E)
   polStalk: "#A089B8", // warmer lilac (was #8E8BB1; cad4500 #9A98BC)
   polKnob: "#8493BF", // cooler periwinkle (was #8186A8; cad4500 #8C90B0)
-  polClamp: "#A59DCB", // pale lavender front clamp (was machineryAlt #9893B7)
+  polClamp: "#928ABB", // lavender front clamp calibrated for clear surface relief under key light
 } as const
 
 /**

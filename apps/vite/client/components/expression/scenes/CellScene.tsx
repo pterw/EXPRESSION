@@ -20,6 +20,37 @@ const UP = new THREE.Vector3(0, 1, 0)
 const VIEW_FADE_S = 0.7
 const WHOLE_OPACITY = 0.34
 
+/**
+ * Translucent whole-cell membrane material with soft Fresnel rim weighting: stays clear across the
+ * face so interior organelles read crisply without rectangular specular glare, while thickening gently
+ * at grazing silhouettes like laboratory glass.
+ */
+function translucentShellMaterial(color: string) {
+  const m = mat(color, {
+    roughness: 0.38,
+    clearcoat: 0.28,
+    clearcoatRoughness: 0.34,
+    sheen: 0.14,
+    sheenRoughness: 0.65,
+    transparent: true,
+    opacity: WHOLE_OPACITY,
+    depthWrite: false,
+  })
+  m.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace(
+      "#include <alphamap_fragment>",
+      `#include <alphamap_fragment>
+{
+  vec3 xpV = normalize(vViewPosition);
+  float xpFres = pow(1.0 - abs(dot(normalize(vNormal), xpV)), 2.2);
+  diffuseColor.a *= mix(0.58, 1.55, xpFres);
+}`,
+    )
+  }
+  m.customProgramCacheKey = () => "mem-whole-fresnel-v1"
+  return m
+}
+
 export function CellScene() {
   const visible = useXState((s) => s.chapter === IDX)
   const whole = useXState((s) => s.views[IDX] === "b")
@@ -66,6 +97,7 @@ export function CellScene() {
       golgi: finishFor("Golgi", g.golgi),
       mito: g.mito.map(() => mito),
       mitoInner: g.mito.map(() => mitoInner),
+      featured: finishFor("featured ribosome", [g.featuredLarge, g.featuredSmall]),
     }
   }, [g])
   // World-space copies of each mitochondrion's cut planes (updated every frame as they sway).
@@ -81,7 +113,7 @@ export function CellScene() {
       memOuter: applySurfaceFinish(nearFade(roleMat("membrane", C.membrane, { roughness: 0.42, clearcoat: 0.2, clearcoatRoughness: 0.3, vertexColors: true })), FINISH_M.cellShell, { name: "cell-shell" }),
       memRim: nearFade(roleMat("membrane", "#B7D7C9", { roughness: 0.56, side: THREE.DoubleSide })),
       memInner: applySurfaceFinish(nearFade(roleMat("membrane", "#CFE2DA", { roughness: 0.72, clearcoat: 0, vertexColors: true })), FINISH_M.cellShell, { name: "cell-inner" }),
-      memWhole: mat(C.membrane, { roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.08, transparent: true, opacity: WHOLE_OPACITY, depthWrite: false }),
+      memWhole: translucentShellMaterial(C.membrane),
       // Lysosomes: deep berry with a satin finish — a hue no other organelle uses, so they read at a glance.
       lyso: g.lysosomes.map(() => roleMat("membrane", "#A03F6C", { roughness: 0.48, clearcoat: 0.22, clearcoatRoughness: 0.3, vertexColors: true })),
       // Centrioles: clear gold, apart from the tan mitochondria (microtubule bundles: fibre-matte).
@@ -105,9 +137,8 @@ export function CellScene() {
       pore: roleMat("protein", "#8D90B4", { roughness: 0.62 }),
       // Nucleolus: same uniform surface finish as every other organelle (measured from its geometry).
       nucleolus: applySurfaceFinish(roleMat("protein", "#5B6788", { roughness: 0.72 }), FINISH_M.nucleolus, { name: "nucleolus" }),
-      // Chromatin: luminous cobalt (DNA blue family) — saturated and bluer than the pale-cyan smooth ER,
-      // and bright against the dark nucleoplasm.
-      chromatin: roleMat("nucleic", "#7C9BFF", { roughness: 0.46, clearcoat: PALETTE_FINISH.chromatinCoat }),
+      // Chromatin: luminous cerulean-cobalt bridging into Transcription's DNA cyan family.
+      chromatin: roleMat("nucleic", "#6FAFE0", { roughness: 0.46, clearcoat: PALETTE_FINISH.chromatinCoat }),
       // Rough ER: periwinkle membrane, deeper lumen where the top slice opens it.
       // Rough ER: periwinkle sheets (no reveal cut; the folded margins show the thin lumen).
       // Finish tint goes after the lumen write (tintAfterLumen), so both faces get the same field.
@@ -136,8 +167,8 @@ export function CellScene() {
       // Golgi: warmer rose-mauve, its lumen a deep wine tone.
       // Task 05 pilot: soft backlit scattering chained after lumen + finish (Task 05, default On).
       golgi: applySoftScatter(applySurfaceFinish(lumenMaterial(C.golgi, O.golgiLumen, roleParams("membrane", C.golgi, { roughness: 0.44, clearcoat: 0.22, clearcoatRoughness: 0.3, clippingPlanes: g.golgiClip })), FINISH_M.golgi, { tintAfterLumen: true, name: "golgi" }), SCATTER),
-      // Vesicles: thin, glassy membrane bubbles (Golgi family) with visible cargo inside.
-      vesicle: mat("#D6A8C2", { roughness: 0.15, clearcoat: 1, clearcoatRoughness: 0.08, transparent: true, opacity: 0.5, depthWrite: false }),
+      // Vesicles: soft satin membrane bubbles (Golgi family) with visible cargo inside (no pinpoint glare).
+      vesicle: mat("#D6A8C2", { roughness: 0.28, clearcoat: 0.35, clearcoatRoughness: 0.25, transparent: true, opacity: 0.5, depthWrite: false }),
       cargo: roleMat("protein", "#F0D6E4", { roughness: 0.6 }),
       mitoOuter: MITO.map((_, i) => applySoftScatter(applySurfaceFinish(roleMat("membrane", C.mitochondria, { roughness: 0.55, clearcoat: 0.12 }), FINISH_M.mito[i], { name: "mito-outer" }), SCATTER)),
       // Intermembrane face of the outer membrane: a touch lighter than the inner wall so the two
@@ -163,8 +194,8 @@ export function CellScene() {
           { name: "mito-inner" },
         ), SCATTER),
       ),
-      featured: roleMat("protein", C.machineryAlt, { roughness: 0.58, vertexColors: true }),
-      featuredSmall: roleMat("protein", C.machinery, { roughness: 0.6, vertexColors: true }),
+      featured: applySoftScatter(applySurfaceFinish(roleMat("protein", C.machineryAlt, { roughness: 0.58, vertexColors: true }), FINISH_M.featured, { name: "cell-featured-large" }), SCATTER),
+      featuredSmall: applySoftScatter(applySurfaceFinish(roleMat("protein", C.machinery, { roughness: 0.6, vertexColors: true }), FINISH_M.featured, { name: "cell-featured-small" }), SCATTER),
       hit: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
       rna: roleMat("nucleic", C.rna, { roughness: 0.45, emissiveIntensity: 0.08 }),
       // Selection halo for small instanced structures (design-system primary teal).

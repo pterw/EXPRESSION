@@ -409,6 +409,7 @@ export function ExportScene() {
   const linkRef = useRef<THREE.InstancedMesh>(null)
   const tailLinkRef = useRef<THREE.InstancedMesh>(null)
   const capRef = useRef<THREE.Group>(null)
+  const capLinkRef = useRef<THREE.Mesh>(null)
   const carrierRefs = useRef<(THREE.Mesh | null)[]>([])
   const cytoRingRef = useRef<THREE.InstancedMesh>(null)
   const nucRingRef = useRef<THREE.InstancedMesh>(null)
@@ -534,6 +535,14 @@ export function ExportScene() {
         g.curve.getTangentAt(sCap / g.L, Q)
         cap.quaternion.setFromUnitVectors(P.set(1, 0, 0), Q)
       }
+      const cl = capLinkRef.current
+      if (cl) {
+        cl.visible = cap.visible && positions[0].y > -40
+        if (cl.visible) {
+          cylinderMatrix(cap.position, positions[0], 0.034, M)
+          M.decompose(cl.position, cl.quaternion, cl.scale)
+        }
+      }
       const ca = capAnchor.current
       if (ca) {
         ca.visible = cap.visible
@@ -622,6 +631,7 @@ export function ExportScene() {
         <group ref={capRef}>
           <mesh geometry={g.capDome} material={m.capM} />
         </group>
+        <mesh ref={capLinkRef} geometry={g.link} material={m.capM} visible={false} />
       </group>
       <group {...h("ex.receptor")}>
         {CARRIERS.map((_, k) => (

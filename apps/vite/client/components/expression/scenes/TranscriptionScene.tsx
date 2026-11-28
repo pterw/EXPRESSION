@@ -537,6 +537,7 @@ export function TranscriptionScene() {
   /** One measured profile for every Pol II part (fused size), so the field matches across the joins. */
   const polFinish = useMemo(() => finishFor("RNA polymerase (all parts)", g.fused), [g])
   const histoneFinish = useMemo(() => finishFor("histone octamer", g.histone), [g])
+  const capEnzFinish = useMemo(() => finishFor("transcription: capping enzyme", g.capEnzyme), [g])
 
   const m = useMemo(
     () => ({
@@ -581,13 +582,13 @@ export function TranscriptionScene() {
       rnaIntron: roleMat("nucleic", C.intron, { roughness: 0.5, emissiveIntensity: 0.04 }),
       downstream: roleMat("nucleic", "#B98E5C", { roughness: 0.56, emissiveIntensity: 0.03 }),
       cap: roleMat("nucleic", MESSAGE.colors.cap, { roughness: 0.42 }),
-      capEnzyme: roleMat("protein", MESSAGE.colors.capping, { roughness: 0.6 }),
+      capEnzyme: applySoftScatter(applySurfaceFinish(roleMat("protein", MESSAGE.colors.capping, { roughness: 0.6 }), capEnzFinish, { name: "tx-cap-enzyme" }), SCATTER),
       flash: new THREE.MeshBasicMaterial({ color: "#FFF1C9", transparent: true, opacity: 0, depthWrite: false }),
       nuc: mat("#F3D29E", { roughness: 0.5, emissiveIntensity: 0.05, transparent: true, opacity: 0.9 }),
       histone: applySoftScatter(applySurfaceFinish(roleMat("protein", "#767A9A", { roughness: 0.72, vertexColors: true }), histoneFinish, { name: "tx-histone" }), SCATTER),
       chromRung: roleMat("nucleic", "#245C72", { roughness: 0.52, clearcoat: PALETTE_FINISH.rungCoat, sheen: 0 }),
     }),
-    [polFinish, histoneFinish],
+    [polFinish, histoneFinish, capEnzFinish],
   )
   useEffect(() => () => disposeResources(g), [g])
   useEffect(() => () => disposeResources(m), [m])
@@ -609,6 +610,7 @@ export function TranscriptionScene() {
   const linkRef = useRef<THREE.InstancedMesh>(null)
   const intronLinkRef = useRef<THREE.InstancedMesh>(null)
   const capRef = useRef<THREE.Group>(null)
+  const capLinkRef = useRef<THREE.Mesh>(null)
   const capEnzRef = useRef<THREE.Mesh>(null)
   const flashRef = useRef<THREE.Mesh>(null)
   const capAnchor = useRef<THREE.Object3D | null>(null)
@@ -807,6 +809,14 @@ export function TranscriptionScene() {
         cap.quaternion.setFromUnitVectors(X, D)
         cap.scale.setScalar(Math.max(0.001, tx.cap))
       }
+      const cl = capLinkRef.current
+      if (cl) {
+        cl.visible = show && tx.cap > 0.25
+        if (cl.visible) {
+          cylinderMatrix(cap.position, pos[0], 0.036 * tx.cap, M)
+          M.decompose(cl.position, cl.quaternion, cl.scale)
+        }
+      }
       const ce = capEnzRef.current
       if (ce) {
         ce.visible = show && tx.capEnzyme > 0.01
@@ -910,6 +920,7 @@ export function TranscriptionScene() {
         <group ref={capRef} visible={false}>
           <mesh geometry={g.capDome} material={m.cap} />
         </group>
+        <mesh ref={capLinkRef} geometry={g.rung} material={m.cap} visible={false} />
         <mesh ref={capEnzRef} geometry={g.capEnzyme} material={m.capEnzyme} visible={false} />
       </group>
       <mesh ref={flashRef} geometry={g.bead} material={m.flash} visible={false} raycast={noRaycast} renderOrder={5} />
