@@ -564,15 +564,16 @@ export function TranslationScene() {
         tmp.length = 0
         THREE.Mesh.prototype.raycast.call(o, rc, tmp)
         const see = reveal.u.uFront.value < 0.6
-        for (const hit of tmp) if (!see || hit.point.z < CUT_Z) hits.push(hit)
+        for (const hit of tmp) if (!see || hit.point.z < reveal.u.uCut.value) hits.push(hit)
       },
       inner: (rc: THREE.Raycaster, hits: THREE.Intersection[]) => {
         const o = innerRef.current
         if (!o || !o.visible) return
         tmp.length = 0
         THREE.Mesh.prototype.raycast.call(o, rc, tmp)
-        // Drop hits on the faded-out front lip of the interior wall.
-        for (const hit of tmp) if (hit.point.z < INNER_PICK_Z) hits.push(hit)
+        // Drop hits on the faded-out front lip of the interior wall (tracking largeRef.position.z).
+        const pickZ = reveal.u.uCut.value + (INNER_PICK_Z - CUT_Z)
+        for (const hit of tmp) if (hit.point.z < pickZ) hits.push(hit)
       },
     }
   }, [reveal])
@@ -655,7 +656,11 @@ export function TranslationScene() {
     const join = tlJoin(p)
     const split = tlSplit(p)
     const lg = largeRef.current
-    if (lg) lg.position.copy(LARGE_AWAY).multiplyScalar(1 - join).addScaledVector(LARGE_SPLIT, split)
+    if (lg) {
+      lg.position.copy(LARGE_AWAY).multiplyScalar(1 - join).addScaledVector(LARGE_SPLIT, split)
+      // Keep the soft Reveal cut plane anchored to the 60S subunit during initiation join and termination split.
+      reveal.u.uCut.value = CUT_Z + lg.position.z
+    }
     const sm = smallRef.current
     if (sm) {
       const arr = tlInitArrive(p)

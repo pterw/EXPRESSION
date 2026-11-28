@@ -41,7 +41,7 @@ const STUB = 3
 const NPROD = NC - STUB
 /** Pol II leaves the DNA backwards and up (out of the way of the released product). */
 const LIFT = new THREE.Vector3(1.2, 5.5, -3.5)
-const S0 = new THREE.Vector3(EX1 + 0.25, -0.28, 0.05)
+const S0 = new THREE.Vector3(EX1 + 0.25, -0.22, 0.05)
 /** Released product: a free, gently curved strand in front of the DNA (s = arc length from its 3′ end). */
 function releasedPath(s: number, out: THREE.Vector3) {
   // Kept in front of the clamp domain (z > 1.7) and above the DNA.
@@ -580,6 +580,8 @@ export function TranscriptionScene() {
       rna: roleMat("nucleic", C.rna, { roughness: 0.44, emissiveIntensity: 0.06 }),
       // Same logical regions as in processing: intron beads in the intron violet from the start.
       rnaIntron: roleMat("nucleic", C.intron, { roughness: 0.5, emissiveIntensity: 0.04 }),
+      // Complementary RNA base stubs inside the DNA–RNA hybrid (instance-coloured exon amber / intron violet).
+      rnaPairStub: roleMat("nucleic", "#ffffff", { roughness: 0.46, clearcoat: PALETTE_FINISH.rungCoat, sheen: 0 }),
       downstream: roleMat("nucleic", "#B98E5C", { roughness: 0.56, emissiveIntensity: 0.03 }),
       cap: roleMat("nucleic", MESSAGE.colors.cap, { roughness: 0.42 }),
       capEnzyme: applySoftScatter(applySurfaceFinish(roleMat("protein", MESSAGE.colors.capping, { roughness: 0.6 }), capEnzFinish, { name: "tx-cap-enzyme" }), SCATTER),
@@ -609,6 +611,7 @@ export function TranscriptionScene() {
   const stubRef = useRef<THREE.InstancedMesh>(null)
   const linkRef = useRef<THREE.InstancedMesh>(null)
   const intronLinkRef = useRef<THREE.InstancedMesh>(null)
+  const rnaStubRef = useRef<THREE.InstancedMesh>(null)
   const capRef = useRef<THREE.Group>(null)
   const capLinkRef = useRef<THREE.Mesh>(null)
   const capEnzRef = useRef<THREE.Mesh>(null)
@@ -655,6 +658,9 @@ export function TranscriptionScene() {
       M: new THREE.Matrix4(),
       X: new THREE.Vector3(1, 0, 0),
       Z: new THREE.Matrix4().makeScale(0, 0, 0),
+      colExon: new THREE.Color(C.rna),
+      colIntron: new THREE.Color(C.intron),
+      colDown: new THREE.Color("#B98E5C"),
       pos: Array.from({ length: MAXR }, () => new THREE.Vector3()),
       on: new Array<boolean>(MAXR).fill(false),
     }),
@@ -719,7 +725,8 @@ export function TranscriptionScene() {
       const fA = PURINE(SEQ[i]) ? 0.57 : 0.43
       const gap = 0.035
       const reachA = lerp(len * fA - gap, 0.24, o)
-      const reachB = lerp(len * (1 - fA) - gap, 0.24, o)
+      // Slightly shorter template-strand rung inside the hybrid leaves a crisp H-bond gap to the paired RNA base stub.
+      const reachB = lerp(len * (1 - fA) - gap, 0.175, o)
       D.multiplyScalar(1 / Math.max(len, 1e-5))
       E1.copy(A).addScaledVector(D, reachA)
       E2.copy(B).addScaledVector(D, -reachB)
@@ -747,7 +754,7 @@ export function TranscriptionScene() {
     // RNA: grows at its 3′ end in the active site; the earlier product exits. From cleavage on, the
     // product is a pure function of the release fraction: the frozen cleavage pose eases to a free pose
     // (3′ end leaving the channel a little later than the rest). The downstream stub stays with Pol II.
-    S.set(ex + 0.25, -0.28, 0.05).addScaledVector(LIFT, tx.lift)
+    S.set(ex + 0.25, -0.22, 0.05).addScaledVector(LIFT, tx.lift)
     const nF = tx.cleaved ? NC_F : Math.max(0, (exEl - EX0) / SP)
     const n = Math.min(MAXR - 1, Math.floor(nF))
     const frac = nF - Math.floor(nF)
@@ -797,6 +804,34 @@ export function TranscriptionScene() {
     st.instanceMatrix.needsUpdate = true
     lk.instanceMatrix.needsUpdate = true
     lki.instanceMatrix.needsUpdate = true
+
+    // Hybrid base-pairing stubs: short complementary bases on nascent RNA beads inside the DNA–RNA
+    // hybrid (s <= 0.65) pointing toward the template strand's unpaired rungs with a clear H-bond gap.
+    const rs = rnaStubRef.current
+    if (rs) {
+      let si = 0
+      const showHybrid = openK > 0.25 && tx.lift < 0.1
+      if (showHybrid) {
+        for (let j = 0; j < MAXR && si < rs.count; j++) {
+          if (!on[j] || (tx.cleaved && j < NPROD)) continue
+          const sArc = (n - 1 - j + frac) * SP
+          if (sArc > 0.68) continue
+          const isStub = tx.cleaved && j >= NPROD
+          const intron = !isStub && regionOfBead(j, NPROD) === "intron"
+          const fadeH = 1 - smoothstep(0.55, 0.68, sArc)
+          const stubLen = 0.145 * openK * fadeH
+          if (stubLen < 0.02) continue
+          // Point down-back along the exact Strand B template normal (-0.98 y, -0.19 z).
+          E1.copy(pos[j]).addScaledVector(T.set(0, -0.98, -0.19), stubLen)
+          rs.setMatrixAt(si, cylinderMatrix(pos[j], E1, 0.048, M))
+          rs.setColorAt(si, isStub ? tmp.colDown : intron ? tmp.colIntron : tmp.colExon)
+          si++
+        }
+      }
+      while (si < rs.count) rs.setMatrixAt(si++, Z)
+      rs.instanceMatrix.needsUpdate = true
+      if (rs.instanceColor) rs.instanceColor.needsUpdate = true
+    }
 
     // 5′ cap: added by a capping enzyme once the front end has left the exit channel; rides on bead 0.
     const cap = capRef.current
@@ -915,6 +950,7 @@ export function TranscriptionScene() {
         <instancedMesh ref={stubRef} args={[g.bead, m.downstream, STUB + 1]} frustumCulled={false} />
         <instancedMesh ref={linkRef} args={[g.rung, m.rna, MAXR - 1]} frustumCulled={false} />
         <instancedMesh ref={intronLinkRef} args={[g.rung, m.rnaIntron, MAXR - 1]} frustumCulled={false} />
+        <instancedMesh ref={rnaStubRef} args={[g.rung, m.rnaPairStub, 10]} frustumCulled={false} />
       </group>
       <group {...h("tx.cap")}>
         <group ref={capRef} visible={false}>
