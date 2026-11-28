@@ -103,8 +103,9 @@ export function CellScene() {
       mitoRim: mat("#C49880", { roughness: 0.62, clearcoat: 0, sheen: 0, side: THREE.DoubleSide }),
       // Inner membrane: wall and cristae share one surface; colour per vertex marks the folds. Matte
       // (no clearcoat / sheen) so the folds take soft form shading instead of hot highlights.
+      // Soft scattering at the same SCATTER profile as the outer membrane (off by default, About toggle).
       mitoInner: MITO.map((_, i) =>
-        applySurfaceFinish(
+        applySoftScatter(applySurfaceFinish(
           mat("#ffffff", {
             roughness: 0.76,
             clearcoat: 0,
@@ -117,7 +118,7 @@ export function CellScene() {
           }),
           FINISH_M.mitoInner[i],
           { name: "mito-inner" },
-        ),
+        ), SCATTER),
       ),
       featured: roleMat("protein", C.machineryAlt, { roughness: 0.58, vertexColors: true }),
       featuredSmall: roleMat("protein", C.machinery, { roughness: 0.6, vertexColors: true }),
