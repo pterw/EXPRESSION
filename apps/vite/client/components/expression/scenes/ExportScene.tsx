@@ -8,6 +8,8 @@ import { EXPORT, exportHead, exportRelease, MESSAGE, setExportFinal } from "../m
 import { PRESETS } from "../SceneDirector"
 import { blobGeometry, cylinderMatrix, hotspotHandlers, rng, roleMat, sphereMatrix, tube, useHighlight } from "../three/helpers"
 import { MOLECULAR_COLORS as C } from "../three/visuals"
+import { applySurfaceFinish, finishFor } from "../three/surfaceFinish"
+import { applySoftScatter, SCATTER } from "../three/softScatter"
 
 const IDX = 3
 const RC = 16 // envelope curvature radius (nucleus lies below)
@@ -265,12 +267,24 @@ export function ExportScene() {
     }
   }, [])
 
+  // Surface finish + soft scattering, same uniform profile as the cell / transcription families
+  // (measured from geometry). Cut faces, fibres, FG mesh, RNA, cap and receptors stay clean.
   const m = useMemo(
     () => ({
-      membrane: roleMat("membrane", C.nucleus, { roughness: 0.55, side: THREE.DoubleSide }),
+      membrane: applySoftScatter(
+        applySurfaceFinish(roleMat("membrane", C.nucleus, { roughness: 0.55, side: THREE.DoubleSide }), finishFor("export: nuclear envelope", g.envelope), {
+          name: "export-envelope",
+        }),
+        SCATTER,
+      ),
       // Cut face: a plain deeper membrane tone (no phospholipid rendition).
       cut: roleMat("lipid", "#56788A", { roughness: 0.75, side: THREE.DoubleSide }),
-      ring: roleMat("protein", C.machineryAlt, { roughness: 0.6 }),
+      ring: applySoftScatter(
+        applySurfaceFinish(roleMat("protein", C.machineryAlt, { roughness: 0.6 }), finishFor("export: pore rings + spokes", [g.cytoRing, g.nucRing, g.spoke]), {
+          name: "export-pore-ring",
+        }),
+        SCATTER,
+      ),
       strand: roleMat("fibre", C.machinery, { roughness: 0.66 }),
       fg: roleMat("fibre", C.machinery, { roughness: 0.7, transparent: true, opacity: 0.45, depthWrite: false }),
       rna: roleMat("nucleic", C.rna, { roughness: 0.44, emissiveIntensity: 0.06 }),
@@ -278,7 +292,7 @@ export function ExportScene() {
       capM: roleMat("nucleic", MESSAGE.colors.cap, { roughness: 0.42 }),
       carrier: roleMat("protein", C.receptor, { roughness: 0.56 }),
     }),
-    [],
+    [g],
   )
 
   useHighlight("ex.envelope", [m.membrane, m.cut], 0.35)
