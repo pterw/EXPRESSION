@@ -52,7 +52,7 @@ export function ProcessingScene() {
       pap: blobGeometry({ detail: 7, scale: [0.3, 0.24, 0.26], amp: 0.14, freq: 2.4, seed: 49 }),
       u1: blobGeometry({ detail: 8, scale: [0.3, 0.26, 0.28], amp: 0.14, freq: 2.4, seed: 51 }),
       u2: blobGeometry({ detail: 8, scale: [0.34, 0.28, 0.3], amp: 0.14, freq: 2.4, seed: 52 }),
-      body: blobGeometry({ detail: 10, scale: [0.95, 0.7, 0.45], amp: 0.13, freq: 2, seed: 53 }),
+      body: blobGeometry({ detail: 10, scale: [1.0, 0.74, 0.4], amp: 0.13, freq: 2, seed: 53 }),
     }),
     [],
   )
@@ -104,6 +104,7 @@ export function ProcessingScene() {
   const intronLinkRef = useRef<THREE.InstancedMesh>(null)
   const tailLinkRef = useRef<THREE.InstancedMesh>(null)
   const capRef = useRef<THREE.Group>(null)
+  const capLinkRef = useRef<THREE.Mesh>(null)
   const papRef = useRef<THREE.Mesh>(null)
   const u1Ref = useRef<THREE.Mesh>(null)
   const u2Ref = useRef<THREE.Mesh>(null)
@@ -245,7 +246,7 @@ export function ProcessingScene() {
     if (u1) {
       // U1 lets go of the 5′ site only once the full machine has assembled (activation, before cut 1):
       // it stays solid while it clearly drifts away, fading only at the end of its exit.
-      u1.position.copy(beads[0]).add(L.set(-0.05, 0.05, -0.24)).add(P.set(-0.9, 1.5, 0.9).multiplyScalar(ph.u1Out))
+      u1.position.copy(beads[0]).add(L.set(-0.05, 0.05, -0.32)).add(P.set(-0.9, 1.5, 0.9).multiplyScalar(ph.u1Out))
       u1.scale.setScalar(Math.max(0.001, ph.u1In))
       m.u1.opacity = ph.u1In * (1 - seg(ph.u1Out, 0.55, 1))
       m.u1.depthWrite = m.u1.opacity > 0.9
@@ -253,7 +254,7 @@ export function ProcessingScene() {
     }
     const u2 = u2Ref.current
     if (u2) {
-      u2.position.copy(beads[BRANCH]).add(L.set(0.05, -0.05, -0.26))
+      u2.position.copy(beads[BRANCH]).add(L.set(0.05, -0.05, -0.34))
       u2.scale.setScalar(Math.max(0.001, ph.u2))
       m.u2.opacity = ph.u2 * (1 - 0.85 * ph.depart)
       m.u2.depthWrite = m.u2.opacity > 0.9
@@ -261,7 +262,8 @@ export function ProcessingScene() {
     }
     const body = bodyRef.current
     if (body) {
-      body.position.copy(Cc).add(L.set(0, -0.05 - Rl * 0.4 * (1 - ph.swing), -0.62))
+      // Keep the assembled spliceosome cradle behind U1/U2 and the RNA plane (tracking actual loop Z).
+      body.position.set(Cc.x, Cc.y - 0.05 - Rl * 0.4 * (1 - ph.swing), 0.2 * ph.swing - 1.16)
       lift(body.position, ph.depart)
       body.scale.setScalar(Math.max(0.001, ph.body * (1 + 0.08 * ph.activate)))
       body.rotation.set(0, 0, 0.22 * seg(p, 0.24, 0.31))
@@ -281,10 +283,14 @@ export function ProcessingScene() {
     fl(flash3.current, K.copy(A).lerp(B, 0.5), ph.flashLig)
     m.flash.opacity = Math.max(ph.flash1, ph.flash2, ph.flashLig) * 0.85
 
-    // 5′ cap (added during transcription) leads the message.
+    // 5′ cap (added during transcription) leads the message, covalently bridged to exon bead 0.
     if (capRef.current) {
-      const cx = first.x - 0.27
+      const cx = first.x - 0.2
       capRef.current.position.set(cx, wave(cx), first.z)
+      if (capLinkRef.current) {
+        cylinderMatrix(capRef.current.position, first, LINK_R * 0.95, M)
+        M.decompose(capLinkRef.current.position, capLinkRef.current.quaternion, capLinkRef.current.scale)
+      }
     }
 
     // Poly(A) polymerase sits on the 3′ end and adds A letters one at a time.
@@ -315,14 +321,14 @@ export function ProcessingScene() {
       if (ad) {
         const a = ph.adaptor(n)
         ad.visible = a > 0.01
-        ad.position.copy(rp[n]).add(L.set(-0.16, 0.12, 0.17)).add(P.set(-0.3, 1.0 * (1 - a), 0.7 * (1 - a)))
+        ad.position.copy(rp[n]).add(L.set(-0.15, 0.12, 0.16)).add(P.set(-0.3 * (1 - a), 1.0 * (1 - a), 0.7 * (1 - a)))
         ad.scale.setScalar(Math.max(0.001, 0.5 + 0.5 * a))
       }
       const rm = recRefs.current[n]
       if (rm) {
         const b = ph.receptor(n)
         rm.visible = b > 0.01
-        rm.position.copy(rp[n]).add(L.set(0.1, 0.07, 0.24)).add(P.set((n - 1) * 0.5 * (1 - b), 1.3 * (1 - b), 0.9 * (1 - b)))
+        rm.position.copy(rp[n]).add(L.set(0.16, 0.09, 0.24)).add(P.set((n - 1) * 0.5 * (1 - b), 1.3 * (1 - b), 0.9 * (1 - b)))
         rm.scale.setScalar(Math.max(0.001, 0.45 + 0.55 * b))
         rm.rotation.set(n * 1.3 + amb * 0.15, n * 0.7, 0)
       }
@@ -380,6 +386,7 @@ export function ProcessingScene() {
       <group ref={capRef} {...h("pr.cap")}>
         <mesh geometry={g.capDome} material={m.cap} rotation={[0, Math.PI, 0]} />
       </group>
+      <mesh ref={capLinkRef} geometry={g.link} material={m.cap} {...h("pr.cap")} />
       <mesh ref={papRef} geometry={g.pap} material={m.pap} visible={false} {...h("pr.pap")} />
       <group {...h("pr.adaptor")}>
         {REC_BEADS.map((_, n) => (
