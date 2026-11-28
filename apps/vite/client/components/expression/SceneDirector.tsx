@@ -20,13 +20,14 @@ export interface Preset {
 }
 
 // Authored framing per chapter (hero bounds only, never distant atmosphere).
+// Opening target / dir / half remain preserved; polar and minK allow close molecular inspection and underside views.
 export const PRESETS: Preset[] = [
-  { target: [-0.1, -0.05, 0], dir: [0.95, 0.6, 1.15], half: [4.2, 3.0], polar: [0.2, 2.6], minK: 0.22 },
-  { target: [0, 0.3, 0], dir: [0.2, 0.3, 1], half: [3.9, 2.3], polar: [0.3, 2.5], minK: 0.35 },
-  { target: [0, 0.45, 0], dir: [0.05, 0.28, 1], half: [4.6, 1.9], polar: [0.35, 2.4], minK: 0.35 },
+  { target: [-0.1, -0.05, 0], dir: [0.95, 0.6, 1.15], half: [4.2, 3.0], polar: [0.14, 2.82], minK: 0.22 },
+  { target: [0, 0.3, 0], dir: [0.2, 0.3, 1], half: [3.9, 2.3], polar: [0.14, 2.82], minK: 0.18 },
+  { target: [0, 0.45, 0], dir: [0.05, 0.28, 1], half: [4.6, 1.9], polar: [0.14, 2.82], minK: 0.18 },
   // Nuclear export: framed 15% tighter (hero half extents × 0.85).
-  { target: [0.3, 0.1, 0], dir: [0.62, 0.58, 1], half: [3.4, 2.64], polar: [0.3, 2.3], minK: 0.35 },
-  { target: [0.15, 1.1, 0], dir: [0.45, 0.3, 1], half: [3.5, 2.7], polar: [0.3, 2.4], minK: 0.35 },
+  { target: [0.3, 0.1, 0], dir: [0.62, 0.58, 1], half: [3.4, 2.64], polar: [0.14, 2.82], minK: 0.18 },
+  { target: [0.15, 1.1, 0], dir: [0.45, 0.3, 1], half: [3.5, 2.7], polar: [0.14, 2.82], minK: 0.18 },
 ]
 
 /** Distance so half extents fit 68% of height and 80% of width; monotone in aspect (narrower ⇒ farther). */
@@ -121,7 +122,6 @@ export function SceneDirector() {
   const enterFrames = useRef(0)
   /** Chapter shown before the latest camera event (same chapter ⇒ no cover, so never snap). */
   const prevChapter = useRef(chapter)
-  const focusHold = useRef(false)
   const capturePose = useRef<CaptureCameraPose | null>(null)
 
   const applyLimits = (d: number, p: Preset) => {
@@ -140,9 +140,9 @@ export function SceneDirector() {
     }
     const fog = scene.fog as THREE.Fog | null
     if (fog) {
-      // Fog only softens what lies well behind the subject at any valid zoom.
-      fog.near = d * 1.05
-      fog.far = d * 3.2
+      // Fog only softens what lies well behind the subject at any valid zoom or close structure focus.
+      fog.near = Math.max(d * 1.15, 6)
+      fog.far = Math.max(d * 3.4, 22)
     }
   }
 
@@ -194,8 +194,6 @@ export function SceneDirector() {
     const { cameraKind, reducedMotion, selected, selectedInstance, guided, playing } = store.get()
     const instant = reducedMotion || isCaptureStill()
     if (cameraKind === "chapter" || cameraKind === "reset") capturePose.current = null
-    if (cameraKind === "focus") focusHold.current = true
-    else focusHold.current = false
     const sameChapter = prevChapter.current === chapter
     prevChapter.current = chapter
     if (cameraKind === "chapter") enterFrames.current = 0
@@ -206,7 +204,7 @@ export function SceneDirector() {
       const centre = t.getWorldPosition(new THREE.Vector3())
       const dir = camera.position.clone().sub(c.target).normalize()
       const tanH = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)
-      const dist = THREE.MathUtils.clamp(t.focusRadius / (tanH * 0.45), c.minDistance * 1.02, c.maxDistance)
+      const dist = THREE.MathUtils.clamp(t.focusRadius / (tanH * 0.45), c.minDistance * 1.05, c.maxDistance)
       const pos = centre.clone().addScaledVector(dir, dist)
       if (instant) {
         tween.current = null
@@ -303,7 +301,7 @@ export function SceneDirector() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gl, size.width, size.height])
 
-  useFrame((_, dt) => {
+  useFrame((state, dt) => {
     const c = ctl.current
     if (!c) return
     // The new chapter has drawn a few real frames (shaders compiled): let the cover lift.
@@ -341,7 +339,11 @@ export function SceneDirector() {
       c.target.copy(_tgt)
       camera.position.copy(_tgt).addScaledVector(_dir, len)
       c.update()
-      if (t >= 1) tween.current = null
+      if (t >= 1) {
+        tween.current = null
+        // Refresh pointer hover once when a camera glide settles beneath a stationary cursor.
+        state.events.update?.()
+      }
       _vL.v = _vx.v = _vy.v = _vz.v = 0
       return
     }
@@ -349,7 +351,7 @@ export function SceneDirector() {
     // a direct scrub never drifts the camera). Orbit direction is kept; only target and distance ease.
     const st = store.get()
     const p = PRESETS[st.chapter]
-    if (st.guided && st.playing && !st.reducedMotion && !st.cameraFree && !focusHold.current && !dragging.current && fit.current > 0) {
+    if (st.guided && st.playing && !st.reducedMotion && !st.cameraFree && !dragging.current && fit.current > 0) {
       const shot = guidedShot(st.chapter, store.getProgress(), p.target)
       if (shot) {
         const h = Math.min(0.1, dt)
@@ -364,10 +366,10 @@ export function SceneDirector() {
       // Not following: the next follow starts from rest.
       _vL.v = _vx.v = _vy.v = _vz.v = 0
     }
-    // Keep panning bounded so Reset is always an easy way home (bypassed during explicit capture pose).
+    // Keep panning bounded so Reset is always an easy way home (wide enough for cytoplasmic mRNA in Export).
     if (!capturePose.current) {
       _home.set(...p.target)
-      const limit = Math.max(fit.current * 0.55, 3)
+      const limit = Math.max(fit.current * 0.78, 6.0)
       _offA.subVectors(c.target, _home)
       const over = _offA.length() - limit
       if (over > 0) {

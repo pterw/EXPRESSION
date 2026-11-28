@@ -203,10 +203,10 @@ export const actions = {
     const inst = id ? instanceKey : null
     if (state.hovered !== id || state.hoveredInstance !== inst) set({ hovered: id, hoveredInstance: inst })
   },
-  /** Explicit camera move toward the selected structure; SceneDirector validates the target. */
+  /** Explicit camera move toward the selected structure; unlocks guided follow until Reset or Follow toggle. */
   focusSelection() {
     if (!state.selected) return
-    set({ cameraToken: state.cameraToken + 1, cameraKind: "focus" })
+    set({ cameraToken: state.cameraToken + 1, cameraKind: "focus", cameraFree: true })
   },
   resetCamera() {
     set({ cameraToken: state.cameraToken + 1, cameraKind: "reset", cameraFree: false })
