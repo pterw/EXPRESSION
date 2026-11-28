@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from "react"
 import { useFrame } from "@react-three/fiber"
 import * as THREE from "three"
-import { anchorRef } from "../labels"
+import { anchorRef, registerResolver, worldVisible, type Target } from "../labels"
 import { store, useXState } from "../store"
 import { seg } from "../timeline"
 import { MESSAGE, PR, processingPhase } from "../message"
@@ -287,6 +287,54 @@ export function ProcessingScene() {
     [],
   )
 
+  const focusState = useRef({ tailPos: new THREE.Vector3(), tailOn: false })
+
+  useEffect(() => {
+    const labelOrActive = (id: string, pin: { current: THREE.Object3D | null }, geomVisible: () => boolean) => {
+      if (!geomVisible()) return false
+      if (pin.current && worldVisible(pin.current)) return true
+      const s = store.get()
+      return s.selected === id || s.hovered === id
+    }
+    const mk = (
+      id: string,
+      pin: { current: THREE.Object3D | null },
+      focusRadius: number,
+      getPos: (out: THREE.Vector3) => THREE.Vector3,
+      geomVisible: () => boolean,
+    ): Target => ({
+      focusRadius,
+      getWorldPosition: getPos,
+      getLabelPosition: (out) => (pin.current ? pin.current.getWorldPosition(out) : getPos(out)),
+      isVisible: () => labelOrActive(id, pin, geomVisible),
+      canFocus: geomVisible,
+    })
+    const capT = mk("pr.cap", an.cap, 0.38, (out) => (capRef.current ? capRef.current.getWorldPosition(out) : out.set(0, -999, 0)), () => !!capRef.current && worldVisible(capRef.current))
+    const exonT = mk("pr.exon", an.exon, 0.95, (out) => out.copy(t.ePos[5]), () => !!exonRef.current && worldVisible(exonRef.current))
+    const tailT = mk(
+      "pr.tail",
+      an.tail,
+      0.7,
+      (out) => out.copy(focusState.current.tailPos),
+      () => !!tailRef.current && worldVisible(tailRef.current) && focusState.current.tailOn,
+    )
+    const adT = mk(
+      "pr.adaptor",
+      an.adaptor,
+      0.4,
+      (out) => (adRefs.current[1] ? adRefs.current[1].getWorldPosition(out) : out.set(0, -999, 0)),
+      () => !!adRefs.current[1] && worldVisible(adRefs.current[1]),
+    )
+    const offs = [
+      registerResolver("pr.cap", () => capT),
+      registerResolver("pr.exon", () => exonT),
+      registerResolver("pr.tail", () => tailT),
+      registerResolver("pr.adaptor", () => adT),
+    ]
+    return () => offs.forEach((off) => off())
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [t])
+
   useFrame((state) => {
     const s = store.get()
     if (s.chapter !== IDX) return
@@ -508,6 +556,8 @@ export function ProcessingScene() {
     if (body) place(an.spl.current, P.copy(body.position).add(L.set(-0.3, 0.64, 0.05)), ph.body > 0.5 && ph.depart < 0.5 && p >= PR.ACTIVATION, 0)
     place(an.intron.current, beads[5], p >= PR.REACTION1 && ph.depart < 0.6, 0.085)
     if (capRef.current) place(an.cap.current, capRef.current.position, p < PR.RECOGNITION || p >= PR.MATURE, 0.16)
+    focusState.current.tailOn = newest >= 0
+    if (newest >= 0) focusState.current.tailPos.copy(tPos[Math.floor(newest / 2)])
     place(an.tail.current, tPos[Math.max(0, newest)], newest >= 3 && p < PR.RECRUIT, 0.12)
     if (pap) place(an.pap.current, pap.position, ph.pap > 0.6, 0.26)
     const ad1 = adRefs.current[1]
