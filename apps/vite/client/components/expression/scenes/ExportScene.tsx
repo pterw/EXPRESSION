@@ -62,7 +62,7 @@ const curv = (r: number) => (-r * r) / (2 * RC)
  * in their own (r, y) plane, so radius = position.x. Hooked first; finish / scattering chain after it.
  */
 const FADE_R0 = 3.6
-const FADE_R1 = R_MAX - 0.05
+const FADE_R1 = R_MAX * 0.95 - 0.05 // reaches 0% about 5% sooner than the rim
 function radialFade<T extends THREE.Material>(material: T, mode: "lathe" | "cap"): T {
   material.transparent = true
   const prev = material.onBeforeCompile
@@ -247,6 +247,33 @@ export function ExportScene() {
     const profile = envelopeProfile(mid)
     const envelope = new THREE.LatheGeometry(profile, 160, PHI_START, PHI_LEN)
     envelope.computeVertexNormals()
+    // The fading envelope is transparent but still writes depth (needed for the opaque centre). Drawn as
+    // one mesh, whichever membrane happened to come first in index order hid the other in the faded band.
+    // Split it into its upper (cytoplasmic) and lower (nuclear) layers, sharing the same vertex data, and
+    // draw the layer farther from the camera first each frame (see useFrame).
+    const envIdx = envelope.index!
+    const envPos = envelope.attributes.position
+    const upperIx: number[] = []
+    const lowerIx: number[] = []
+    for (let i = 0; i < envIdx.count; i += 3) {
+      const a = envIdx.getX(i)
+      const b = envIdx.getX(i + 1)
+      const c = envIdx.getX(i + 2)
+      const cx = (envPos.getX(a) + envPos.getX(b) + envPos.getX(c)) / 3
+      const cy = (envPos.getY(a) + envPos.getY(b) + envPos.getY(c)) / 3
+      const cz = (envPos.getZ(a) + envPos.getZ(b) + envPos.getZ(c)) / 3
+      const list = cy - curv(Math.hypot(cx, cz)) >= 0 ? upperIx : lowerIx
+      list.push(a, b, c)
+    }
+    const envLayer = (ix: number[]) => {
+      const geo = new THREE.BufferGeometry()
+      for (const k of Object.keys(envelope.attributes)) geo.setAttribute(k, envelope.attributes[k])
+      geo.setIndex(ix)
+      geo.computeBoundingSphere()
+      return geo
+    }
+    const envUpper = envLayer(upperIx)
+    const envLower = envLayer(lowerIx)
     const capShape = new THREE.Shape(profile)
     const cap = new THREE.ShapeGeometry(capShape, 4)
 
@@ -271,6 +298,8 @@ export function ExportScene() {
       sPore,
       finalShot,
       envelope,
+      envUpper,
+      envLower,
       cap,
       fg,
       // 5′ cap: a smooth dome leading the message (flattened where it meets the RNA).
@@ -352,6 +381,8 @@ export function ExportScene() {
   const rnaAnchor = useRef<THREE.Object3D>(null)
   const recAnchor = useRef<THREE.Object3D>(null)
   const capAnchor = useRef<THREE.Object3D>(null)
+  const envUpperRef = useRef<THREE.Mesh>(null)
+  const envLowerRef = useRef<THREE.Mesh>(null)
 
   const t = useMemo(
     () => ({
@@ -366,6 +397,15 @@ export function ExportScene() {
   useFrame((state) => {
     const s = store.get()
     if (s.chapter !== IDX) return
+    // Envelope layers: the one on the camera's side draws last, so the far layer is never hidden by it.
+    const eu = envUpperRef.current
+    const el = envLowerRef.current
+    if (eu && el) {
+      const cam = eu.worldToLocal(t.Q.copy(state.camera.position))
+      const above = cam.y > curv(Math.hypot(cam.x, cam.z))
+      eu.renderOrder = above ? 1 : 0
+      el.renderOrder = above ? 0 : 1
+    }
     const rn = rnaRef.current
     const tl = tailRef.current
     if (!rn || !tl) return
@@ -469,7 +509,8 @@ export function ExportScene() {
 
       {/* Nuclear envelope: two bilayers joined in one continuous lip around the pore; cut faces show the cross-section */}
       <group {...h("ex.envelope")}>
-        <mesh geometry={g.envelope} material={m.membrane} />
+        <mesh ref={envLowerRef} geometry={g.envLower} material={m.membrane} />
+        <mesh ref={envUpperRef} geometry={g.envUpper} material={m.membrane} renderOrder={1} />
         <mesh geometry={g.cap} material={m.cut} rotation={[0, capAngle0, 0]} />
         <mesh geometry={g.cap} material={m.cut} rotation={[0, capAngle1, 0]} />
       </group>
