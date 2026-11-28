@@ -5,7 +5,7 @@ import { anchorRef } from "../labels"
 import { store, useXState } from "../store"
 import { clamp01, easeOut, lerp, seg } from "../timeline"
 import { MESSAGE, regionOfBead, TX, txPhase } from "../message"
-import { blobGeometry, cavityShade, cylinderMatrix, disposeResources, fadeMaterial, hotspotHandlers, mat, noise3, noRaycast, rng, roleMat, smoothstep, sphereMatrix, useHighlight, type BlobOptions } from "../three/helpers"
+import { blobGeometry, cavityShade, cylinderMatrix, disposeResources, fadeMaterial, hotspotHandlers, mat, mergeAndDispose, noise3, noRaycast, rng, roleMat, smoothstep, sphereMatrix, useHighlight, type BlobOptions } from "../three/helpers"
 import { meshImplicit, type Prim } from "../three/implicit"
 import { MOLECULAR_COLORS as C, ORGANELLE_COLORS as O, PALETTE_FINISH } from "../three/visuals"
 import { applySurfaceFinish, finishFor } from "../three/surfaceFinish"
@@ -28,8 +28,7 @@ const NUC_OFFSETS = [
   new THREE.Vector3(0.5, -1.6, 0.6),
   new THREE.Vector3(1.2, -1.1, -0.4),
 ]
-const D1 = new THREE.Vector3(-0.3, 1, 0.25).normalize()
-const D2 = new THREE.Vector3(-0.82, 0.38, 0.41).normalize()
+const D2 = new THREE.Vector3(-0.82, 0.36, 0.22).normalize()
 
 /** Pol II runs on this far past the cleavage site before it lets go of the DNA. */
 const CONT_DX = 0.7
@@ -158,23 +157,231 @@ const PURINE = (b: string) => b === "A" || b === "G"
 const BASE_TINT: Record<string, string> = { A: "#1E6E73", T: "#2D5F93", G: "#3C3F86", C: "#145A6E" }
 
 function bubble(dx: number) {
-  const s = clamp01(1 - Math.abs(dx) / 1.15)
+  // Flat open plateau across the ~10-bp DNA–RNA hybrid (|dx| <= 0.65), smoothly re-annealing over [0.65, 1.4].
+  const s = clamp01((1.4 - Math.abs(dx)) / 0.75)
   return s * s * (3 - 2 * s)
 }
 
-/** RNA path measured from the 3′ end at the active site: hybrid → exit channel → trailing strand. */
+/**
+ * RNA path measured from the 3′ end at the active site: hybrid → C1 exit channel → trailing strand.
+ * The exit curve swings forward (+z) while still inside the open bubble window before rising past
+ * Strand A and sweeping up-left, keeping strict clearance from both DNA strands across all p.
+ */
 function rnaPath(s: number, S: THREE.Vector3, out: THREE.Vector3) {
-  if (s <= 0.9) return out.set(S.x - s, S.y, S.z)
-  if (s <= 2.2) {
-    const u = s - 0.9
-    return out.set(S.x - 0.9 + D1.x * u, S.y + D1.y * u, S.z + D1.z * u)
+  if (s <= 0.65) return out.set(S.x - s, S.y, S.z)
+  if (s <= 2.15) {
+    const u = (s - 0.65) / 1.5
+    const o = 1 - u
+    const b0 = o * o * o
+    const b1 = 3 * o * o * u
+    const b2 = 3 * o * u * u
+    const b3 = u * u * u
+    // Relative control points from S: hybrid tip → forward mouth of bubble → above-front → exit mouth.
+    const rx = b0 * -0.65 + b1 * -0.85 + b2 * -0.96 + b3 * -1.38
+    const ry = b0 * 0.0 + b1 * 0.05 + b2 * 0.95 + b3 * 1.32
+    const rz = b0 * 0.0 + b1 * 0.72 + b2 * 0.92 + b3 * 0.98
+    return out.set(S.x + rx, S.y + ry, S.z + rz)
   }
-  const u = s - 2.2
+  const u = s - 2.15
   return out.set(
-    S.x - 0.9 + D1.x * 1.3 + D2.x * u,
-    S.y + D1.y * 1.3 + D2.y * u + 0.12 * Math.sin(u * 2.1),
-    S.z + D1.z * 1.3 + D2.z * u + 0.22 * Math.sin(u * 1.6 + 0.6),
+    S.x - 1.38 + D2.x * u,
+    S.y + 1.32 + D2.y * u + 0.11 * Math.sin(u * 2.1),
+    S.z + 0.98 + D2.z * u + 0.16 * Math.sin(u * 1.6 + 0.6),
   )
+}
+
+interface NucleosomeSpec {
+  center: THREE.Vector3
+  quat: THREE.Quaternion
+}
+
+/**
+ * Builds biologically grounded flanking chromatin for both sides of the active gene:
+ * - Organic 8-subunit histone octamer cores (placed along natural zig-zag linker geometry).
+ * - Continuous double-stranded DNA flowing with exact phase/position continuity from both ends
+ *   of the active gene (x = ±7.055), tapering smoothly into ~1.65 left-handed superhelical turns
+ *   around each nucleosome core, linked to the outer nucleosome by continuous linker DNA.
+ */
+function buildFlankingChromatin() {
+  const TURNS = 1.65
+  const R_SUP = 0.92
+  const H_SUP = 0.28 // half-height of 1.65 gyres along spool axis (pitch ~0.34)
+  const R_CHROM = 0.115 // compact double-helix radius along chromatin wrap
+  const TH0 = 0.15 * Math.PI // 27°: both T_in and T_out progress outward along +eMid (126° V-angle)
+  const TH1 = TH0 - TURNS * Math.PI * 2
+  const Y_UP = new THREE.Vector3(0, 1, 0)
+
+  const nucleosomes: NucleosomeSpec[] = []
+  const strandAGeos: THREE.BufferGeometry[] = []
+  const strandBGeos: THREE.BufferGeometry[] = []
+  const rungGeos: THREE.BufferGeometry[] = []
+
+  const cubic = (p0: THREE.Vector3, p1: THREE.Vector3, p2: THREE.Vector3, p3: THREE.Vector3, t: number) => {
+    const o = 1 - t
+    return new THREE.Vector3()
+      .addScaledVector(p0, o * o * o)
+      .addScaledVector(p1, 3 * o * o * t)
+      .addScaledVector(p2, 3 * o * t * t)
+      .addScaledVector(p3, t * t * t)
+  }
+
+  for (const sgn of [-1, 1] as const) {
+    const xEnd = sgn * ((BP - 1) * SP) / 2
+    const phiEnd = sgn === -1 ? 0 : (BP - 1) * TW
+    const startPt = new THREE.Vector3(xEnd, 0, 0)
+    const startTan = new THREE.Vector3(sgn, 0, 0)
+
+    // Frame for nucleosome k: eMid points outward away from the gene, ePerp upward-tilted, uAxis = eMid × ePerp.
+    const makeCore = (center: THREE.Vector3, eMidIn: THREE.Vector3, ePerpHint: THREE.Vector3) => {
+      const eMid = eMidIn.clone().normalize()
+      const ePerp = ePerpHint.clone().addScaledVector(eMid, -ePerpHint.dot(eMid)).normalize()
+      const uAxis = new THREE.Vector3().crossVectors(eMid, ePerp).normalize()
+      const quat = new THREE.Quaternion().setFromUnitVectors(Y_UP, uAxis)
+      const pt = (t: number) => {
+        const th = lerp(TH0, TH1, t)
+        return center
+          .clone()
+          .addScaledVector(eMid, R_SUP * Math.cos(th))
+          .addScaledVector(ePerp, R_SUP * Math.sin(th))
+          .addScaledVector(uAxis, lerp(-H_SUP, H_SUP, t))
+      }
+      const tan = (t: number) => {
+        const th = lerp(TH0, TH1, t)
+        const dth = -(TURNS * Math.PI * 2)
+        return new THREE.Vector3()
+          .addScaledVector(eMid, -R_SUP * Math.sin(th) * dth)
+          .addScaledVector(ePerp, R_SUP * Math.cos(th) * dth)
+          .addScaledVector(uAxis, 2 * H_SUP)
+          .normalize()
+      }
+      return { center, quat, pt, tan }
+    }
+
+    // Inner nucleosome: sits cleanly below/outside the gene end so entry arcs over its rim without intersecting.
+    const c1 = makeCore(
+      new THREE.Vector3(sgn * 8.55, -0.92, -0.35),
+      new THREE.Vector3(sgn * 0.96, 0.14, -0.24),
+      new THREE.Vector3(0, 0.84, -0.54),
+    )
+    const w1In = c1.pt(0)
+    const t1In = c1.tan(0)
+    const w1Out = c1.pt(1)
+    const t1Out = c1.tan(1)
+
+    // Outer nucleosome: positioned directly downstream along c1's natural exit ray for an authentic zig-zag fiber.
+    const c2Center = w1Out.clone().addScaledVector(t1Out, 2.35).add(new THREE.Vector3(sgn * 0.55, 0.15, -0.55))
+    const c2 = makeCore(
+      c2Center,
+      new THREE.Vector3(sgn * 0.86, 0.35, -0.36),
+      new THREE.Vector3(-sgn * 0.12, 0.72, 0.68),
+    )
+    const w2In = c2.pt(0)
+    const t2In = c2.tan(0)
+    const w2Out = c2.pt(1)
+    const t2Out = c2.tan(1)
+
+    nucleosomes.push({ center: c1.center, quat: c1.quat }, { center: c2.center, quat: c2.quat })
+
+    // Assemble continuous centerline samples: entry linker → N1 (1.65 turns) → inter-linker → N2 (1.65 turns) → tail.
+    const pts: THREE.Vector3[] = []
+    const pushSeg = (list: THREE.Vector3[], skipFirst: boolean) => {
+      for (let i = skipFirst ? 1 : 0; i < list.length; i++) pts.push(list[i])
+    }
+
+    // 1. Entry linker: smooth cubic Bezier from exact DNA end into N1 back gyre.
+    const d1 = startPt.distanceTo(w1In)
+    const entryPts: THREE.Vector3[] = []
+    const nEntry = 22
+    const eP1 = startPt.clone().addScaledVector(startTan, d1 * 0.42)
+    const eP2 = w1In.clone().addScaledVector(t1In, -d1 * 0.36)
+    for (let i = 0; i <= nEntry; i++) entryPts.push(cubic(startPt, eP1, eP2, w1In, i / nEntry))
+    pushSeg(entryPts, false)
+    const entryEndIdx = pts.length - 1
+
+    // 2. Nucleosome 1 wrap (1.65 left-handed turns).
+    const wrap1Pts: THREE.Vector3[] = []
+    for (let i = 0; i <= 68; i++) wrap1Pts.push(c1.pt(i / 68))
+    pushSeg(wrap1Pts, true)
+
+    // 3. Inter-nucleosome linker: smooth cubic Bezier from N1 exit to N2 entry.
+    const d12 = w1Out.distanceTo(w2In)
+    const midPts: THREE.Vector3[] = []
+    const mP1 = w1Out.clone().addScaledVector(t1Out, d12 * 0.38)
+    const mP2 = w2In.clone().addScaledVector(t2In, -d12 * 0.38)
+    for (let i = 0; i <= 24; i++) midPts.push(cubic(w1Out, mP1, mP2, w2In, i / 24))
+    pushSeg(midPts, true)
+
+    // 4. Nucleosome 2 wrap (1.65 left-handed turns).
+    const wrap2Pts: THREE.Vector3[] = []
+    for (let i = 0; i <= 68; i++) wrap2Pts.push(c2.pt(i / 68))
+    pushSeg(wrap2Pts, true)
+
+    // 5. Short trailing linker receding beyond N2.
+    const tailPts: THREE.Vector3[] = []
+    const tailEnd = w2Out.clone().addScaledVector(t2Out, 1.5)
+    for (let i = 0; i <= 10; i++) tailPts.push(w2Out.clone().lerp(tailEnd, i / 10))
+    pushSeg(tailPts, true)
+
+    // Parallel-transport frame starting from exact active-DNA frame (T = (sgn,0,0), N = +Y, B = +Z).
+    const arc: number[] = [0]
+    for (let i = 1; i < pts.length; i++) arc.push(arc[i - 1] + pts[i].distanceTo(pts[i - 1]))
+    const entryLen = arc[entryEndIdx]
+
+    const aPts: THREE.Vector3[] = []
+    const bPts: THREE.Vector3[] = []
+    let prevT = startTan.clone()
+    const curN = new THREE.Vector3(0, 1, 0)
+    const curB = new THREE.Vector3(0, 0, 1)
+    const qStep = new THREE.Quaternion()
+    const curT = new THREE.Vector3()
+
+    for (let i = 0; i < pts.length; i++) {
+      if (i > 0) {
+        if (i < pts.length - 1) curT.subVectors(pts[i + 1], pts[i - 1]).normalize()
+        else curT.subVectors(pts[i], pts[i - 1]).normalize()
+        qStep.setFromUnitVectors(prevT, curT)
+        curN.applyQuaternion(qStep).normalize()
+        curB.applyQuaternion(qStep).normalize()
+        prevT.copy(curT)
+      }
+      // Match exact phase and radius at i = 0 so both strands join beadsA/beadsB with zero seam.
+      const phi = phiEnd + sgn * (arc[i] / SP) * TW
+      const rH = lerp(R, R_CHROM, smoothstep(0, entryLen * 0.92, arc[i]))
+      const cosA = Math.cos(phi)
+      const sinA = Math.sin(phi)
+      const cosB = Math.cos(phi + PHASE)
+      const sinB = Math.sin(phi + PHASE)
+      aPts.push(pts[i].clone().addScaledVector(curN, rH * cosA).addScaledVector(curB, rH * sinA))
+      bPts.push(pts[i].clone().addScaledVector(curN, rH * cosB).addScaledVector(curB, rH * sinB))
+    }
+
+    const tubeSegs = Math.min(260, pts.length + 24)
+    strandAGeos.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(aPts), tubeSegs, 0.056, 8, false))
+    strandBGeos.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(bPts), tubeSegs, 0.056, 8, false))
+
+    // Cross-rungs connecting the two chromatin backbones along linkers and superhelical gyres.
+    const mat4 = new THREE.Matrix4()
+    const baseCyl = new THREE.CylinderGeometry(1, 1, 1, 6, 1)
+    let nextRungArc = SP
+    for (let i = 1; i < pts.length - 1; i++) {
+      if (arc[i] < nextRungArc) continue
+      const step = lerp(SP, 0.24, smoothstep(0, entryLen, arc[i]))
+      nextRungArc = arc[i] + step
+      const cyl = baseCyl.clone()
+      const rad = lerp(0.052, 0.036, smoothstep(0, entryLen, arc[i]))
+      cylinderMatrix(aPts[i], bPts[i], rad, mat4)
+      cyl.applyMatrix4(mat4)
+      rungGeos.push(cyl)
+    }
+    baseCyl.dispose()
+  }
+
+  return {
+    nucleosomes,
+    chromA: mergeAndDispose(strandAGeos),
+    chromB: mergeAndDispose(strandBGeos),
+    chromRungs: mergeAndDispose(rungGeos),
+  }
 }
 
 /** Fine creases + broad lobes; no scattered bumps. */
@@ -290,6 +497,7 @@ function fusedPolGeometry() {
 export function TranscriptionScene() {
   const visible = useXState((s) => s.chapter === IDX)
 
+  const chromatin = useMemo(() => buildFlankingChromatin(), [])
   const g = useMemo(() => {
     const geo = {
       bead: new THREE.SphereGeometry(1, 22, 16),
@@ -301,17 +509,34 @@ export function TranscriptionScene() {
       stalk: blobGeometry(DOMAIN_BLOBS[2]),
       knob: blobGeometry(DOMAIN_BLOBS[3]),
       fused: fusedPolGeometry(),
-      histone: new THREE.CylinderGeometry(0.5, 0.5, 0.55, 48),
-      wrap: new THREE.TorusGeometry(0.6, 0.09, 16, 72),
+      // Organic 8-subunit histone octamer spool (rounded hockey-puck disc with subtle subunit lobing).
+      histone: blobGeometry({
+        detail: 9,
+        scale: [0.76, 0.44, 0.76],
+        amp: 0.07,
+        freq: 2.2,
+        seed: 61,
+        cavity: 1.6,
+        shape: (n) => {
+          const eq = Math.sqrt(n.x * n.x + n.z * n.z)
+          const disc = 1 - 0.14 * Math.pow(Math.abs(n.y), 2.4) + 0.06 * eq * eq
+          const ang = Math.atan2(n.z, n.x)
+          return disc * (1 + 0.045 * Math.cos(4 * ang) * eq)
+        },
+      }),
+      chromA: chromatin.chromA,
+      chromB: chromatin.chromB,
+      chromRungs: chromatin.chromRungs,
       // 5′ cap: same dome as in processing / export (flattened where it meets the RNA).
       capDome: blobGeometry({ detail: 5, scale: [0.13, 0.14, 0.14], amp: 0.04, freq: 2, seed: 44, shape: (n) => (n.x < 0 ? 1 - 0.45 * -n.x : 1) }),
       capEnzyme: blobGeometry({ detail: 7, scale: [0.3, 0.24, 0.27], amp: 0.14, freq: 2.4, seed: 18 }),
     }
     meldDomains([geo.core, geo.jaw, geo.stalk, geo.knob, geo.clamp])
     return geo
-  }, [])
+  }, [chromatin])
   /** One measured profile for every Pol II part (fused size), so the field matches across the joins. */
   const polFinish = useMemo(() => finishFor("RNA polymerase (all parts)", g.fused), [g])
+  const histoneFinish = useMemo(() => finishFor("histone octamer", g.histone), [g])
 
   const m = useMemo(
     () => ({
@@ -359,10 +584,10 @@ export function TranscriptionScene() {
       capEnzyme: roleMat("protein", MESSAGE.colors.capping, { roughness: 0.6 }),
       flash: new THREE.MeshBasicMaterial({ color: "#FFF1C9", transparent: true, opacity: 0, depthWrite: false }),
       nuc: mat("#F3D29E", { roughness: 0.5, emissiveIntensity: 0.05, transparent: true, opacity: 0.9 }),
-      histone: roleMat("protein", "#6E7090", { roughness: 0.8 }),
-      wrap: roleMat("nucleic", C.dna, { roughness: 0.6 }),
+      histone: applySoftScatter(applySurfaceFinish(roleMat("protein", "#767A9A", { roughness: 0.72, vertexColors: true }), histoneFinish, { name: "tx-histone" }), SCATTER),
+      chromRung: roleMat("nucleic", "#245C72", { roughness: 0.52, clearcoat: PALETTE_FINISH.rungCoat, sheen: 0 }),
     }),
-    [polFinish],
+    [polFinish, histoneFinish],
   )
   useEffect(() => () => disposeResources(g), [g])
   useEffect(() => () => disposeResources(m), [m])
@@ -479,8 +704,8 @@ export function TranscriptionScene() {
       A.set(x, R * Math.cos(phi), R * Math.sin(phi))
       B.set(x, R * Math.cos(phi + PHASE), R * Math.sin(phi + PHASE))
       const o = bubble(x - (ex + 0.05)) * openK
-      A.lerp(T.set(x, 0.85, 0.32), o)
-      B.lerp(T.set(x, -0.52, -0.02), o)
+      A.lerp(T.set(x, 0.88, 0.24), o)
+      B.lerp(T.set(x, -0.56, -0.04), o)
       ba.setMatrixAt(i, sphereMatrix(A, 0.1, M))
       bb.setMatrixAt(i, sphereMatrix(B, 0.1, M))
       if (i > 0) {
@@ -656,15 +881,15 @@ export function TranscriptionScene() {
         <instancedMesh ref={rungsB} args={[g.rung, m.rungB, BP]} frustumCulled={false} />
       </group>
 
-      {/* DNA beyond the accessible region stays wound on nucleosomes (connected at the ends) */}
-      {[-1, 1].map((sgn) => (
-        <group key={sgn}>
-          <mesh geometry={g.histone} material={m.histone} position={[sgn * 7.65, 0, 0]} rotation={[0, 0, Math.PI / 2]} raycast={noRaycast} />
-          <mesh geometry={g.wrap} material={m.wrap} position={[sgn * 7.65, 0, 0]} rotation={[0, Math.PI / 2, 0]} raycast={noRaycast} />
-          <mesh geometry={g.histone} material={m.histone} position={[sgn * 8.9, 0.55, -0.7]} rotation={[0.4, 0, Math.PI / 2]} raycast={noRaycast} />
-          <mesh geometry={g.wrap} material={m.wrap} position={[sgn * 8.9, 0.55, -0.7]} rotation={[0.4, Math.PI / 2, 0]} raycast={noRaycast} />
-        </group>
-      ))}
+      {/* Flanking chromatin: continuous double-stranded DNA winding ~1.65 left-handed turns onto histone octamers */}
+      <group raycast={noRaycast}>
+        {chromatin.nucleosomes.map((nuc, idx) => (
+          <mesh key={idx} geometry={g.histone} material={m.histone} position={nuc.center} quaternion={nuc.quat} raycast={noRaycast} />
+        ))}
+        <mesh geometry={g.chromA} material={m.strandA} raycast={noRaycast} />
+        <mesh geometry={g.chromB} material={m.strandB} raycast={noRaycast} />
+        <mesh geometry={g.chromRungs} material={m.chromRung} raycast={noRaycast} />
+      </group>
 
       {/* RNA polymerase II: core with DNA cleft, lower jaw, front clamp, stalk and upper lobe */}
       <group ref={enzRef} position={[EX0, 0.1, 0]} {...h("tx.pol")}>
