@@ -5,7 +5,8 @@ import { anchorRef } from "../labels"
 import { store, useXState } from "../store"
 import { seg } from "../timeline"
 import { MESSAGE, PR, processingPhase } from "../message"
-import { blobGeometry, cylinderMatrix, disposeResources, hotspotHandlers, mat, noRaycast, roleMat, smoothstep, sphereMatrix, useHighlight } from "../three/helpers"
+import { blobGeometry, cavityShade, cylinderMatrix, disposeResources, hotspotHandlers, mat, noise3, noRaycast, roleMat, smoothstep, sphereMatrix, useHighlight } from "../three/helpers"
+import { meshImplicit, smax, type Prim } from "../three/implicit"
 import { MOLECULAR_COLORS as C } from "../three/visuals"
 import { applySurfaceFinish, finishFor } from "../three/surfaceFinish"
 import { applySoftScatter, SCATTER } from "../three/softScatter"
@@ -75,6 +76,80 @@ function catalyticGlowMaterial() {
   })
 }
 
+/**
+ * Sculpted SDF spliceosome body with a true concave front docking cradle (`smax` subtraction)
+ * sized to seat U2 snRNP cleanly without interpenetration or floating gap.
+ */
+function buildSpliceosomeBody() {
+  const sx = 1.06
+  const sy = 0.84
+  const sz = 0.46
+  const ms = Math.min(sx, sy, sz)
+  const ux = 0.05
+  const uy = -0.52
+  const uz = 0.65
+  const usx = 0.39
+  const usy = 0.33
+  const usz = 0.35
+  const ums = Math.min(usx, usy, usz)
+  const prim: Prim = {
+    min: [-sx * 1.2, -sy * 1.2, -sz * 1.2],
+    max: [sx * 1.2, sy * 1.2, sz * 1.2],
+    f: (x, y, z) => {
+      const qx = x / sx
+      const qy = y / sy
+      const qz = z / sz
+      const L = Math.hypot(qx, qy, qz)
+      const nx = L > 1e-6 ? qx / L : 0
+      const ny = L > 1e-6 ? qy / L : 1
+      const nz = L > 1e-6 ? qz / L : 0
+      const r = 1 + 0.1 * noise3(nx * 2, ny * 2, nz * 2, 53)
+      const dBody = (L - r) * ms
+      // Concave front socket cradling U2 snRNP cleanly.
+      const dk = Math.hypot((x - ux) / usx, (y - uy) / usy, (z - uz) / usz)
+      const dSock = (dk - 1) * ums
+      return smax(dBody, -dSock, 0.12)
+    },
+  }
+  return meshImplicit([prim], {
+    voxel: 0.045,
+    color: (p, out) => {
+      const dk = Math.hypot((p.x - ux) / usx, (p.y - uy) / usy, (p.z - uz) / usz)
+      const pocketShade = 1 - 0.18 * (1 - smoothstep(0.95, 1.35, dk))
+      const cav = cavityShade(0.08 * noise3(p.x * 2, p.y * 2, p.z * 2, 53), 1.2) * pocketShade
+      out.setRGB(cav, cav, cav)
+    },
+  })
+}
+
+/**
+ * Sculpted SDF export adaptor with two smooth concave docking saddles (`smax` subtraction):
+ * an underside cradle hugging the mRNA bead (r = 0.10) and an upper-outer socket seating the rose
+ * export receptor flush with zero interpenetration.
+ */
+function buildProcessingAdaptor() {
+  const sx = 0.22
+  const sy = 0.165
+  const sz = 0.175
+  const ms = Math.min(sx, sy, sz)
+  const prim: Prim = {
+    min: [-sx * 1.25, -sy * 1.25, -sz * 1.25],
+    max: [sx * 1.25, sy * 1.25, sz * 1.25],
+    f: (x, y, z) => {
+      const L = Math.hypot(x / sx, y / sy, z / sz)
+      const n = L > 1e-6 ? noise3((x / sx / L) * 2.4, (y / sy / L) * 2.4, (z / sz / L) * 2.4, 47) : 0
+      let d = (L - (1 + 0.08 * n)) * ms
+      // Underside cradle for mRNA exon bead at local [0, -0.21, -0.05] (r = 0.10 + 0.018 clearance).
+      const dRna = Math.hypot(x, y + 0.21, z + 0.05) - 0.118
+      d = smax(d, -dRna, 0.035)
+      // Upper-outer docking socket for export receptor at local [+0.04, +0.315, +0.13].
+      const dRec = (Math.hypot((x - 0.04) / 0.265, (y - 0.315) / 0.215, (z - 0.13) / 0.235) - 1) * 0.215
+      return smax(d, -dRec, 0.045)
+    },
+  }
+  return meshImplicit([prim], { voxel: 0.015 })
+}
+
 export function ProcessingScene() {
   const visible = useXState((s) => s.chapter === IDX)
 
@@ -84,16 +159,8 @@ export function ProcessingScene() {
       link: new THREE.CylinderGeometry(1, 1, 1, 10, 1),
       // 5′ cap: a smooth dome at the front of the message.
       capDome: blobGeometry({ detail: 5, scale: [0.13, 0.14, 0.14], amp: 0.04, freq: 2, seed: 44, shape: (n) => (n.x < 0 ? 1 - 0.45 * -n.x : 1) }),
-      receptor: blobGeometry({ detail: 6, scale: [0.25, 0.19, 0.22], amp: 0.16, freq: 2.6, seed: 41 }),
-      // Export adaptor: sculpted saddle-collar seated tangent on mRNA, lifting the export receptor clear of exon beads.
-      adaptor: blobGeometry({
-        detail: 7,
-        scale: [0.2, 0.18, 0.18],
-        amp: 0.12,
-        freq: 2.5,
-        seed: 47,
-        shape: (n) => 1 - 0.2 * smoothstep(0.25, 0.85, -n.y) * smoothstep(0.1, 0.8, -n.z),
-      }),
+      receptor: blobGeometry({ detail: 7, scale: [0.24, 0.18, 0.2], amp: 0.12, freq: 2.5, seed: 41 }),
+      adaptor: buildProcessingAdaptor(),
       // Poly(A) polymerase: sculpted lower active-site cleft so the growing poly(A) tail emerges cleanly beneath it.
       pap: blobGeometry({
         detail: 8,
@@ -120,16 +187,7 @@ export function ProcessingScene() {
         seed: 52,
         shape: (n) => 1 - 0.26 * smoothstep(0.2, 0.85, n.z) * (1 - smoothstep(0.2, 0.65, Math.abs(n.y))),
       }),
-      // Spliceosome body: sculpted concave front pocket that cradles U2 snRNP and the catalytic intron lariat.
-      body: blobGeometry({
-        detail: 10,
-        scale: [1.04, 0.78, 0.48],
-        amp: 0.13,
-        freq: 2,
-        seed: 53,
-        cavity: 1.4,
-        shape: (n) => 1 - 0.22 * smoothstep(0.15, 0.85, n.z) * (1 - smoothstep(0.28, 0.82, Math.abs(n.y))),
-      }),
+      body: buildSpliceosomeBody(),
     }),
     [],
   )
@@ -333,18 +391,33 @@ export function ProcessingScene() {
     if (u2) {
       u2.position.copy(beads[BRANCH]).add(L.set(0.05, -0.04, -0.39))
       u2.scale.setScalar(Math.max(0.001, ph.u2))
-      m.u2.opacity = ph.u2 * (1 - 0.85 * ph.depart)
-      m.u2.depthWrite = m.u2.opacity > 0.9
+      const u2Op = ph.u2 * (1 - 0.85 * ph.depart)
+      m.u2.opacity = u2Op
+      const trU2 = u2Op < 0.999
+      if (m.u2.transparent !== trU2) {
+        m.u2.transparent = trU2
+        m.u2.needsUpdate = true
+      }
+      m.u2.depthWrite = u2Op > 0.9
       u2.visible = ph.u2 > 0.01 && !gone
     }
     const body = bodyRef.current
     if (body) {
-      // Cradle U2 snugly inside the spliceosome's front pocket while keeping clean clearance behind the RNA plane.
-      body.position.set(Cc.x, Cc.y - 0.05 - Rl * 0.4 * (1 - ph.swing), 0.2 * ph.swing - 0.87)
+      // Cradle U2 inside the SDF-carved front socket of an opaque spliceosome body (depthWrite=true when solid,
+      // preventing any U2 transparency bleed-through) while smoothly aligning X with U2 before lariat swing.
+      const bx = THREE.MathUtils.lerp(beads[BRANCH].x - 0.05, Cc.x, ph.swing)
+      body.position.set(bx, Cc.y - 0.06 - Rl * 0.4 * (1 - ph.swing), 0.2 * ph.swing - 1.04)
       lift(body.position, ph.depart)
       body.scale.setScalar(Math.max(0.001, ph.body * (1 + 0.08 * ph.activate)))
-      body.rotation.set(0, 0, 0.22 * seg(p, 0.24, 0.31))
-      m.splBody.opacity = ph.body * 0.92 * (1 - 0.85 * ph.depart)
+      body.rotation.set(0, 0, 0.12 * seg(p, 0.24, 0.31))
+      const bodyOp = ph.body * (1 - 0.85 * ph.depart)
+      m.splBody.opacity = bodyOp
+      const trB = bodyOp < 0.999
+      if (m.splBody.transparent !== trB) {
+        m.splBody.transparent = trB
+        m.splBody.needsUpdate = true
+      }
+      m.splBody.depthWrite = bodyOp > 0.9
       body.visible = ph.body > 0.01 && !gone
     }
 
@@ -392,22 +465,22 @@ export function ProcessingScene() {
       pap.scale.setScalar(Math.max(0.001, 0.5 + 0.5 * ph.pap))
     }
 
-    // Export: adaptors dock cleanly tangent onto mRNA exon beads; rose export receptors dock onto each adaptor's upper-outer face.
+    // Export: adaptors cradle mRNA exon beads in their sculpted bottom saddle; rose export receptors dock flush into each adaptor's sculpted upper socket.
     REC_BEADS.forEach((_, n) => {
       const ad = adRefs.current[n]
       if (ad) {
         const a = ph.adaptor(n)
         ad.visible = a > 0.01
-        ad.position.copy(rp[n]).add(L.set(-0.07, 0.17, 0.14)).add(P.set(-0.3 * (1 - a), 1.0 * (1 - a), 0.7 * (1 - a)))
+        ad.position.copy(rp[n]).add(L.set(0, 0.21, 0.05)).add(P.set(-0.3 * (1 - a), 1.0 * (1 - a), 0.7 * (1 - a)))
         ad.scale.setScalar(Math.max(0.001, 0.5 + 0.5 * a))
       }
       const rm = recRefs.current[n]
       if (rm) {
         const b = ph.receptor(n)
         rm.visible = b > 0.01
-        rm.position.copy(rp[n]).add(L.set(0.06, 0.35, 0.28)).add(P.set((n - 1) * 0.5 * (1 - b), 1.3 * (1 - b), 0.9 * (1 - b)))
+        rm.position.copy(rp[n]).add(L.set(0.04, 0.525, 0.18)).add(P.set((n - 1) * 0.5 * (1 - b), 1.3 * (1 - b), 0.9 * (1 - b)))
         rm.scale.setScalar(Math.max(0.001, 0.45 + 0.55 * b))
-        rm.rotation.set(n * 1.3 + amb * 0.15, n * 0.7, 0)
+        rm.rotation.set(0.06 * Math.sin(amb * 0.4 + n), 0.16 * (n - 1), 0)
       }
     })
 
