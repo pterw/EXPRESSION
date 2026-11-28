@@ -1,4 +1,4 @@
-import { useEffect, useRef, useSyncExternalStore } from "react"
+import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { Canvas, useThree } from "@react-three/fiber"
 import * as THREE from "three"
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js"
@@ -186,6 +186,13 @@ export default function StageCanvas({ onReady, onLost }: { onReady: () => void; 
   // memoized material and vertex-colour attribute is rebuilt from the swapped palette.
   const palette = useSyncExternalStore(subscribePaletteMode, getPaletteMode, getPaletteMode)
   const ao = useSyncExternalStore(subscribeAOEnabled, getAOEnabled, getAOEnabled)
+  // Lazy-mount each chapter on first visit so initial boot builds only the active scene's geometry.
+  const chapter = useXState((s) => s.chapter)
+  const [visited, setVisited] = useState<number>(() => 1 << chapter)
+  useEffect(() => {
+    setVisited((mask) => mask | (1 << chapter))
+  }, [chapter])
+  const mounted = (idx: number) => ((visited | (1 << chapter)) & (1 << idx)) !== 0
 
   return (
     <Canvas
@@ -217,11 +224,11 @@ export default function StageCanvas({ onReady, onLost }: { onReady: () => void; 
       <CaptureBridge />
       <SceneDirector />
       <group key={palette}>
-        <CellScene />
-        <TranscriptionScene />
-        <ProcessingScene />
-        <ExportScene />
-        <TranslationScene />
+        {mounted(0) && <CellScene />}
+        {mounted(1) && <TranscriptionScene />}
+        {mounted(2) && <ProcessingScene />}
+        {mounted(3) && <ExportScene />}
+        {mounted(4) && <TranslationScene />}
       </group>
       <LabelProjector />
       {/* Task 06 contact shading: mounted only while About → Contact shading is On (no canvas remount). */}

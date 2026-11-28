@@ -77,8 +77,8 @@ export const MEM_SHELL: ShellOptions = {
   seed: 3,
   gapStart: 0.02,
   gapLength: Math.PI / 2 - 0.04,
-  segU: 132,
-  segV: 80,
+  segU: 96,
+  segV: 60,
   shape: (n) => 1 + 0.05 * Math.sin(2.1 * n.x + 0.7) * Math.cos(1.6 * n.z) - 0.035 * n.y * n.y,
 }
 // Reasonable global grid; pores get locally refined patches instead of a denser envelope.
@@ -89,8 +89,8 @@ export const NUC_SHELL: ShellOptions = {
   seed: 5,
   gapStart: 0.08,
   gapLength: Math.PI / 2 - 0.16,
-  segU: 112,
-  segV: 72,
+  segU: 88,
+  segV: 56,
 }
 
 /* ---------- nuclear pores ---------- */
@@ -441,8 +441,8 @@ export function buildCell() {
     (u, v, out) => erMid(remap(u), remap(v), out),
     (u, v) => erProfile(remap(u), remap(v)),
     ER_T,
-    1150,
-    22,
+    520,
+    16,
   )
   // Junction colour: the rough ER takes the outer nuclear membrane's colour where it grows out of the
   // envelope and blends to its own periwinkle along the first ~0.5 rad of the innermost cisterna, so
@@ -475,8 +475,8 @@ export function buildCell() {
 
   // ---- fixed obstacles: nucleus, ER (+ its ribosomes), Golgi, centrosome, featured ribosome, message path
   add("nucleus", N, N, 1.53)
-  for (let i = 0; i <= 520; i++) {
-    const u = i / 520
+  for (let i = 0; i <= 130; i++) {
+    const u = i / 130
     erMid(u, 0.04, A).add(N)
     erMid(u, 0.96, B).add(N)
     add("er", A, B, ER_T * 1.45 + 0.09)
@@ -813,7 +813,7 @@ export function buildCell() {
       }
     }
   }
-  const ser = serNetwork(serPaths, 0.013, 0.03, buds, { roots, from: C.er, to: "#78B6D2", near: 0.06, far: 0.4 })
+  const ser = serNetwork(serPaths, 0.019, 0.03, buds, { roots, from: C.er, to: "#78B6D2", near: 0.06, far: 0.4 })
   const anchorNode = nodes[6]?.find((n) => n) ?? nodes[3]?.find((n) => n) ?? nodes[0]?.find((n) => n)
   const serAnchor = (anchorNode?.p ?? V(-1.2, 0, 2.2)).clone()
 
@@ -907,7 +907,10 @@ export function buildCell() {
       if (strict && turnCount[tk] >= turnQuota[tk]) return null
     } else {
       if (e.s - e.s0 < 0.03 || e.s1 - e.s < 0.03) return null
-      if (strict && faceCount[layer][0] >= quota[layer] && faceCount[layer][1] >= quota[layer]) return null
+      // Cisterna 0's inner face sits right against the nuclear envelope; its quota lives on the outer cytosolic face.
+      const maxOuter = layer === 0 ? quota[layer] : quota[layer]
+      const maxInner = layer === 0 ? 0 : quota[layer]
+      if (strict && faceCount[layer][0] >= maxOuter && faceCount[layer][1] >= maxInner) return null
     }
     const v = 0.12 + r() * 0.76
     erMid(u, v, P)
@@ -926,16 +929,20 @@ export function buildCell() {
     } else {
       if (Nn.x * P.x + Nn.z * P.z < 0) Nn.negate() // Nn now points outwards (away from the nucleus)
       const fc = faceCount[layer]
-      // The side lagging behind its quota is placed first.
-      faceSide = !strict ? (fc[0] <= fc[1] ? 0 : 1) : fc[0] >= quota[layer] ? 1 : fc[1] >= quota[layer] ? 0 : fc[0] <= fc[1] ? 0 : 1
-      if (faceSide === 1) Nn.negate()
+      if (layer === 0) {
+        faceSide = 0
+      } else {
+        // The side lagging behind its quota is placed first.
+        faceSide = !strict ? (fc[0] <= fc[1] ? 0 : 1) : fc[0] >= quota[layer] ? 1 : fc[1] >= quota[layer] ? 0 : fc[0] <= fc[1] ? 0 : 1
+        if (faceSide === 1) Nn.negate()
+      }
     }
     const s = 0.036 + r() * 0.008
     const n = Nn.clone()
     const q = P.clone().addScaledVector(n, ER_T * erProfile(u, v) + s * 1.0).add(N)
     const rq = Math.hypot(q.x - N.x, q.z - N.z)
     if (!turn && ER_LAYERS.some((L, j) => j !== layer && Math.abs(rq - L.R) < ER_T * 1.35 + s + 0.03)) return null
-    if (q.distanceTo(N) < 1.5 + s) return null
+    if (q.distanceTo(N) < 1.48 + s) return null
     if (!riboFree(q) || clearance(q, ["er"]) < s + 0.02) return null
     return { q, s, n, turn, tk, layer, side: faceSide }
   }

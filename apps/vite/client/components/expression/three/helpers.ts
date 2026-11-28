@@ -117,14 +117,20 @@ export function shellPoint(o: ShellOptions, theta: number, phi: number, k: numbe
   return out.set(_sn.x * r * scale[0], _sn.y * r * scale[1], _sn.z * r * scale[2])
 }
 
-function gridIndex(segU: number, segV: number, flip: boolean) {
+function gridIndex(segU: number, segV: number, flip: boolean, poleCap = false) {
   const idx: number[] = []
   for (let u = 0; u < segU; u++) {
     for (let v = 0; v < segV; v++) {
       const a = u * (segV + 1) + v
       const b = a + segV + 1
-      if (flip) idx.push(a, a + 1, b, b, a + 1, b + 1)
-      else idx.push(a, b, a + 1, b, b + 1, a + 1)
+      // On spherical shells, vertices along v = 0 and v = segV collapse to single poles; skip the zero-area cap triangles.
+      if (flip) {
+        if (!poleCap || v > 0) idx.push(a, a + 1, b)
+        if (!poleCap || v < segV - 1) idx.push(b, a + 1, b + 1)
+      } else {
+        if (!poleCap || v > 0) idx.push(a, b, a + 1)
+        if (!poleCap || v < segV - 1) idx.push(b, b + 1, a + 1)
+      }
     }
   }
   return idx
@@ -155,7 +161,7 @@ export function shellGeometry(o: ShellOptions, k = 1, flip = false, cavity = 0) 
   let g: THREE.BufferGeometry = new THREE.BufferGeometry()
   g.setAttribute("position", new THREE.BufferAttribute(pos, 3))
   if (col) g.setAttribute("color", new THREE.BufferAttribute(col, 3))
-  g.setIndex(gridIndex(segU, segV, flip))
+  g.setIndex(gridIndex(segU, segV, flip, true))
   if (gapLength === 0) g = mergeVertices(g, 1e-5) // close the seam on whole shells
   g.computeVertexNormals()
   g.computeBoundingSphere()
@@ -467,8 +473,19 @@ export function useHighlight(
       sid === id && (instanceKey === undefined || inst === instanceKey)
     const on = match(s.hovered, s.hoveredInstance) || match(s.selected, s.selectedInstance)
     const target = base + (on ? amount : 0)
+    let dirty = false
+    for (const m of mats) {
+      if (Math.abs(target - m.emissiveIntensity) > 1e-4) {
+        dirty = true
+        break
+      }
+    }
+    if (!dirty) return
     const k = isCaptureStill() ? 1 : Math.min(1, dt * 10)
-    for (const m of mats) m.emissiveIntensity += (target - m.emissiveIntensity) * k
+    for (const m of mats) {
+      const next = m.emissiveIntensity + (target - m.emissiveIntensity) * k
+      m.emissiveIntensity = Math.abs(target - next) <= 1e-4 ? target : next
+    }
   })
 }
 

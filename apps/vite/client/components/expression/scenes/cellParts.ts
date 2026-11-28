@@ -154,8 +154,8 @@ export function buildEnvelope(
     for (let v = 0; v < segV; v++) {
       const a = u * (segV + 1) + v
       const b = a + segV + 1
-      pushTri(a, b, a + 1)
-      pushTri(b, b + 1, a + 1)
+      if (v > 0) pushTri(a, b, a + 1)
+      if (v < segV - 1) pushTri(b, b + 1, a + 1)
     }
   }
 
@@ -482,7 +482,7 @@ export function buildGolgi() {
     }
   }
 
-  const geos = groups.map((prims) => meshImplicit(prims, { voxel: 0.02, k: 0.026 }))
+  const geos = groups.map((prims) => meshImplicit(prims, { voxel: 0.024, k: 0.026 }))
   const geo = mergeAndDispose(geos)
   geo.computeBoundingSphere()
 
@@ -498,7 +498,7 @@ export function buildGolgi() {
  * clipped per pixel with the same meridian planes as the outer-membrane cut.
  * ===================================================================================== */
 
-export function mitoInnerMembrane(o: ShellOptions, kIn: number, seed: number, colors: { wall: string; crista: string }, voxel = 0.017) {
+export function mitoInnerMembrane(o: ShellOptions, kIn: number, seed: number, colors: { wall: string; crista: string }, voxel = 0.022) {
   const [sx, sy, sz] = o.scale
   const amp = o.amp ?? 0.06
   const freq = o.freq ?? 1.4
