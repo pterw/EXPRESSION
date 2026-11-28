@@ -97,7 +97,7 @@ export function CellScene() {
       // Ribosomes: deep violet (machinery family), dark enough to stand out as dots on the ER.
       ribo: roleMat("protein", "#5D5A9E", { roughness: 0.6, vertexColors: true }),
       // Golgi: warmer rose-mauve, its lumen a deep wine tone.
-      // Task 05 pilot: soft backlit scattering chained after lumen + finish (off by default).
+      // Task 05 pilot: soft backlit scattering chained after lumen + finish (Task 05, default On).
       golgi: applySoftScatter(applySurfaceFinish(lumenMaterial(C.golgi, O.golgiLumen, roleParams("membrane", C.golgi, { roughness: 0.44, clearcoat: 0.22, clearcoatRoughness: 0.3, clippingPlanes: g.golgiClip })), FINISH_M.golgi, { tintAfterLumen: true, name: "golgi" }), SCATTER),
       // Vesicles: thin, glassy membrane bubbles (Golgi family) with visible cargo inside.
       vesicle: mat("#D6A8C2", { roughness: 0.15, clearcoat: 1, clearcoatRoughness: 0.08, transparent: true, opacity: 0.5, depthWrite: false }),
@@ -314,7 +314,10 @@ export function CellScene() {
       cutRef.current?.children.forEach((o) => {
         const mesh = o as THREE.Mesh
         o.renderOrder = blending ? (mesh.material === m.memInner ? 3 : 4) : 0
+        // Contact-shading protection hands over gradually (1 at rest, so end states are unchanged).
+        o.userData.aoMaskWeight = 1 - t * t
       })
+      if (wholeRef.current) wholeRef.current.userData.aoMaskWeight = 1 - (1 - t) * (1 - t)
       m.memWhole.opacity = WHOLE_OPACITY * t
     }
     if (s.chapter !== IDX) return

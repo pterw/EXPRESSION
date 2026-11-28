@@ -14,9 +14,9 @@ export function Header() {
   const palette = useSyncExternalStore(subscribePaletteMode, getPaletteMode, getPaletteMode)
   // Task 03 pilot comparison (temporary).
   const finish = useSyncExternalStore(subscribeSurfaceFinishEnabled, finishLevel, finishLevel)
-  // Task 05 experiment (temporary, default Off).
+  // Task 05 experiment (temporary, default On).
   const scatter = useSyncExternalStore(subscribeSoftScatterEnabled, getSoftScatterEnabled, getSoftScatterEnabled)
-  // Task 06 experiment (temporary, default Off). Eligible only in Translation → Overview.
+  // Task 06 experiment (temporary, default Global). Eligible only in Translation → Overview.
   const aoMode = useSyncExternalStore(subscribeAOEnabled, getAOMode, getAOMode)
   const aoSupported = useSyncExternalStore(subscribeAOEnabled, getAOSupported, getAOSupported)
   const aoActive = useSyncExternalStore(subscribeAOEnabled, getAOActive, getAOActive)

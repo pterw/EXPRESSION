@@ -95,13 +95,13 @@ export function subscribeSurfaceFinishEnabled(listener: () => void): () => void 
 
 /*
  * Soft scattering experiment (Task 05): About → Soft scattering Off/On. One shared 0/1 uniform
- * (three/softScatter.ts); default OFF for A/B; ?xp-scatter=1 starts On; the live control wins.
+ * (three/softScatter.ts); default ON (approved); ?xp-scatter=0 starts Off for A/B; the live control wins.
  */
 let scatter = (() => {
   try {
-    return typeof window !== "undefined" && new URLSearchParams(window.location.search).get("xp-scatter") === "1"
+    return !(typeof window !== "undefined" && new URLSearchParams(window.location.search).get("xp-scatter") === "0")
   } catch {
-    return false
+    return true
   }
 })()
 const scatterListeners = new Set<() => void>()
@@ -119,8 +119,8 @@ export function subscribeSoftScatterEnabled(listener: () => void): () => void {
 }
 
 /*
- * Contact shading experiment (Task 06): About → Contact shading Off/On. Default OFF; the older
- * ?xp-ao=1 flag starts it On (compatibility); the live control wins. "supported" turns false for the
+ * Contact shading experiment (Task 06): About → Contact shading Off/Translation/Global. Default GLOBAL
+ * (approved); ?xp-ao=0 starts Off, ?xp-ao=1 starts Translation; the live control wins. "supported" turns false for the
  * session if the GTAO setup / render fails (the ordinary renderer is restored). "active" reports
  * whether AO is actually being applied this moment (eligible view + fully opaque frame).
  */
@@ -132,9 +132,9 @@ export type AOMode = "off" | "translation" | "global"
 let aoMode: AOMode = (() => {
   try {
     const v = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("xp-ao") : null
-    return v === "global" ? "global" : v === "1" ? "translation" : "off"
+    return v === "0" || v === "off" ? "off" : v === "1" || v === "translation" ? "translation" : "global"
   } catch {
-    return "off"
+    return "global"
   }
 })()
 let aoSupported = true

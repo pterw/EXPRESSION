@@ -75,6 +75,31 @@ function skipsAO(o: THREE.Object3D) {
   return list.some((x) => x.transparent && hasColour(x) && x.opacity > 0.01)
 }
 
+/** Protection-mask writer: per-object weight (set in onBeforeRender), max-blended; instancing-aware. */
+function maskMaterial() {
+  return new THREE.ShaderMaterial({
+    uniforms: { uWeight: { value: 1 } },
+    vertexShader: /* glsl */ `
+      #include <common>
+      #include <batching_pars_vertex>
+      void main() {
+        #include <batching_vertex>
+        #include <begin_vertex>
+        #include <project_vertex>
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uWeight;
+      void main() { gl_FragColor = vec4(vec3(uWeight), 1.0); }`,
+    depthTest: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    transparent: true,
+    blending: THREE.CustomBlending,
+    blendEquation: THREE.MaxEquation,
+    blendEquationAlpha: THREE.MaxEquation,
+  })
+}
+
 /** GTAO blend with a protection mask: final = mix(1, ao, intensity · (1 − mask)). Same blend state as r170. */
 function maskedBlendMaterial() {
   return new THREE.ShaderMaterial({
@@ -143,7 +168,7 @@ type Bundle = {
   output: OutputPass
   rt: THREE.WebGLRenderTarget
   maskRT: THREE.WebGLRenderTarget
-  maskMat: THREE.MeshBasicMaterial
+  maskMat: THREE.ShaderMaterial
   blendMat: THREE.ShaderMaterial
 }
 
@@ -216,9 +241,14 @@ export function AOComposer() {
       // Protection mask at AO resolution, depth-tested against the opaque G-buffer depth (shared), so
       // translucent surfaces hidden behind opaque parts do not cancel the AO on those parts.
       const maskRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.UnsignedByteType, depthBuffer: true })
-      const maskMat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, toneMapped: false, depthTest: true, depthWrite: false, side: THREE.DoubleSide })
+      // Protection mask is WEIGHTED: each protected mesh writes userData.aoMaskWeight (default 1) and
+      // overlaps keep the max, so a surface that fades in / out (e.g. the cell's Cutaway ↔ Whole
+      // crossfade) hands the protection over gradually instead of popping AO on / off. Weight 1 = the
+      // previous binary white mask, so resting frames are unchanged.
+      const maskMat = maskMaterial()
       const blendMat = maskedBlendMaterial()
       const maskVis = new Map<THREE.Object3D, boolean>()
+      const maskHooks = new Map<THREE.Object3D, THREE.Object3D["onBeforeRender"]>()
       const clear = new THREE.Color()
       const renderMask = (renderer: THREE.WebGLRenderer) => {
         const clearAlpha = renderer.getClearAlpha()
@@ -229,7 +259,17 @@ export function AOComposer() {
           const drawable = (o as THREE.Mesh).isMesh || (o as THREE.Points).isPoints || (o as THREE.Line).isLine || (o as THREE.Sprite).isSprite
           if (!drawable) return
           maskVis.set(o, o.visible)
-          if (!(o as THREE.Mesh).isMesh || !skipsAO(o)) o.visible = false
+          if (!(o as THREE.Mesh).isMesh || !skipsAO(o)) {
+            o.visible = false
+            return
+          }
+          const w = (o.userData as { aoMaskWeight?: number }).aoMaskWeight
+          const weight = typeof w === "number" && Number.isFinite(w) ? Math.min(1, Math.max(0, w)) : 1
+          maskHooks.set(o, o.onBeforeRender)
+          o.onBeforeRender = () => {
+            maskMat.uniforms.uWeight.value = weight
+            maskMat.uniformsNeedUpdate = true
+          }
         })
         try {
           renderer.setRenderTarget(maskRT)
@@ -244,6 +284,10 @@ export function AOComposer() {
             o.visible = v
           })
           maskVis.clear()
+          maskHooks.forEach((fn, o) => {
+            o.onBeforeRender = fn
+          })
+          maskHooks.clear()
           renderer.autoClear = autoClear
           renderer.setClearColor(clear, clearAlpha)
         }
