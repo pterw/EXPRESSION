@@ -408,22 +408,63 @@ const DOMAIN_BLOBS: BlobOptions[] = [
   { detail: 8, scale: [0.55, 0.5, 0.55], amp: 0.16, freq: 2.5, seed: 15, cavity: 1.6 },
   {
     detail: 12,
-    scale: [1.32, 1.06, 0.56],
-    amp: 0.12,
-    freq: 2.1,
+    scale: [1.3, 1.04, 0.48],
+    amp: 0.11,
+    freq: 2.0,
     seed: 13,
     cavity: 1.7,
-    // Sculpt posterior-bottom jaw hinge and upper-back arch so the front clamp physically embraces
-    // Pol II's core and jaw from top-down and underside views while leaving the DNA/RNA channel open.
+    // Hollow the posterior midline slightly so the front shield clears the open DNA bubble.
     shape: (n) => {
       const back = smoothstep(0.05, 0.8, -n.z)
-      const jawBridge = back * smoothstep(0.25, 0.85, -n.y) * (1 - smoothstep(0.45, 0.92, Math.abs(n.x)))
-      const topArch = back * smoothstep(0.35, 0.88, n.y) * (1 - smoothstep(0.5, 0.92, Math.abs(n.x)))
-      const cleftHollow = back * (1 - smoothstep(0.18, 0.55, Math.abs(n.y)))
-      return (1 - 0.16 * cleftHollow + 0.48 * jawBridge + 0.42 * topArch) * crease(n)
+      const cleftHollow = back * (1 - smoothstep(0.2, 0.58, Math.abs(n.y)))
+      return (1 - 0.14 * cleftHollow) * crease(n)
     },
   },
 ]
+
+/**
+ * Smooth-unioned Pol II front clamp in clamp-local coordinates: combines the front shield with an
+ * upper crown hinge arch (vaulting cleanly over coding strand A into Pol II Core) and a lower jaw
+ * bridge (anchoring cleanly into the lower Jaw while clearing template strand B and incoming NTPs).
+ * Stays a single separate mesh so Reveal still fades the entire clamp to expose the active cleft.
+ */
+function clampPolGeometry() {
+  const shield = blobField(DOMAIN_BLOBS[4], [0, 0, 0])
+  const crownArch = blobField(
+    { detail: 8, scale: [0.68, 0.28, 0.82], amp: 0.08, freq: 2.2, seed: 31, cavity: 1.4, shape: (n) => crease(n, 0.7) },
+    [0.18, 1.02, -0.76],
+  )
+  const jawBridge = blobField(
+    { detail: 8, scale: [0.76, 0.32, 0.54], amp: 0.08, freq: 2.1, seed: 37, cavity: 1.4, shape: (n) => crease(n, 0.7) },
+    [-0.14, -1.04, -0.34],
+  )
+  const parts = [
+    { f: shield, cav: DOMAIN_BLOBS[4].cavity ?? 1.7 },
+    { f: crownArch, cav: 1.4 },
+    { f: jawBridge, cav: 1.4 },
+  ]
+  const tmp = { r: 1 }
+  return meshImplicit(
+    parts.map((p) => p.f.prim),
+    {
+      voxel: 0.05,
+      k: 0.28,
+      color: (p, out) => {
+        let cavSum = 0
+        let wsum = 0
+        for (let i = 0; i < parts.length; i++) {
+          const d = parts[i].f.eval(p.x, p.y, p.z, tmp)
+          const t = Math.max(0, d) / 0.12
+          const w = 1 / (1 + t * t)
+          cavSum += cavityShade(tmp.r - 1, parts[i].cav) * w
+          wsum += w
+        }
+        const c = cavSum / wsum
+        out.setRGB(c, c, c)
+      },
+    },
+  )
+}
 
 /**
  * Field of one domain blob placed at its rest position (enzyme space): the same radial function as
@@ -514,7 +555,7 @@ export function TranscriptionScene() {
       // Pol II domains (assembly) + the fused, filleted unit shown once assembled.
       core: blobGeometry(DOMAIN_BLOBS[0]),
       jaw: blobGeometry(DOMAIN_BLOBS[1]),
-      clamp: blobGeometry(DOMAIN_BLOBS[4]),
+      clamp: clampPolGeometry(),
       stalk: blobGeometry(DOMAIN_BLOBS[2]),
       knob: blobGeometry(DOMAIN_BLOBS[3]),
       fused: fusedPolGeometry(),
