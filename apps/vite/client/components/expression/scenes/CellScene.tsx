@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react"
-import { useFrame, type ThreeEvent } from "@react-three/fiber"
+import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber"
 import * as THREE from "three"
 import { anchorRef, occluderRef, registerResolver, worldVisible, type Target } from "../labels"
 import { actions, store, useXState } from "../store"
@@ -11,7 +11,7 @@ import { applySoftScatter, SCATTER } from "../three/softScatter"
 import { isCaptureStill } from "../three/capture"
 import { cellTravel, setCellFollow } from "../message"
 import { buildCell, CENT, F, G, G_ROT, GOLGI_LIGHT, GOLGI_SCALE, MEM_SHELL, MITO, MITO_K, MITO_SWAY, N, NUC_SHELL, PORE_PICK, TRAD, TSEG } from "./cellBuild"
-import { nearFade } from "./cellParts"
+import { createMembraneTextures, nearFade } from "./cellParts"
 
 const IDX = 0
 const bell = (p: number, a: number, b: number) => Math.sin(Math.PI * seg(p, a, b))
@@ -173,6 +173,7 @@ function translucentPeroxiMaterial(color: string) {
 }
 
 export function CellScene() {
+  const gl = useThree((s) => s.gl)
   const visible = useXState((s) => s.chapter === IDX)
   const whole = useXState((s) => s.views[IDX] === "b")
   const cytoOn = useXState((s) => s.cytoskeleton)
@@ -227,8 +228,11 @@ export function CellScene() {
   // World-space copies of each mitochondrion's cut planes (updated every frame as they sway).
   const mitoClip = useMemo(() => g.mito.map((mi) => mi.planes.map((p) => p.clone())), [g])
 
-  const m = useMemo(
-    () => ({
+  const m = useMemo(() => {
+    const aniso = Math.min(4, gl.capabilities.getMaxAnisotropy())
+    const erTex = createMembraneTextures(31, aniso)
+    const golgiTex = createMembraneTextures(79, aniso)
+    return {
       // Cutaway membrane: only the patch right in front of a very close camera fades (see nearFade).
       // Optical roles (helpers.ROLE): membranes keep a soft wet coat, protein machinery is matte, the
       // cutaway shell no longer reads as glazed plastic (was clearcoat 0.85 / roughness 0.3).
@@ -268,24 +272,22 @@ export function CellScene() {
       nucleolus: applySurfaceFinish(roleMat("protein", "#5B6788", { roughness: 0.72 }), FINISH_M.nucleolus, { name: "nucleolus" }),
       // Chromatin: euchromatin (sea-glass turquoise) → heterochromatin (deep cerulean-teal) vertex-coloured loops.
       chromatin: roleMat("nucleic", "#ffffff", { roughness: 0.44, clearcoat: PALETTE_FINISH.chromatinCoat, vertexColors: true, emissive: "#6BC7C9" }),
-      // Rough ER: periwinkle membrane, deeper lumen where the top slice opens it.
-      // Rough ER: periwinkle sheets (no reveal cut; the folded margins show the thin lumen).
-      // Finish tint goes after the lumen write (tintAfterLumen), so both faces get the same field.
+      // Rough ER: periwinkle sheets sharing a continuous lipid-membrane texture set with Smooth ER.
       // Junction match: vertex-coloured (envelope colour at the root → ER periwinkle, see cellBuild) with the
       // envelope's roughness / clearcoat, so the ER and the outer nuclear membrane read as one membrane.
       er: applySoftScatter(
         applySurfaceFinish(
-          lumenMaterial("#ffffff", "#3E5578", roleParams("membrane", "#ffffff", { roughness: 0.52, clearcoat: 0.12, vertexColors: true, emissive: C.er })),
+          lumenMaterial("#ffffff", "#3E5578", roleParams("membrane", "#ffffff", { roughness: 0.52, clearcoat: 0.14, vertexColors: true, emissive: C.er, map: erTex.map, roughnessMap: erTex.roughnessMap, bumpMap: erTex.bumpMap, bumpScale: 0.008 })),
           FINISH_M.er,
           { tintAfterLumen: true, name: "rough-er" },
         ),
         SCATTER,
       ),
-      // Smooth ER: same membrane family, shifted towards cyan so the tubular network reads apart.
-      // Vertex-coloured: rough-ER periwinkle at the sheet margin blending into SER cyan (no colour seam).
+      // Smooth ER: shares the ER lipid-membrane texture family for a continuous sheet → tubule transition,
+      // with soft velvety clearcoat and vertex-coloured rough-ER periwinkle → SER sea-glass cyan blend.
       ser: applySoftScatter(
         applySurfaceFinish(
-          roleMat("membrane", "#ffffff", { roughness: 0.46, clearcoat: 0.18, vertexColors: true, emissive: "#78B6D2", sheenColor: new THREE.Color("#78B6D2") }),
+          roleMat("membrane", "#ffffff", { roughness: 0.45, clearcoat: 0.2, clearcoatRoughness: 0.34, vertexColors: true, emissive: "#78B6D2", sheenColor: new THREE.Color("#88CBD6"), map: erTex.map, roughnessMap: erTex.roughnessMap, bumpMap: erTex.bumpMap, bumpScale: 0.009 }),
           FINISH_M.er,
           { name: "smooth-er" },
         ),
@@ -293,10 +295,10 @@ export function CellScene() {
       ),
       // Ribosomes: deep violet (machinery family), dark enough to stand out as dots on the ER.
       ribo: roleMat("protein", "#5D5A9E", { roughness: 0.6, vertexColors: true }),
-      // Golgi: subtle cis→trans vertex-colour maturation gradient (plum-mauve → rose-mauve), deep wine lumen.
+      // Golgi: subtle cis→trans vertex-colour maturation + cleft/rim shading with dedicated organic lipid-membrane textures.
       golgi: applySoftScatter(
         applySurfaceFinish(
-          lumenMaterial("#ffffff", O.golgiLumen, roleParams("membrane", "#ffffff", { roughness: 0.44, clearcoat: 0.22, clearcoatRoughness: 0.3, vertexColors: true, emissive: C.golgi, sheenColor: new THREE.Color(C.golgi), clippingPlanes: g.golgiClip })),
+          lumenMaterial("#ffffff", O.golgiLumen, roleParams("membrane", "#ffffff", { roughness: 0.44, clearcoat: 0.22, clearcoatRoughness: 0.3, vertexColors: true, emissive: C.golgi, sheenColor: new THREE.Color(C.golgi), map: golgiTex.map, roughnessMap: golgiTex.roughnessMap, bumpMap: golgiTex.bumpMap, bumpScale: 0.009, clippingPlanes: g.golgiClip })),
           FINISH_M.golgi,
           { tintAfterLumen: true, name: "golgi" },
         ),
@@ -339,9 +341,8 @@ export function CellScene() {
       rna: roleMat("nucleic", C.rna, { roughness: 0.45, emissiveIntensity: 0.08 }),
       // Selection halo for small instanced structures (design-system primary teal).
       sel: new THREE.MeshBasicMaterial({ color: "#78D9D0", transparent: true, opacity: 0.55, side: THREE.BackSide, depthWrite: false }),
-    }),
-    [g, mitoClip, uViewMix, uCytoGrow],
-  )
+    }
+  }, [g, gl, mitoClip, uViewMix, uCytoGrow])
   useEffect(() => () => disposeResources(g), [g])
   useEffect(() => () => disposeResources(m), [m])
 

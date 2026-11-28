@@ -9,6 +9,153 @@ type V3 = THREE.Vector3
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
 const TAU = Math.PI * 2
 
+/**
+ * Generates distortion-free triplanar UVs on an indexed BufferGeometry (such as implicit-surface
+ * or pillow-sheet organelle meshes) by assigning each triangle to its dominant normal axis and
+ * duplicating only vertices shared across axis seams, preserving all original smooth normals and
+ * vertex colours.
+ */
+export function applyTriplanarUVs(geo: THREE.BufferGeometry, scale = 1): THREE.BufferGeometry {
+  const index = geo.index
+  const pos = geo.attributes.position as THREE.BufferAttribute
+  const nor = geo.attributes.normal as THREE.BufferAttribute
+  const col = geo.attributes.color as THREE.BufferAttribute | undefined
+  if (!index || !pos || !nor) return geo
+
+  const outPos: number[] = []
+  const outNor: number[] = []
+  const outCol: number[] | null = col ? [] : null
+  const outUv: number[] = []
+  const outIdx: number[] = []
+  // Map (origVertex * 3 + axis) -> new vertex index so vertices stay shared within each axis chart.
+  const remap = new Map<number, number>()
+
+  const emit = (vi: number, axis: number) => {
+    const k = vi * 3 + axis
+    const hit = remap.get(k)
+    if (hit !== undefined) return hit
+    const ni = outPos.length / 3
+    const x = pos.getX(vi)
+    const y = pos.getY(vi)
+    const z = pos.getZ(vi)
+    outPos.push(x, y, z)
+    outNor.push(nor.getX(vi), nor.getY(vi), nor.getZ(vi))
+    if (outCol && col) outCol.push(col.getX(vi), col.getY(vi), col.getZ(vi))
+    if (axis === 0) outUv.push(z * scale, y * scale)
+    else if (axis === 1) outUv.push(x * scale, z * scale)
+    else outUv.push(x * scale, y * scale)
+    remap.set(k, ni)
+    return ni
+  }
+
+  for (let i = 0; i < index.count; i += 3) {
+    const a = index.getX(i)
+    const b = index.getX(i + 1)
+    const c = index.getX(i + 2)
+    const nx = Math.abs(nor.getX(a) + nor.getX(b) + nor.getX(c))
+    const ny = Math.abs(nor.getY(a) + nor.getY(b) + nor.getY(c))
+    const nz = Math.abs(nor.getZ(a) + nor.getZ(b) + nor.getZ(c))
+    const axis = nx >= ny && nx >= nz ? 0 : ny >= nz ? 1 : 2
+    outIdx.push(emit(a, axis), emit(b, axis), emit(c, axis))
+  }
+
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(outPos, 3))
+  geo.setAttribute("normal", new THREE.Float32BufferAttribute(outNor, 3))
+  if (outCol) geo.setAttribute("color", new THREE.Float32BufferAttribute(outCol, 3))
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(outUv, 2))
+  geo.setIndex(outIdx)
+  geo.computeBoundingSphere()
+  return geo
+}
+
+/** Smooth periodic 2D value noise (tileable over [0, period)) for procedural lipid-membrane textures. */
+function tileNoise2(x: number, y: number, period: number, seed: number) {
+  const xi = Math.floor(x)
+  const yi = Math.floor(y)
+  const xf = x - xi
+  const yf = y - yi
+  const u = xf * xf * (3 - 2 * xf)
+  const v = yf * yf * (3 - 2 * yf)
+  const hash = (ix: number, iy: number) => {
+    const px = ((ix % period) + period) % period
+    const py = ((iy % period) + period) % period
+    let h = Math.imul(px * 374761393 + py * 668265263 + seed * 1442695041, 1274126177)
+    h = Math.imul(h ^ (h >>> 13), 1274126177)
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967295
+  }
+  const a = hash(xi, yi)
+  const b = hash(xi + 1, yi)
+  const c = hash(xi, yi + 1)
+  const d = hash(xi + 1, yi + 1)
+  return (a + (b - a) * u) * (1 - v) + (c + (d - c) * u) * v
+}
+
+/**
+ * Deterministic tileable biological lipid-membrane PBR texture set:
+ * - `map` (`SRGBColorSpace`): subtle organic lipid-domain luminance/hue variation around white
+ *   (preserves vertex-coloured maturation & junction gradients).
+ * - `roughnessMap` (`NoColorSpace`): velvety lipid-raft micro-sheen variation.
+ * - `bumpMap` (`NoColorSpace`): fine multi-octave membrane dimpling relief.
+ * Callers own the returned textures and dispose them with their materials (`disposeResources`).
+ */
+export function createMembraneTextures(seed: number, anisotropy = 4, size = 256) {
+  const colorData = new Uint8Array(size * size * 4)
+  const roughData = new Uint8Array(size * size * 4)
+  const bumpData = new Uint8Array(size * size * 4)
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const u = x / size
+      const v = y / size
+      // 3-octave tileable organic fBm + gentle lipid-raft cellular mottling
+      const n1 = tileNoise2(u * 6, v * 6, 6, seed + 11)
+      const n2 = tileNoise2(u * 14, v * 14, 14, seed + 37)
+      const n3 = tileNoise2(u * 30, v * 30, 30, seed + 73)
+      const fbm = n1 * 0.56 + n2 * 0.3 + n3 * 0.14
+      const fine = n2 * 0.45 + n3 * 0.55
+
+      const idx = (y * size + x) * 4
+      // Subtle ±7% organic luminance modulation near white so vertex colours stay faithful.
+      const lum = Math.round(THREE.MathUtils.clamp((0.93 + 0.12 * fbm) * 255, 224, 255))
+      const warm = Math.round(THREE.MathUtils.clamp((0.92 + 0.13 * (fbm * 0.8 + n1 * 0.2)) * 255, 222, 255))
+      const cool = Math.round(THREE.MathUtils.clamp((0.94 + 0.11 * (fbm * 0.8 + (1 - n1) * 0.2)) * 255, 226, 255))
+      colorData[idx] = warm
+      colorData[idx + 1] = lum
+      colorData[idx + 2] = cool
+      colorData[idx + 3] = 255
+
+      // Scalar roughness multiplier in [0.76, 1.00] (soft satin ridges, velvetier troughs).
+      const rough = Math.round(THREE.MathUtils.clamp((0.76 + 0.24 * (1 - fbm * 0.7 - fine * 0.3)) * 255, 185, 255))
+      roughData[idx] = roughData[idx + 1] = roughData[idx + 2] = rough
+      roughData[idx + 3] = 255
+
+      // Multi-octave height field for delicate membrane micro-relief.
+      const bump = Math.round(THREE.MathUtils.clamp((fbm * 0.65 + fine * 0.35) * 255, 0, 255))
+      bumpData[idx] = bumpData[idx + 1] = bumpData[idx + 2] = bump
+      bumpData[idx + 3] = 255
+    }
+  }
+
+  const setup = (data: Uint8Array<ArrayBuffer>, isColor: boolean) => {
+    const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat)
+    tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace
+    tex.wrapS = THREE.RepeatWrapping
+    tex.wrapT = THREE.RepeatWrapping
+    tex.generateMipmaps = true
+    tex.minFilter = THREE.LinearMipmapLinearFilter
+    tex.magFilter = THREE.LinearFilter
+    tex.anisotropy = Math.max(1, anisotropy)
+    tex.needsUpdate = true
+    return tex
+  }
+
+  return {
+    map: setup(colorData, true),
+    roughnessMap: setup(roughData, false),
+    bumpMap: setup(bumpData, false),
+  }
+}
+
 /* =====================================================================================
  * Nuclear envelope: two leaflets on one global grid, opened at every pore. Around each opening a
  * locally refined patch carries the outer leaflet over a curved fusion rim into the inner leaflet,
@@ -513,6 +660,7 @@ export function buildGolgi() {
       out.copy(cCis).lerp(cTrans, smoothstep(-0.45, 0.52, p.y))
     },
   })
+  applyTriplanarUVs(geo, 1.8)
   geo.computeBoundingSphere()
 
   // Free carriers seated cleanly beyond the cis & trans budding zones (no collision with ER or attached buds).
@@ -728,7 +876,7 @@ export function serNetwork(
   }
   const cFrom = new THREE.Color(tint?.from ?? "#ffffff")
   const cTo = new THREE.Color(tint?.to ?? "#ffffff")
-  return meshImplicit(prims, {
+  const geo = meshImplicit(prims, {
     voxel,
     k,
     color: tint
@@ -739,4 +887,5 @@ export function serNetwork(
       }
       : undefined,
   })
+  return applyTriplanarUVs(geo, 0.9)
 }

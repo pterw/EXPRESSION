@@ -18,7 +18,7 @@ import {
 } from "../three/helpers"
 import { MOLECULAR_COLORS as C } from "../three/visuals"
 import { PRESETS } from "../SceneDirector"
-import { buildEnvelope, buildGolgi, mitoInnerMembrane, poreScaffoldGeometry, serNetwork } from "./cellParts"
+import { applyTriplanarUVs, buildEnvelope, buildGolgi, mitoInnerMembrane, poreScaffoldGeometry, serNetwork } from "./cellParts"
 import { firstHit, geoStats, isDev, logAudit } from "../three/geometryAudit"
 
 type V3 = THREE.Vector3
@@ -511,6 +511,7 @@ export function buildCell() {
     }
     nor.needsUpdate = true
     er.setAttribute("color", new THREE.BufferAttribute(col, 3))
+    applyTriplanarUVs(er, 0.9)
   }
   const A = V()
   const B = V()
