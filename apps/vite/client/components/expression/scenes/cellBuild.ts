@@ -228,6 +228,9 @@ const ER_BURY = 0.029
 /** Thickness factor of the buried end: thin enough to sit wholly between the two nuclear leaflets. */
 const ER_BURY_T = 0.6
 
+/** Cap (× sheet thickness) of the flared root where the rough ER grows out of the nuclear envelope. */
+const ER_FILLET_MAX = 2.2
+
 export function erMid(u: number, v: number, out: V3) {
   const e = erPath(u)
   const a = e.a
@@ -270,12 +273,21 @@ export function erProfile(u: number, v: number) {
     erMid(u, v, _pm)
     const lift = Math.hypot(_pm.x, _pm.z) - nucOuterR(Math.atan2(_pm.z, _pm.x), _pm.y)
     const need = (lift + 0.012) / ER_T // inner face 0.012 under the outer membrane
-    const fade = 1 - smoothstep(0.04, 0.16, lift)
+    // Smooth root (revised): the fillet used to grow to ~6× the sheet thickness and then drop out over a
+    // narrow lift band (0.04–0.16), which left a squared slab with a ledge beside the envelope. Now its
+    // thickness is soft-capped at ER_FILLET_MAX ×, it fades over a wide lift band AND along the path
+    // (reaching zero, with zero slope, exactly where this block ends), and it is joined to the sheet with
+    // a smooth max, so the sheet flares gently out of the outer nuclear membrane with no crease or step.
+    const needC = ER_FILLET_MAX * (1 - Math.exp(-need / ER_FILLET_MAX))
+    const fade = (1 - smoothstep(0.02, 0.24, lift)) * (1 - smoothstep(0.06, ER_ATTACH + 0.05, s))
     // The fillet keeps the sheet's rounded top / bottom margins (closing to zero at v = 0 / 1), so the
     // emerging stretch stays a sealed sac with no open notch at its edges.
     const mv = Math.max(0, 1 - dv)
     const edgeV = Math.sqrt(Math.max(0, 1 - mv * mv))
-    prof = Math.max(prof, need * fade * edgeV)
+    const fil = needC * fade * edgeV
+    // Smooth max; its blend width closes to zero at the sheet margins and at the end of this block.
+    const k = 0.45 * fade * edgeV
+    prof = (prof + fil + Math.sqrt((prof - fil) * (prof - fil) + k * k)) / 2
   }
   return prof
 }
