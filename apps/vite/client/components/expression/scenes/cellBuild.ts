@@ -127,7 +127,7 @@ export const ER_LAYERS = [
   { R: 2.16, H: 0.72, a0: 4.8, a1: 1.95 },
 ]
 export const ER_T = 0.028
-const ER_ATTACH = 0.45
+const ER_ATTACH = 0.68
 const TURN_DENSITY = 3
 
 interface ErSample {
@@ -233,18 +233,21 @@ const ER_BURY_T = 0.6
  * shift of the sheet's inner face (× sheet thickness; the inner face can travel 2× this). Raised from
  * 2.2 so the narrow V between the first cisterna and the envelope fills in.
  */
-const ER_FILLET_MAX = 2.6
+const ER_FILLET_MAX = 3.5
 
 /** Sheet mid-surface before the root fillet (the old erMid). */
 function erCore(u: number, v: number, out: V3) {
   const e = erPath(u)
   const a = e.a
+  // Gently narrow the sheet's height where it emerges from the curved outer nuclear membrane so the
+  // junction forms a rounded, continuous membranous neck rather than a tall square fin slicing a sphere.
+  const rootNeck = e.s < ER_ATTACH ? 0.62 + 0.38 * smoothstep(0, ER_ATTACH * 0.9, e.s) : 1
   // Height varies gently with angle (same for every layer, so the stack stays parallel).
-  const y = (v - 0.5) * e.H * (1 + 0.08 * Math.sin(a * 1.6 + 0.7)) + 0.06 * Math.sin(a * 2.2)
+  const y = (v - 0.5) * e.H * rootNeck * (1 + 0.08 * Math.sin(a * 1.6 + 0.7)) + 0.06 * Math.sin(a * 2.2)
   let R = e.R
   let wav = 1
   if (e.s < ER_ATTACH) {
-    // Starts on the outer nuclear membrane (continuity), then peels away to the first cisterna.
+    // Starts on the outer nuclear membrane (continuity), then peels away smoothly to the first cisterna.
     const s = smoothstep(0, ER_ATTACH, e.s)
     const rn = nucOuterR(a, y) - ER_BURY
     R = THREE.MathUtils.lerp(rn, R, s)
@@ -256,28 +259,25 @@ function erCore(u: number, v: number, out: V3) {
 
 const _pf = V()
 /**
- * One-sided root fillet (world units). The earlier fillet thickened the sheet symmetrically, so its
- * OUTER face bulged out too and read as a squared block / ledge beside the envelope. Now the outer face
- * stays where the sheet is and only the INNER face is carried down onto the outer nuclear membrane: the
- * centreline moves inward by d while the half-thickness grows by d. The fill fades smoothly with height
- * above the membrane, along the path (zero, with zero slope, where the root region ends) and at the
- * top / bottom margins, so the sheet rises out of the envelope as one surface.
+ * One-sided root fillet (world units). Carries the INNER face smoothly down onto the outer nuclear
+ * membrane while the outer face sweeps gracefully away, so the sheet grows out of the envelope as one
+ * continuous bilayer with no sharp seam or ledge.
  */
 function erFillet(u: number, v: number) {
   const e = erPath(u)
   const s = e.s
   const H = e.H
-  if (s >= ER_ATTACH + 0.05) return 0
+  if (s >= ER_ATTACH + 0.14) return 0
   const base = erBaseProfile(u, v)
   erCore(u, v, _pf)
   const lift = Math.hypot(_pf.x, _pf.z) - nucOuterR(Math.atan2(_pf.z, _pf.x), _pf.y)
-  // Gap between the base sheet's inner face and a target 0.012 under the outer membrane.
-  const gap = lift - base * ER_T + 0.012
+  // Gap between the base sheet's inner face and a target 0.014 under the outer membrane.
+  const gap = lift - base * ER_T + 0.014
   if (gap <= 0) return 0
   const g2 = (gap * gap) / (gap + 0.01) // C1 start
   const dMax = ER_FILLET_MAX * ER_T
   const d = dMax * (1 - Math.exp(-(g2 / 2) / dMax))
-  const fade = (1 - smoothstep(0.03, 0.3, lift)) * (1 - smoothstep(0.06, ER_ATTACH + 0.05, s))
+  const fade = (1 - smoothstep(0.04, 0.36, lift)) * (1 - smoothstep(0.08, ER_ATTACH + 0.14, s))
   const dv = (Math.min(v, 1 - v) * H) / (ER_T * 1.4)
   const mv = Math.max(0, 1 - dv)
   const edgeV = Math.sqrt(Math.max(0, 1 - mv * mv))
@@ -444,16 +444,19 @@ export function buildCell() {
     520,
     16,
   )
-  // Junction colour: the rough ER takes the outer nuclear membrane's colour where it grows out of the
-  // envelope and blends to its own periwinkle along the first ~0.5 rad of the innermost cisterna, so
-  // the two surfaces read as one membrane. Limited to vertices near the envelope AND near the root
-  // (a = 1.75), so the rest of the ER is unchanged.
+  // Junction colour + normal transfer: where the rough ER grows out of the outer nuclear membrane,
+  // blend both its vertex colour (ER periwinkle → nuclear steel-blue) and its surface normal toward
+  // the outer nuclear envelope's outward normal, eliminating the sharp shading crease at the root.
   {
     const pos = er.attributes.position
+    const nor = er.attributes.normal as THREE.BufferAttribute
     const col = new Float32Array(pos.count * 3)
     const cN = new THREE.Color(C.nucleus)
     const cE = new THREE.Color(C.er)
     const tmp = new THREE.Color()
+    const nNuc = V()
+    const nCur = V()
+    const [nsx, nsy, nsz] = NUC_SHELL.scale
     const a0 = ER_LAYERS[0].a0
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i)
@@ -462,12 +465,23 @@ export function buildCell() {
       const a = Math.atan2(z, x)
       const aw = ((a - a0 + Math.PI * 3) % (Math.PI * 2)) - Math.PI // signed angle past the root
       const d = Math.hypot(x, z) - nucOuterR(a, y)
-      const w = (1 - smoothstep(0.04, 0.3, d)) * (1 - smoothstep(0.12, 0.55, Math.max(0, aw))) * smoothstep(-0.35, -0.2, aw)
+      const w = (1 - smoothstep(0.03, 0.34, d)) * (1 - smoothstep(0.16, 0.68, Math.max(0, aw))) * smoothstep(-0.35, -0.18, aw)
       tmp.copy(cE).lerp(cN, w)
       col[i * 3] = tmp.r
       col[i * 3 + 1] = tmp.g
       col[i * 3 + 2] = tmp.b
+      // Transfer outward nuclear normal gently across the root fillet so specular & diffuse flow continuously.
+      const wn = (1 - smoothstep(0.01, 0.16, d)) * (1 - smoothstep(0.08, 0.48, Math.max(0, aw))) * smoothstep(-0.35, -0.18, aw)
+      if (wn > 0.005) {
+        nNuc.set(x / (nsx * nsx), y / (nsy * nsy), z / (nsz * nsz)).normalize()
+        nCur.fromBufferAttribute(nor, i)
+        if (nCur.dot(nNuc) > -0.2) {
+          nCur.lerp(nNuc, wn * 0.78).normalize()
+          nor.setXYZ(i, nCur.x, nCur.y, nCur.z)
+        }
+      }
     }
+    nor.needsUpdate = true
     er.setAttribute("color", new THREE.BufferAttribute(col, 3))
   }
   const A = V()
@@ -661,45 +675,42 @@ export function buildCell() {
     chromatin.push(tube(pts, 0.028, 150, 6))
   }
 
-  // ---- smooth ER: an anastomosing polygonal network of tubules that wraps the OUTSIDE of the rough-ER
-  // stack and spreads round towards the back of the nucleus, hugging the outer cisterna (as in textbook
-  // cutaways), rather than branching away from it. The sheet's free margin is sheathed by a rounded rim
-  // tube that folds back in hairpins into the network, so sheet → tubules is one continuous membrane.
+  // ---- smooth ER: an organic anastomosing network of 3-way (tripartite Y-junction) curved tubules
+  // emerging via flared stalks directly out of the outer rough-ER cisterna's free margin and curving
+  // gracefully around the back-left of the stack (brick-wall / honeycomb degree-3 topology: open
+  // rounded polygons and sinuous splines, never a rigid wire-truss grid).
   const rs = rng(91)
   const serPaths: { pts: V3[]; r0: number; r1?: number; flare?: boolean }[] = []
   const toW = (p: V3) => p.clone().add(N)
-  /** Tubule radius: diameter below the rough-ER sheet thickness (2 × ER_T). */
-  const SER_R = ER_T * 0.8
-  const SER_TIP_R = 0.015
+  /** Tubule radius: organic smooth-ER caliber matching ~0.85× rough-ER half-thickness. */
+  const SER_R = ER_T * 0.88
+  const SER_TIP_R = 0.017
   let serMaxR = 0
-  const addPath = (pts: V3[], r0: number, r1 = r0, obstacle = true) => {
+  const addPath = (pts: V3[], r0: number, r1 = r0, obstacle = true, flare = false) => {
     serMaxR = Math.max(serMaxR, r0, r1)
-    serPaths.push({ pts, r0, r1 })
+    serPaths.push({ pts, r0, r1, flare })
     if (obstacle) for (let i = 0; i < pts.length - 1; i++) add("ser", toW(pts[i]), toW(pts[i + 1]), Math.max(r0, r1) * 1.15)
   }
   const T = V()
   const uAt = (layer: number, a: number) => {
     let best = 0
     let bd = Infinity
-    for (let i = 0; i <= 3000; i++) {
-      const e = erPath(i / 3000)
+    for (let i = 0; i <= 2000; i++) {
+      const e = erPath(i / 2000)
       if (e.layer !== layer) continue
       const dd = Math.abs(e.a - a)
       if (dd < bd) {
         bd = dd
-        best = i / 3000
+        best = i / 2000
       }
     }
     return best
   }
   /**
-   * Point on the hugging surface: outside the outermost cisterna at angle a, band fraction v. The network
-   * floats a ribosome's height above the sheet, so the outer face stays as studded as the inner faces
-   * with the bound ribosomes sitting beneath the mesh instead of colliding with it.
+   * Point on the hugging manifold outside the outermost rough-ER cisterna, clearing its docked
+   * ribosomes while allowing gentle 3D radial undulation (`extra`) so tubules weave organically.
    */
-  const HUG = ER_T * 1.3 + 0.088 + SER_R + 0.022
-  // Layer 3 spans 1.95 → 4.8; past its free end the network keeps going round (rotated copy of the end
-  // section), stepping in to hug the convex side of the 1–2 fold so it wraps round the stack's end.
+  const HUG = ER_T * 1.3 + 0.088 + SER_R + 0.025
   const HUG_LO = 1.98
   const HUG_HI = 4.74
   const YAX = V(0, 1, 0)
@@ -709,33 +720,34 @@ export function buildCell() {
     let pull = 0
     if (a !== ac) {
       p.applyAxisAngle(YAX, -(a - ac))
-      if (a < HUG_LO) pull = 0.15 * smoothstep(0, 0.12, HUG_LO - a)
+      if (a < HUG_LO) pull = 0.14 * smoothstep(0, 0.12, HUG_LO - a)
     }
     return p.addScaledVector(V(p.x, 0, p.z).normalize(), HUG + extra - pull)
   }
   const okPt = (p: V3, rr: number) => contained(toW(p), rr + 0.02) && clearance(toW(p), ["er", "ser"]) > rr + 0.03
   const okSeg = (a: V3, b: V3, rr: number) => segClear(toW(a), toW(b), rr, ["er", "ser"], 0)
 
-  // Rim: the free margin's rounded lip, flush with the sheet's own dilated margin (same band width).
-  const uRim = 1 - 0.028 / ER_Q
+  // Roots embedded slightly inside the rough-ER free margin for continuous colour & membrane transitions.
+  const uRim = 1 - 0.04 / ER_Q
   const roots: V3[] = []
-  for (let i = 0; i <= 10; i++) roots.push(erMid(uRim, 0.07 + (0.86 * i) / 10, V()))
-  addPath(roots, ER_T * 1.22, ER_T * 1.22, false)
+  for (let i = 0; i <= 8; i++) roots.push(erMid(uRim, 0.1 + (0.8 * i) / 8, V()))
 
-  // Junction nodes: columns wrapping round the back of the stack, staggered rows across the band.
-  // Runs the full length of the stack's outer face and wraps round its free end.
-  const A0 = 1.74
-  const A1 = 4.62
-  const COLS = 18
+  // Honeycomb degree-3 nodes: spacious irregular polygons (11 cols × 4 rows) with organic 3D depth weave.
+  const A0 = 1.92
+  const A1 = 4.65
+  const COLS = 11
   const ROWS = 4
-  const nodes: ({ p: V3; a: number; v: number } | null)[][] = []
+  const nodes: ({ p: V3; a: number; v: number; ex: number } | null)[][] = []
   for (let c = 0; c < COLS; c++) {
-    const col: ({ p: V3; a: number; v: number } | null)[] = []
+    const col: ({ p: V3; a: number; v: number; ex: number } | null)[] = []
     for (let rI = 0; rI < ROWS; rI++) {
-      const a = A0 + ((A1 - A0) * (c + 0.5 * (rI % 2) + (rs() - 0.5) * 0.35)) / COLS
-      const v = 0.08 + (0.84 * rI) / (ROWS - 1) + (rs() - 0.5) * 0.08
-      const p = hug(a, v, (rs() - 0.5) * 0.025)
-      col.push(okPt(p, SER_R) ? { p, a, v } : null)
+      // Stagger alternating rows into natural hex-like columns with organic jitter.
+      const stag = (c + rI) % 2 === 0 ? -0.14 : 0.14
+      const a = A0 + ((A1 - A0) * (c + 0.35 + stag + (rs() - 0.5) * 0.28)) / COLS
+      const v = 0.1 + (0.8 * rI) / (ROWS - 1) + (rs() - 0.5) * 0.11
+      const ex = (rs() - 0.5) * 0.1 + 0.04 * Math.sin(c * 1.1 + rI * 1.7)
+      const p = hug(a, v, ex)
+      col.push(okPt(p, SER_R) ? { p, a, v, ex } : null)
     }
     nodes.push(col)
   }
@@ -746,75 +758,92 @@ export function buildCell() {
     const n0 = nodes[c0]?.[r0]
     const n1 = nodes[c1]?.[r1]
     if (!n0 || !n1) return
-    // Midpoint re-projected onto the hugging surface, so every tubule follows the curve of the stack.
-    const mid = hug((n0.a + n1.a) / 2, (n0.v + n1.v) / 2 + (rs() - 0.5) * 0.05)
-    if (!okSeg(n0.p, mid, SER_R) || !okSeg(mid, n1.p, SER_R)) return
-    addPath([n0.p.clone(), mid, n1.p.clone()], SER_R * (0.9 + rs() * 0.15))
+    // Sinuous 4-point curve: two gently bowed interior points so tubules read as organic loops, never straight rods.
+    const bowV = (rs() - 0.5) * 0.11
+    const bowA = (rs() - 0.5) * 0.06
+    const bowEx = (rs() - 0.5) * 0.06
+    const m1 = hug(
+      THREE.MathUtils.lerp(n0.a, n1.a, 0.33) + bowA,
+      THREE.MathUtils.lerp(n0.v, n1.v, 0.33) + bowV,
+      THREE.MathUtils.lerp(n0.ex, n1.ex, 0.33) + bowEx,
+    )
+    const m2 = hug(
+      THREE.MathUtils.lerp(n0.a, n1.a, 0.67) - bowA * 0.6,
+      THREE.MathUtils.lerp(n0.v, n1.v, 0.67) + bowV * 0.7,
+      THREE.MathUtils.lerp(n0.ex, n1.ex, 0.67) - bowEx * 0.5,
+    )
+    if (!okSeg(n0.p, m1, SER_R) || !okSeg(m1, m2, SER_R) || !okSeg(m2, n1.p, SER_R)) return
+    const rad = SER_R * (0.9 + rs() * 0.2)
+    addPath([n0.p.clone(), m1, m2, n1.p.clone()], rad, rad * (0.94 + rs() * 0.12))
     linked.add(`${c0},${r0}`)
     linked.add(`${c1},${r1}`)
     serEdges++
   }
   for (let c = 0; c < COLS; c++) {
-    // Sparser towards the back, so the network thins out as it wraps round.
-    const fade = 1 - 0.2 * (c / (COLS - 1))
+    const fade = 1 - 0.18 * (c / (COLS - 1))
     for (let rI = 0; rI < ROWS; rI++) {
-      if (rs() < 0.82 * fade) link(c, rI, c + 1, rI)
-      if (rI < ROWS - 1 && rs() < 0.55 * fade) link(c, rI, c, rI + 1)
-      if (rI < ROWS - 1 && rs() < 0.25 * fade) link(c, rI, c + 1, rI + 1)
+      // Horizontal tubules along every row; vertical rungs alternate by (c+rI)%2 → pure degree-3 organic polygons!
+      if (c < COLS - 1 && rs() < 0.88 * fade) link(c, rI, c + 1, rI)
+      if (rI < ROWS - 1 && (c + rI) % 2 === 0 && rs() < 0.84 * fade) link(c, rI, c, rI + 1)
     }
   }
   serNodes = linked.size
 
-  // Hairpins: the rim folds back on itself into the first column of the network (sheet → tubules).
+  // Direct flared sheet-to-tubule transitions: 4 smooth curved stalks emerge from the outer rough-ER
+  // margin and flow directly into the front honeycomb junctions (no rigid rim bar or sharp hairpin elbows).
   let serHairpins = 0
-  for (const v of [0.2, 0.5, 0.8]) {
+  for (const rI of [0, 1, 2, 3]) {
+    const v = 0.12 + (0.76 * rI) / 3
     const p0 = erMid(uRim, v, V())
     erMid(1, v, T)
     const along = T.clone().sub(p0).normalize()
     const out = V(p0.x, 0, p0.z).normalize()
-    const p1 = p0.clone().addScaledVector(along, 0.045).addScaledVector(out, 0.06)
-    const p2 = hug(1.99, v)
+    // Find nearest connected node in the first two columns for this row.
     let best: V3 | null = null
     let bd = Infinity
-    for (const col of nodes.slice(0, 6)) {
-      for (const n of col) {
-        if (!n) continue
-        const dd = Math.abs(n.v - v) + 0.3 * Math.abs(n.a - 2.15)
-        if (dd < bd) {
-          bd = dd
-          best = n.p
-        }
+    for (let c = 0; c < 3; c++) {
+      const n = nodes[c]?.[rI]
+      if (!n) continue
+      const dd = p0.distanceTo(n.p)
+      if (dd < bd) {
+        bd = dd
+        best = n.p
       }
     }
-    if (!best || !okSeg(p2, best, SER_R)) continue
-    addPath([p0, p1, p2, best.clone()], ER_T * 1.05, SER_R)
+    if (!best) continue
+    const p1 = p0.clone().addScaledVector(along, 0.055).addScaledVector(out, 0.065)
+    const p2 = p1.clone().lerp(best, 0.5).addScaledVector(out, 0.045)
+    if (!okSeg(p1, p2, SER_R) || !okSeg(p2, best, SER_R)) continue
+    addPath([p0, p1, p2, best.clone()], ER_T * 1.18, SER_R, true, true)
     serHairpins++
   }
 
-  // Free tips reaching over the top / bottom margin of the band; a few bud a vesicle through a neck.
+  // Sinuous free tubular extensions curling organically off the top/bottom margins; a few bud vesicles.
   const buds: { p: V3; r: number; neck: V3 }[] = []
-  const BUD_R = ER_T * 0.9
+  const BUD_R = ER_T * 0.95
   let serTips = 0
-  for (let c = 1; c < COLS - 1 && serTips < 10; c += 2) {
-    const rI = c % 4 === 1 ? 0 : ROWS - 1
+  for (let c = 0; c < COLS - 1 && serTips < 9; c++) {
+    const rI = c % 2 === 0 ? 0 : ROWS - 1
     const n = nodes[c][rI]
     if (!n) continue
     const sg = rI === 0 ? -1 : 1
-    const vEnd = n.v + sg * 0.22
-    const end = hug(n.a + (rs() - 0.5) * 0.06, vEnd)
-    if (!okPt(end, SER_TIP_R) || !okSeg(n.p, end, SER_TIP_R)) continue
-    addPath([n.p.clone(), hug(n.a, n.v + sg * 0.11), end], SER_R, SER_TIP_R)
+    const aMid = n.a + (rs() - 0.5) * 0.14
+    const aEnd = aMid + (rs() - 0.5) * 0.16
+    const mid = hug(aMid, n.v + sg * 0.12, n.ex + 0.03)
+    const end = hug(aEnd, n.v + sg * 0.25, n.ex + 0.05)
+    if (!okPt(end, SER_TIP_R) || !okSeg(n.p, mid, SER_TIP_R) || !okSeg(mid, end, SER_TIP_R)) continue
+    addPath([n.p.clone(), mid, end], SER_R, SER_TIP_R)
     serTips++
     if (serTips % 2 === 0 && buds.length < 4) {
-      const bc = hug(n.a, vEnd + sg * (0.024 + BUD_R) / Math.max(0.3, n.v > 0.5 ? 0.72 : 0.72))
+      const bc = hug(aEnd, n.v + sg * 0.32, n.ex + 0.06)
       if (okPt(bc, BUD_R)) {
         buds.push({ p: bc, r: BUD_R, neck: end.clone() })
         add("ser", toW(bc), toW(bc), BUD_R)
       }
     }
   }
-  const ser = serNetwork(serPaths, 0.019, 0.03, buds, { roots, from: C.er, to: "#78B6D2", near: 0.06, far: 0.4 })
-  const anchorNode = nodes[6]?.find((n) => n) ?? nodes[3]?.find((n) => n) ?? nodes[0]?.find((n) => n)
+  const ser = serNetwork(serPaths, 0.018, 0.042, buds, { roots, from: C.er, to: "#78B6D2", near: 0.05, far: 0.45 })
+  const anchorNode = nodes[3]?.find((n) => n) ?? nodes[1]?.find((n) => n) ?? nodes[0]?.find((n) => n)
   const serAnchor = (anchorNode?.p ?? V(-1.2, 0, 2.2)).clone()
 
   // ---- vesicles: Golgi carriers (cis incoming, trans outgoing), ER → Golgi carriers, two near the surface
@@ -870,10 +899,10 @@ export function buildCell() {
   const Pu = V()
   const Pv = V()
   const Nn = V()
-  const riboFree = (p: V3) => ribos.every((q) => q.distanceTo(p) > 0.11)
-  // Rough ER: even studding — every face (4 cisternae × outer / inner side) and the convex side of
-  // every fold gets a quota in proportion to its area, right up to the folds. Free of the smooth-ER mesh.
-  const RIBO_BOUND = 115
+  const riboFree = (p: V3) => ribos.every((q) => q.distanceTo(p) > 0.095)
+  // Rough ER: rich, realistic ribosome studding — every cytosolic face gets a proportional quota,
+  // with each ribosome's large subunit seated snugly onto the ER bilayer (Sec61 translocon docking).
+  const RIBO_BOUND = 148
   const TURN_RHO = (ER_LAYERS[1].R - ER_LAYERS[0].R) / 2
   const faceArea = ER_LAYERS.map((L) => Math.abs(L.a1 - L.a0) * L.R * L.H * 2)
   const turnArea = ER_LAYERS.slice(0, -1).map((L, k) => Math.PI * TURN_RHO * ((L.H + ER_LAYERS[k + 1].H) / 2) * 1.5)
@@ -937,13 +966,15 @@ export function buildCell() {
         if (faceSide === 1) Nn.negate()
       }
     }
-    const s = 0.036 + r() * 0.008
+    const s = 0.038 + r() * 0.008
     const n = Nn.clone()
-    const q = P.clone().addScaledVector(n, ER_T * erProfile(u, v) + s * 1.0).add(N)
+    // Seat the large subunit (extent +0.94s toward the membrane) snugly into the cytosolic ER leaflet
+    // so bound ribosomes physically dock on the rough ER rather than hovering above it.
+    const q = P.clone().addScaledVector(n, ER_T * erProfile(u, v) + s * 0.54).add(N)
     const rq = Math.hypot(q.x - N.x, q.z - N.z)
-    if (!turn && ER_LAYERS.some((L, j) => j !== layer && Math.abs(rq - L.R) < ER_T * 1.35 + s + 0.03)) return null
+    if (!turn && ER_LAYERS.some((L, j) => j !== layer && Math.abs(rq - L.R) < ER_T * 1.35 + s + 0.02)) return null
     if (q.distanceTo(N) < 1.48 + s) return null
-    if (!riboFree(q) || clearance(q, ["er"]) < s + 0.02) return null
+    if (!riboFree(q) || clearance(q, ["er"]) < s + 0.015) return null
     return { q, s, n, turn, tk, layer, side: faceSide }
   }
   const sideGap = (c: RiboCand) => {
@@ -1150,10 +1181,10 @@ export function buildCell() {
   }
   const centriole = mergeAndDispose(triplets)
 
-  // Ribosome: two subunits (large over small) with cavity shading. +y (large subunit) faces the ER.
+  // Ribosome: two subunits (large over small) with cavity shading. +y (large subunit) docks snugly onto the ER.
   const riboGeo = mergeAndDispose([
-    blobGeometry({ detail: 2, scale: [1, 0.7, 0.9], amp: 0.16, freq: 2.6, seed: 71, cavity: 1.6 }).translate(0, 0.24, 0),
-    blobGeometry({ detail: 2, scale: [0.8, 0.44, 0.66], amp: 0.16, freq: 2.6, seed: 72, cavity: 1.6 }).translate(0.05, -0.5, 0.04),
+    blobGeometry({ detail: 3, scale: [1, 0.72, 0.92], amp: 0.14, freq: 2.5, seed: 71, cavity: 1.7 }).translate(0, 0.24, 0),
+    blobGeometry({ detail: 3, scale: [0.82, 0.46, 0.68], amp: 0.14, freq: 2.5, seed: 72, cavity: 1.7 }).translate(0.05, -0.48, 0.04),
   ])
 
   // The Golgi stack is shown complete (no end slice); the ER reveal is a scooped window (erCutMaterial).
