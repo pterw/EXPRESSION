@@ -6,7 +6,7 @@ import { store, useXState } from "../store"
 import { clamp01, lerp } from "../timeline"
 import { EXPORT, exportHead, exportRelease, MESSAGE, setExportFinal } from "../message"
 import { PRESETS } from "../SceneDirector"
-import { blobGeometry, cylinderMatrix, disposeResources, hotspotHandlers, rng, roleMat, sphereMatrix, tube, useHighlight } from "../three/helpers"
+import { blobGeometry, cylinderMatrix, disposeResources, hotspotHandlers, mergeAndDispose, rng, roleMat, sphereMatrix, tube, useHighlight } from "../three/helpers"
 import { MOLECULAR_COLORS as C } from "../three/visuals"
 import { applySurfaceFinish, finishFor } from "../three/surfaceFinish"
 import { applySoftScatter, SCATTER } from "../three/softScatter"
@@ -57,24 +57,19 @@ const PHI_LEN = CUT_LEN
 const curv = (r: number) => (-r * r) / (2 * RC)
 
 /**
- * Radial fade of the envelope: fully opaque out to FADE_R0 around the pore, then dissolving smoothly to
- * transparent at FADE_R1, so the cut-away patch reads as part of a larger envelope instead of a
- * hard-edged disc. mode "lathe": radius = length(position.xz); "cap": the cut faces are flat shapes
- * in their own (r, y) plane, so radius = position.x. Hooked first; finish / scattering chain after it.
- * part "core": an OPAQUE material that keeps only r <= FADE_R0 (rendered in the opaque pass, so the
- * envelope around the pore never sorts against the pore, FG mesh or mRNA). part "band": the transparent
- * material that keeps only r > FADE_R0 and carries the gradient. The two are exact complements per
- * fragment (same varying, same test), so there is no seam or overlap at FADE_R0.
+ * Radial fade of the outer envelope band (r >= FADE_R0): starts at alpha = 1 along the shared vertex
+ * ring at FADE_R0 (seamless with the opaque geometric core) and dissolves smoothly to 0 at FADE_R1,
+ * so the patch reads as part of a larger envelope instead of a hard-edged disc. Because core and band
+ * are geometrically disjoint, neither uses fragment discard and the GTAO G-buffer never sees the outer
+ * faded band. Hooked first; surface finish / soft scattering chain after it.
  */
 const FADE_R0 = 3.6
 const FADE_R1 = R_MAX * 0.95 - 0.05 // reaches 0% about 5% sooner than the rim
-function radialFade<T extends THREE.Material>(material: T, mode: "lathe" | "cap", part: "core" | "band"): T {
-  material.transparent = part === "band"
+function radialFade<T extends THREE.Material>(material: T, mode: "lathe" | "cap"): T {
+  material.transparent = true
+  material.depthWrite = false
   const r0 = FADE_R0.toFixed(3)
-  const body =
-    part === "core"
-      ? `if (vEnvFadeR > ${r0}) discard;`
-      : `if (vEnvFadeR <= ${r0}) discard;\ndiffuseColor.a *= 1.0 - smoothstep(${r0}, ${FADE_R1.toFixed(3)}, vEnvFadeR);`
+  const r1 = FADE_R1.toFixed(3)
   const prev = material.onBeforeCompile
   material.onBeforeCompile = (sh, r) => {
     prev.call(material, sh, r)
@@ -85,30 +80,41 @@ function radialFade<T extends THREE.Material>(material: T, mode: "lathe" | "cap"
         `#include <begin_vertex>\nvEnvFadeR = ${mode === "lathe" ? "length(position.xz)" : "abs(position.x)"};`,
       )
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", `#include <common>\nvarying float vEnvFadeR;`)
-      .replace("#include <color_fragment>", `#include <color_fragment>\n${body}`)
+      .replace("#include <common>", "#include <common>\nvarying float vEnvFadeR;")
+      .replace("#include <color_fragment>", `#include <color_fragment>\ndiffuseColor.a *= 1.0 - smoothstep(${r0}, ${r1}, vEnvFadeR);`)
   }
-  material.customProgramCacheKey = () => `env-fade-${mode}-${part}-v2`
+  material.customProgramCacheKey = () => `env-fade-${mode}-band-v3`
   return material
 }
 
-/** Mid-line (r, y) of the envelope: outer membrane → fused lip around the pore → inner membrane. */
-function envelopeMid() {
-  const mid: THREE.Vector2[] = []
+/** Mid-line (r, y) of the envelope with exact sample rings at FADE_R0 (core/band split). */
+function envelopeMidParts() {
   const rc = PORE_R + MEM_Y
-  for (let i = 0; i <= 40; i++) {
-    const r = lerp(R_MAX, rc, i / 40)
-    mid.push(new THREE.Vector2(r, MEM_Y + curv(r)))
+  const upperBand: THREE.Vector2[] = []
+  for (let i = 0; i <= 20; i++) {
+    const r = lerp(R_MAX, FADE_R0, i / 20)
+    upperBand.push(new THREE.Vector2(r, MEM_Y + curv(r)))
+  }
+  const core: THREE.Vector2[] = []
+  for (let i = 0; i <= 24; i++) {
+    const r = lerp(FADE_R0, rc, i / 24)
+    core.push(new THREE.Vector2(r, MEM_Y + curv(r)))
   }
   for (let i = 1; i < 24; i++) {
     const a = Math.PI / 2 + (Math.PI * i) / 24
-    mid.push(new THREE.Vector2(rc + MEM_Y * Math.cos(a), curv(rc) + MEM_Y * Math.sin(a)))
+    core.push(new THREE.Vector2(rc + MEM_Y * Math.cos(a), curv(rc) + MEM_Y * Math.sin(a)))
   }
-  for (let i = 0; i <= 40; i++) {
-    const r = lerp(rc, R_MAX, i / 40)
-    mid.push(new THREE.Vector2(r, -MEM_Y + curv(r)))
+  for (let i = 0; i <= 24; i++) {
+    const r = lerp(rc, FADE_R0, i / 24)
+    core.push(new THREE.Vector2(r, -MEM_Y + curv(r)))
   }
-  return mid
+  const lowerBand: THREE.Vector2[] = []
+  for (let i = 0; i <= 20; i++) {
+    const r = lerp(FADE_R0, R_MAX, i / 20)
+    lowerBand.push(new THREE.Vector2(r, -MEM_Y + curv(r)))
+  }
+  const full = [...upperBand, ...core.slice(1), ...lowerBand.slice(1)]
+  return { full, core, upperBand, lowerBand }
 }
 
 /**
@@ -250,16 +256,16 @@ export function ExportScene() {
     const kFit = Math.max((ext.r1 - ext.r0) / 2 / pre.half[0], (ext.u1 - ext.u0) / 2 / pre.half[1]) * 1.15
     const finalShot = { target: [centre.x, centre.y, centre.z] as [number, number, number], k: THREE.MathUtils.clamp(kFit, 0.8, 1.6) }
 
-    const mid = envelopeMid()
-    const profile = envelopeProfile(mid)
+    const midParts = envelopeMidParts()
+    const profile = envelopeProfile(midParts.full)
     const envelope = new THREE.LatheGeometry(profile, 160, PHI_START, PHI_LEN)
     envelope.computeVertexNormals()
-    // The fading envelope is transparent but still writes depth (needed for the opaque centre). Drawn as
-    // one mesh, whichever membrane happened to come first in index order hid the other in the faded band.
-    // Split it into its upper (cytoplasmic) and lower (nuclear) layers, sharing the same vertex data, and
-    // draw the layer farther from the camera first each frame (see useFrame).
+    // Geometrically partition the lathe at the exact FADE_R0 vertex ring into 3 disjoint index sets
+    // sharing the same vertex/normal buffer: opaque core (r <= FADE_R0), plus upper and lower fading
+    // outer bands (r > FADE_R0) drawn far-layer-first each frame with depthWrite=false.
     const envIdx = envelope.index!
     const envPos = envelope.attributes.position
+    const coreIx: number[] = []
     const upperIx: number[] = []
     const lowerIx: number[] = []
     for (let i = 0; i < envIdx.count; i += 3) {
@@ -269,7 +275,8 @@ export function ExportScene() {
       const cx = (envPos.getX(a) + envPos.getX(b) + envPos.getX(c)) / 3
       const cy = (envPos.getY(a) + envPos.getY(b) + envPos.getY(c)) / 3
       const cz = (envPos.getZ(a) + envPos.getZ(b) + envPos.getZ(c)) / 3
-      const list = cy - curv(Math.hypot(cx, cz)) >= 0 ? upperIx : lowerIx
+      const cr = Math.hypot(cx, cz)
+      const list = cr <= FADE_R0 ? coreIx : cy - curv(cr) >= 0 ? upperIx : lowerIx
       list.push(a, b, c)
     }
     const envLayer = (ix: number[]) => {
@@ -279,10 +286,14 @@ export function ExportScene() {
       geo.computeBoundingSphere()
       return geo
     }
+    const envCore = envLayer(coreIx)
     const envUpper = envLayer(upperIx)
     const envLower = envLayer(lowerIx)
-    const capShape = new THREE.Shape(profile)
-    const cap = new THREE.ShapeGeometry(capShape, 4)
+    const capCore = new THREE.ShapeGeometry(new THREE.Shape(envelopeProfile(midParts.core)), 4)
+    const capBand = mergeAndDispose([
+      new THREE.ShapeGeometry(new THREE.Shape(envelopeProfile(midParts.upperBand)), 4),
+      new THREE.ShapeGeometry(new THREE.Shape(envelopeProfile(midParts.lowerBand)), 4),
+    ])
 
     // Central transport barrier: a loose mesh of thin, disordered fibres filling the channel.
     const r = rng(404)
@@ -305,9 +316,11 @@ export function ExportScene() {
       sPore,
       finalShot,
       envelope,
+      envCore,
       envUpper,
       envLower,
-      cap,
+      capCore,
+      capBand,
       fg,
       // 5′ cap: a smooth dome leading the message (flattened where it meets the RNA).
       capDome: blobGeometry({ detail: 5, scale: [0.13, 0.14, 0.14], amp: 0.04, freq: 2, seed: 44, shape: (n) => (n.x < 0 ? 1 - 0.45 * -n.x : 1) }),
@@ -344,22 +357,22 @@ export function ExportScene() {
   // (measured from geometry). Cut faces, fibres, FG mesh, RNA, cap and receptors stay clean.
   const m = useMemo(
     () => ({
-      // Opaque core of the envelope (r <= FADE_R0) — same look and finish as the fading band.
+      // Opaque core of the envelope (r <= FADE_R0, geometrically split — no discard, clean GTAO G-buffer).
       membraneCore: applySoftScatter(
-        applySurfaceFinish(radialFade(roleMat("membrane", C.nucleus, { roughness: 0.55, side: THREE.DoubleSide }), "lathe", "core"), finishFor("export: nuclear envelope", g.envelope), {
+        applySurfaceFinish(roleMat("membrane", C.nucleus, { roughness: 0.55, side: THREE.DoubleSide }), finishFor("export: nuclear envelope", g.envelope), {
           name: "export-envelope-core",
         }),
         SCATTER,
       ),
       membrane: applySoftScatter(
-        applySurfaceFinish(radialFade(roleMat("membrane", C.nucleus, { roughness: 0.55, side: THREE.DoubleSide }), "lathe", "band"), finishFor("export: nuclear envelope", g.envelope), {
+        applySurfaceFinish(radialFade(roleMat("membrane", C.nucleus, { roughness: 0.55, side: THREE.DoubleSide }), "lathe"), finishFor("export: nuclear envelope", g.envelope), {
           name: "export-envelope",
         }),
         SCATTER,
       ),
-      // Cut face: a plain deeper membrane tone (no phospholipid rendition).
-      cutCore: radialFade(roleMat("lipid", "#56788A", { roughness: 0.75, side: THREE.DoubleSide }), "cap", "core"),
-      cut: radialFade(roleMat("lipid", "#56788A", { roughness: 0.75, side: THREE.DoubleSide }), "cap", "band"),
+      // Cut face: a plain deeper membrane tone (core opaque, outer band faded).
+      cutCore: roleMat("lipid", "#56788A", { roughness: 0.75, side: THREE.DoubleSide }),
+      cut: radialFade(roleMat("lipid", "#56788A", { roughness: 0.75, side: THREE.DoubleSide }), "cap"),
       ring: applySoftScatter(
         applySurfaceFinish(roleMat("protein", C.machineryAlt, { roughness: 0.6 }), finishFor("export: pore rings + spokes", [g.cytoRing, g.nucRing, g.spoke]), {
           name: "export-pore-ring",
@@ -526,13 +539,13 @@ export function ExportScene() {
 
       {/* Nuclear envelope: two bilayers joined in one continuous lip around the pore; cut faces show the cross-section */}
       <group {...h("ex.envelope")}>
-        <mesh geometry={g.envelope} material={m.membraneCore} />
+        <mesh geometry={g.envCore} material={m.membraneCore} />
         <mesh ref={envLowerRef} geometry={g.envLower} material={m.membrane} />
         <mesh ref={envUpperRef} geometry={g.envUpper} material={m.membrane} renderOrder={1} />
-        <mesh geometry={g.cap} material={m.cutCore} rotation={[0, capAngle0, 0]} />
-        <mesh geometry={g.cap} material={m.cutCore} rotation={[0, capAngle1, 0]} />
-        <mesh geometry={g.cap} material={m.cut} rotation={[0, capAngle0, 0]} />
-        <mesh geometry={g.cap} material={m.cut} rotation={[0, capAngle1, 0]} />
+        <mesh geometry={g.capCore} material={m.cutCore} rotation={[0, capAngle0, 0]} />
+        <mesh geometry={g.capCore} material={m.cutCore} rotation={[0, capAngle1, 0]} />
+        <mesh geometry={g.capBand} material={m.cut} rotation={[0, capAngle0, 0]} />
+        <mesh geometry={g.capBand} material={m.cut} rotation={[0, capAngle1, 0]} />
       </group>
 
       {/* Nuclear pore complex: eightfold rings on both faces, spoke ring lining the channel, filaments and basket */}

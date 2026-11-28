@@ -46,6 +46,14 @@ const AO_RES = 0.5
 
 const hasColour = (m: THREE.Material) => m.colorWrite !== false && m.visible !== false
 
+/** Traverse only objects whose entire ancestor chain is visible (skips hidden chapters). */
+function visitVisible(o: THREE.Object3D, fn: (o: THREE.Object3D) => void) {
+  if (!o.visible) return
+  fn(o)
+  const ch = o.children
+  for (let i = 0; i < ch.length; i++) visitVisible(ch[i], fn)
+}
+
 /** Meshes the AO normal/depth pass cannot represent truthfully. */
 function excludedFromGBuffer(o: THREE.Object3D) {
   const ud = o.userData as { noAO?: boolean }
@@ -191,7 +199,9 @@ export function AOComposer() {
   const ref = useRef<Bundle | null>(null)
   const sizeRef = useRef({ w: size.width, h: size.height, dpr })
   sizeRef.current = { w: size.width, h: size.height, dpr }
-  const blend = useRef(0)
+  // Start at AO_BLEND in global mode so frame 1 renders directly through the composer instead of
+  // running a throwaway direct gl.render() that compiles every shader a second time for the screen.
+  const blend = useRef(getAOMode() === "global" ? AO_BLEND : 0)
   const active = useRef(false)
   const radiusFor = useRef(-1)
 
@@ -231,10 +241,18 @@ export function AOComposer() {
       gtao.updateGtaoMaterial(AO)
       gtao.blendIntensity = 0
       gtao.overrideVisibility = () => {
-        scene.traverse((o) => {
-          cache.set(o, o.visible)
-          if ((o as THREE.Points).isPoints || (o as THREE.Line).isLine || excludedFromGBuffer(o)) o.visible = false
+        visitVisible(scene, (o) => {
+          if ((o as THREE.Points).isPoints || (o as THREE.Line).isLine || excludedFromGBuffer(o)) {
+            cache.set(o, o.visible)
+            o.visible = false
+          }
         })
+      }
+      gtao.restoreVisibility = () => {
+        cache.forEach((v, o) => {
+          o.visible = v
+        })
+        cache.clear()
       }
       const P = gtao as unknown as GtaoInternals
       // Compute AO + denoise only; output (copy + masked blend) is done below.
@@ -251,34 +269,50 @@ export function AOComposer() {
       const maskVis = new Map<THREE.Object3D, boolean>()
       const maskHooks = new Map<THREE.Object3D, THREE.Object3D["onBeforeRender"]>()
       const clear = new THREE.Color()
+      // One shared callback (zero per-frame closure allocations): reads each mesh's _aoWeight.
+      const onMaskBeforeRender: THREE.Object3D["onBeforeRender"] = function (this: THREE.Object3D) {
+        const w = (this.userData as { _aoWeight?: number })._aoWeight ?? 1
+        if (maskMat.uniforms.uWeight.value !== w) {
+          maskMat.uniforms.uWeight.value = w
+          maskMat.uniformsNeedUpdate = true
+        }
+      }
       const renderMask = (renderer: THREE.WebGLRenderer) => {
         const clearAlpha = renderer.getClearAlpha()
         const autoClear = renderer.autoClear
         renderer.getClearColor(clear)
-        // Hide only drawables that are not protected (groups untouched, so hierarchy visibility holds).
-        scene.traverse((o) => {
+        // Visit only visible subtrees (skips the 4 hidden chapters); hide drawables that are not protected.
+        let hasProtected = false
+        visitVisible(scene, (o) => {
           const drawable = (o as THREE.Mesh).isMesh || (o as THREE.Points).isPoints || (o as THREE.Line).isLine || (o as THREE.Sprite).isSprite
           if (!drawable) return
-          maskVis.set(o, o.visible)
           if (!(o as THREE.Mesh).isMesh || !skipsAO(o)) {
+            maskVis.set(o, o.visible)
             o.visible = false
             return
           }
-          const w = (o.userData as { aoMaskWeight?: number }).aoMaskWeight
+          const ud = o.userData as { aoMaskWeight?: number; _aoWeight?: number }
+          const w = ud.aoMaskWeight
           const weight = typeof w === "number" && Number.isFinite(w) ? Math.min(1, Math.max(0, w)) : 1
-          maskHooks.set(o, o.onBeforeRender)
-          o.onBeforeRender = () => {
-            maskMat.uniforms.uWeight.value = weight
-            maskMat.uniformsNeedUpdate = true
+          if (weight <= 0.001) {
+            maskVis.set(o, o.visible)
+            o.visible = false
+            return
           }
+          hasProtected = true
+          ud._aoWeight = weight
+          maskHooks.set(o, o.onBeforeRender)
+          o.onBeforeRender = onMaskBeforeRender
         })
         try {
           renderer.setRenderTarget(maskRT)
           renderer.autoClear = false
           renderer.setClearColor(0x000000, 0)
           renderer.clear(true, false, false) // colour only: keep the shared opaque depth
-          scene.overrideMaterial = maskMat
-          renderer.render(scene, camera)
+          if (hasProtected) {
+            scene.overrideMaterial = maskMat
+            renderer.render(scene, camera)
+          }
         } finally {
           scene.overrideMaterial = null
           maskVis.forEach((v, o) => {

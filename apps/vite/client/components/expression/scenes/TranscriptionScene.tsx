@@ -516,6 +516,9 @@ export function TranscriptionScene() {
     }
     // Reveal fades only the front clamp domain; the core and jaw stay solid.
     fadeMaterial(m.clamp, s.views[IDX] === "b" ? 0.08 : 1, dt, s.reducedMotion || isCaptureStill())
+    // Weight AO mask by the clamp's opacity so the 8%-opaque Reveal clamp keeps cleft contact shading.
+    const clampEl = domainRefs.current[4]
+    if (clampEl) clampEl.userData.aoMaskWeight = m.clamp.opacity < 0.99 ? m.clamp.opacity : 0
 
     // RNA: grows at its 3′ end in the active site; the earlier product exits. From cleavage on, the
     // product is a pure function of the release fraction: the frozen cleavage pose eases to a free pose
