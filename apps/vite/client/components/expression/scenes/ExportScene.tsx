@@ -46,10 +46,22 @@ function radialDirAt(g: Path, sArc: number, out: THREE.Vector3) {
   return out.normalize()
 }
 
+/** Distinct cytoplasmic dispersal vectors per released receptor/adaptor so none clump or clip filaments. */
+const REC_DISP: [number, number, number][] = [
+  [-0.55, 1.35, 0.95],
+  [0.25, 1.65, 1.15],
+  [-0.95, 1.15, -0.35],
+]
+const AD_DISP: [number, number, number][] = [
+  [-0.35, 0.95, 0.55],
+  [0.05, 1.15, 0.7],
+  [-0.65, 0.82, -0.58],
+]
+
 /**
  * Export adaptor k pose: cradles its mRNA bead in a sculpted underside saddle (r = 0.21 radial
  * offset → zero mRNA collision) and bridges the mRNA to its export receptor. Releases slightly
- * after the receptor on the cytoplasmic side (Dbp5/Gle1 mRNP remodeling).
+ * after the receptor on the cytoplasmic side along a distinct dispersal arc (zero clumping).
  */
 function adaptorPoseOn(
   g: Path & { sPore: number },
@@ -62,19 +74,21 @@ function adaptorPoseOn(
 ) {
   const bi = CARRIERS[k]
   const dAd = clamp01((dRec - 0.16) / 0.84)
-  const sArc = dAd <= 0 ? head - bi * BSP : g.sPore + RELEASE_AFTER + 0.25
+  const sArc = dAd <= 0 ? head - bi * BSP : g.sPore + RELEASE_AFTER + 0.15 * k
   boundPoseOn(g, bi, sArc, a, outPos)
   radialDirAt(g, sArc, outRad)
-  outPos.addScaledVector(outRad, 0.21 + dAd * (0.28 + 0.1 * k))
-  outPos.y += dAd * (0.52 - 0.05 * k)
-  outPos.z += dAd * (k - 1) * 0.18
+  outPos.addScaledVector(outRad, 0.21)
+  const disp = AD_DISP[k]
+  outPos.x += dAd * disp[0]
+  outPos.y += dAd * disp[1]
+  outPos.z += dAd * disp[2]
   return dAd
 }
 
 /**
  * Receptor k pose: docked flush into its export adaptor's sculpted outer socket (radial offset 0.48
  * from mRNA centerline → zero mRNA or adaptor collision, while clearing the r = 0.74 distal basket
- * ring and r = 0.75 NPC inner channel). Detaches cleanly into the cytoplasm when d > 0.
+ * ring and r = 0.755 NPC inner channel). Fans cleanly into open cytoplasm above filaments when d > 0.
  */
 function carrierPoseOn(
   g: Path & { sPore: number },
@@ -86,13 +100,15 @@ function carrierPoseOn(
   outRad?: THREE.Vector3,
 ) {
   const bi = CARRIERS[k]
-  const sArc = d <= 0 ? head - bi * BSP : g.sPore + RELEASE_AFTER
+  const sArc = d <= 0 ? head - bi * BSP : g.sPore + RELEASE_AFTER + 0.15 * k
   boundPoseOn(g, bi, sArc, a, out)
   const rad = outRad ?? _radTmp
   radialDirAt(g, sArc, rad)
-  out.addScaledVector(rad, 0.48 + d * (0.42 + 0.14 * k))
-  out.y += d * (0.76 - 0.06 * k)
-  out.z += d * (k - 1) * 0.24
+  out.addScaledVector(rad, 0.48)
+  const disp = REC_DISP[k]
+  out.x += d * disp[0]
+  out.y += d * disp[1]
+  out.z += d * disp[2]
   return out
 }
 const _radTmp = new THREE.Vector3()
@@ -380,13 +396,14 @@ export function ExportScene() {
       new THREE.Vector3(0, -1.6, 0),
       new THREE.Vector3(0, -0.85, 0),
       new THREE.Vector3(0, 0, 0),
-      new THREE.Vector3(0, 0.85, 0),
-      new THREE.Vector3(0.55, 1.65, -0.2),
-      new THREE.Vector3(1.8, 2.35, -0.5),
-      new THREE.Vector3(3.3, 2.75, -0.4),
-      new THREE.Vector3(4.8, 3.0, 0.2),
-      new THREE.Vector3(6.6, 3.15, 0.7),
-      new THREE.Vector3(8.4, 3.2, 1.2),
+      new THREE.Vector3(0, 1.15, 0),
+      // Rise cleanly above the cytoplasmic filament crown (y = 2.25) before sweeping out so mRNA never clips a filament.
+      new THREE.Vector3(0.38, 2.08, 0.06),
+      new THREE.Vector3(1.65, 2.65, 0.14),
+      new THREE.Vector3(3.25, 2.9, 0.12),
+      new THREE.Vector3(4.8, 3.05, 0.25),
+      new THREE.Vector3(6.6, 3.18, 0.65),
+      new THREE.Vector3(8.4, 3.22, 1.15),
     ])
     const L = curve.getLength()
     let best = 0
@@ -623,6 +640,7 @@ export function ExportScene() {
     }
     rn.instanceMatrix.needsUpdate = true
     tl.instanceMatrix.needsUpdate = true
+    rn.boundingSphere = tl.boundingSphere = null
     // Continuous backbone (same treatment as transcription / processing / translation).
     const lk = linkRef.current
     const tk = tailLinkRef.current
@@ -636,6 +654,7 @@ export function ExportScene() {
       }
       lk.instanceMatrix.needsUpdate = true
       tk.instanceMatrix.needsUpdate = true
+      lk.boundingSphere = tk.boundingSphere = null
     }
 
     const cap = capRef.current
