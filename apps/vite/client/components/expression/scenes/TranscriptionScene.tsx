@@ -45,8 +45,8 @@ const LIFT = new THREE.Vector3(1.2, 5.5, -3.5)
 const S0 = new THREE.Vector3(EX1 + 0.25, -0.22, 0.05)
 /** Released product: a free, gently curved strand in front of the DNA (s = arc length from its 3′ end). */
 function releasedPath(s: number, out: THREE.Vector3) {
-  // Kept in front of the clamp domain (z > 1.7) and above the DNA.
-  return out.set(1.9 - 0.93 * s, 1.55 + 0.2 * Math.sin(s * 1.15), 2.0 + 0.18 * Math.sin(s * 0.8 + 0.4))
+  // Kept in front of Pol II (z > 1.8) and shifted left of Pol II's downstream upper lobe so release clears cleanly.
+  return out.set(1.45 - 0.93 * s, 1.55 + 0.2 * Math.sin(s * 1.15), 2.0 + 0.18 * Math.sin(s * 0.8 + 0.4))
 }
 /** Domain rest positions (enzyme space) and the direction each one arrives from. */
 const DOMAINS: { pos: [number, number, number]; from: [number, number, number] }[] = [
@@ -908,6 +908,8 @@ export function TranscriptionScene() {
     sb.instanceMatrix.needsUpdate = true
     ra.instanceMatrix.needsUpdate = true
     rb.instanceMatrix.needsUpdate = true
+    // Invalidate instanced bounding spheres on matrix update so Raycaster never tests stale p = 0 bounds.
+    ba.boundingSphere = bb.boundingSphere = sa.boundingSphere = sb.boundingSphere = ra.boundingSphere = rb.boundingSphere = null
 
     const enz = enzRef.current
     if (enz) {
@@ -931,7 +933,13 @@ export function TranscriptionScene() {
           rnaPath((n - 1 - j + frac) * SP, S0, P)
           releasedPath((NPROD - 1 - j) * SP, F)
           const kb = clamp01(rel * 1.25 - 0.25 * (j / (NPROD - 1)))
-          P.lerp(F, kb * kb * (3 - 2 * kb))
+          const u = kb * kb * (3 - 2 * kb)
+          P.lerp(F, u)
+          // Smooth outward-left Bezier bow during mid-release so the 3′ end arcs cleanly past Pol II's upper lobe.
+          const bow = 4 * u * (1 - u)
+          P.x -= 0.7 * bow
+          P.y += 0.25 * bow
+          P.z += 1.05 * bow
         } else {
           rnaPath((n - 1 - j + frac) * SP, S, P)
         }
@@ -968,6 +976,7 @@ export function TranscriptionScene() {
     st.instanceMatrix.needsUpdate = true
     lk.instanceMatrix.needsUpdate = true
     lki.instanceMatrix.needsUpdate = true
+    rn.boundingSphere = ri.boundingSphere = st.boundingSphere = lk.boundingSphere = lki.boundingSphere = null
 
     // Hybrid base-pairing stubs: short complementary bases on nascent RNA beads inside the DNA–RNA
     // hybrid (s <= 0.65) pointing toward the template strand's unpaired rungs with a clear H-bond gap.
