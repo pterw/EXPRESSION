@@ -228,10 +228,15 @@ const ER_BURY = 0.029
 /** Thickness factor of the buried end: thin enough to sit wholly between the two nuclear leaflets. */
 const ER_BURY_T = 0.6
 
-/** Cap (× sheet thickness) of the flared root where the rough ER grows out of the nuclear envelope. */
-const ER_FILLET_MAX = 2.2
+/**
+ * Cap of the flared root where the rough ER grows out of the nuclear envelope, as the largest inward
+ * shift of the sheet's inner face (× sheet thickness; the inner face can travel 2× this). Raised from
+ * 2.2 so the narrow V between the first cisterna and the envelope fills in.
+ */
+const ER_FILLET_MAX = 2.6
 
-export function erMid(u: number, v: number, out: V3) {
+/** Sheet mid-surface before the root fillet (the old erMid). */
+function erCore(u: number, v: number, out: V3) {
   const e = erPath(u)
   const a = e.a
   // Height varies gently with angle (same for every layer, so the stack stays parallel).
@@ -248,6 +253,48 @@ export function erMid(u: number, v: number, out: V3) {
   const rad = R + 0.03 * Math.sin(a * 4 + v * 2) * wav
   return out.set(rad * Math.cos(a), y, rad * Math.sin(a))
 }
+
+const _pf = V()
+/**
+ * One-sided root fillet (world units). The earlier fillet thickened the sheet symmetrically, so its
+ * OUTER face bulged out too and read as a squared block / ledge beside the envelope. Now the outer face
+ * stays where the sheet is and only the INNER face is carried down onto the outer nuclear membrane: the
+ * centreline moves inward by d while the half-thickness grows by d. The fill fades smoothly with height
+ * above the membrane, along the path (zero, with zero slope, where the root region ends) and at the
+ * top / bottom margins, so the sheet rises out of the envelope as one surface.
+ */
+function erFillet(u: number, v: number) {
+  const e = erPath(u)
+  const s = e.s
+  const H = e.H
+  if (s >= ER_ATTACH + 0.05) return 0
+  const base = erBaseProfile(u, v)
+  erCore(u, v, _pf)
+  const lift = Math.hypot(_pf.x, _pf.z) - nucOuterR(Math.atan2(_pf.z, _pf.x), _pf.y)
+  // Gap between the base sheet's inner face and a target 0.012 under the outer membrane.
+  const gap = lift - base * ER_T + 0.012
+  if (gap <= 0) return 0
+  const g2 = (gap * gap) / (gap + 0.01) // C1 start
+  const dMax = ER_FILLET_MAX * ER_T
+  const d = dMax * (1 - Math.exp(-(g2 / 2) / dMax))
+  const fade = (1 - smoothstep(0.03, 0.3, lift)) * (1 - smoothstep(0.06, ER_ATTACH + 0.05, s))
+  const dv = (Math.min(v, 1 - v) * H) / (ER_T * 1.4)
+  const mv = Math.max(0, 1 - dv)
+  const edgeV = Math.sqrt(Math.max(0, 1 - mv * mv))
+  return d * fade * edgeV
+}
+
+export function erMid(u: number, v: number, out: V3) {
+  erCore(u, v, out)
+  const d = erFillet(u, v)
+  if (d > 0) {
+    const r = Math.hypot(out.x, out.z)
+    const k = Math.max(0, r - d) / Math.max(1e-6, r)
+    out.x *= k
+    out.z *= k
+  }
+  return out
+}
 /** Ribosome-free stretch at the free margin, where the sheet gives way to the smooth ER. */
 export const ER_TAPER = 0.16
 /**
@@ -255,11 +302,16 @@ export const ER_TAPER = 0.16
  * margins are the same everywhere; the free margin is sheathed by the smooth ER's rim tube (buildCell).
  * The attached end has no rounded lip: it is buried, thinned, between the two nuclear leaflets (the ER
  * lumen is continuous with the perinuclear space), following the envelope's real bumps so it never
- * shows through. Where it emerges, the inner face is held just below the outer membrane while the
- * centreline lifts away, so the sheet grows out of the membrane as a solid fillet with no slit.
+ * shows through. Where it emerges, the INNER face is carried down onto the outer membrane by a
+ * one-sided fillet (erFillet) while the outer face stays put, so the sheet grows out of the membrane
+ * with no slit, block or ledge.
  */
-const _pm = V()
 export function erProfile(u: number, v: number) {
+  return erBaseProfile(u, v) + erFillet(u, v) / ER_T
+}
+
+/** Half-thickness profile (× ER_T) without the root fillet. */
+function erBaseProfile(u: number, v: number) {
   const e = erPath(u)
   const s = e.s
   const w = ER_T * 1.4
@@ -268,27 +320,7 @@ export function erProfile(u: number, v: number) {
   const q = Math.min(1, Math.hypot(Math.max(0, 1 - du), Math.max(0, 1 - dv)))
   const edge = Math.sqrt(Math.max(0, 1 - q * q))
   let prof = edge * (1 + 0.3 * (1 - smoothstep(1, 3.5, Math.min(du, dv))))
-  if (s < ER_ATTACH + 0.05) {
-    prof *= THREE.MathUtils.lerp(ER_BURY_T, 1, smoothstep(0, 0.14, s))
-    erMid(u, v, _pm)
-    const lift = Math.hypot(_pm.x, _pm.z) - nucOuterR(Math.atan2(_pm.z, _pm.x), _pm.y)
-    const need = (lift + 0.012) / ER_T // inner face 0.012 under the outer membrane
-    // Smooth root (revised): the fillet used to grow to ~6× the sheet thickness and then drop out over a
-    // narrow lift band (0.04–0.16), which left a squared slab with a ledge beside the envelope. Now its
-    // thickness is soft-capped at ER_FILLET_MAX ×, it fades over a wide lift band AND along the path
-    // (reaching zero, with zero slope, exactly where this block ends), and it is joined to the sheet with
-    // a smooth max, so the sheet flares gently out of the outer nuclear membrane with no crease or step.
-    const needC = ER_FILLET_MAX * (1 - Math.exp(-need / ER_FILLET_MAX))
-    const fade = (1 - smoothstep(0.02, 0.24, lift)) * (1 - smoothstep(0.06, ER_ATTACH + 0.05, s))
-    // The fillet keeps the sheet's rounded top / bottom margins (closing to zero at v = 0 / 1), so the
-    // emerging stretch stays a sealed sac with no open notch at its edges.
-    const mv = Math.max(0, 1 - dv)
-    const edgeV = Math.sqrt(Math.max(0, 1 - mv * mv))
-    const fil = needC * fade * edgeV
-    // Smooth max; its blend width closes to zero at the sheet margins and at the end of this block.
-    const k = 0.45 * fade * edgeV
-    prof = (prof + fil + Math.sqrt((prof - fil) * (prof - fil) + k * k)) / 2
-  }
+  if (s < ER_ATTACH + 0.05) prof *= THREE.MathUtils.lerp(ER_BURY_T, 1, smoothstep(0, 0.14, s))
   return prof
 }
 /** Clusters samples near the sheet margins so the rounded rims stay smooth. */
@@ -412,6 +444,32 @@ export function buildCell() {
     1150,
     22,
   )
+  // Junction colour: the rough ER takes the outer nuclear membrane's colour where it grows out of the
+  // envelope and blends to its own periwinkle along the first ~0.5 rad of the innermost cisterna, so
+  // the two surfaces read as one membrane. Limited to vertices near the envelope AND near the root
+  // (a = 1.75), so the rest of the ER is unchanged.
+  {
+    const pos = er.attributes.position
+    const col = new Float32Array(pos.count * 3)
+    const cN = new THREE.Color(C.nucleus)
+    const cE = new THREE.Color(C.er)
+    const tmp = new THREE.Color()
+    const a0 = ER_LAYERS[0].a0
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i)
+      const y = pos.getY(i)
+      const z = pos.getZ(i)
+      const a = Math.atan2(z, x)
+      const aw = ((a - a0 + Math.PI * 3) % (Math.PI * 2)) - Math.PI // signed angle past the root
+      const d = Math.hypot(x, z) - nucOuterR(a, y)
+      const w = (1 - smoothstep(0.04, 0.3, d)) * (1 - smoothstep(0.12, 0.55, Math.max(0, aw))) * smoothstep(-0.35, -0.2, aw)
+      tmp.copy(cE).lerp(cN, w)
+      col[i * 3] = tmp.r
+      col[i * 3 + 1] = tmp.g
+      col[i * 3 + 2] = tmp.b
+    }
+    er.setAttribute("color", new THREE.BufferAttribute(col, 3))
+  }
   const A = V()
   const B = V()
 

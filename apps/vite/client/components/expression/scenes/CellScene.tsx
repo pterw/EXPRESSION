@@ -37,11 +37,14 @@ export function CellScene() {
     const mitoGeos = g.mito.map((mi) => mi.outer)
     const mito = finishFor("mitochondrion outer", mitoGeos)
     const mitoInner = finishFor("mitochondrion inner (½ bump)", mitoGeos, 0.5)
+    // Nuclear envelope, rough ER and smooth ER share ONE finish field (same frequency, same local space
+    // at N), so the finish runs continuously across the ER → envelope junction as well as ER → SER.
+    const envelopeFinish = finishFor("nuclear envelope + rough/smooth ER (shared)", g.nucleus)
     return {
       cellShell: finishFor("cell shell", g.memOuter),
-      nucleus: finishFor("nuclear envelope", g.nucleus),
+      nucleus: envelopeFinish,
       nucleolus: finishFor("nucleolus", g.nucleolus),
-      er: finishFor("rough + smooth ER", g.er),
+      er: envelopeFinish,
       golgi: finishFor("Golgi", g.golgi),
       mito: g.mito.map(() => mito),
       mitoInner: g.mito.map(() => mitoInner),
@@ -85,7 +88,16 @@ export function CellScene() {
       // Rough ER: periwinkle membrane, deeper lumen where the top slice opens it.
       // Rough ER: periwinkle sheets (no reveal cut; the folded margins show the thin lumen).
       // Finish tint goes after the lumen write (tintAfterLumen), so both faces get the same field.
-      er: applySoftScatter(applySurfaceFinish(lumenMaterial(C.er, "#3E5578", roleParams("membrane", C.er, { roughness: 0.48, clearcoat: 0.18 })), FINISH_M.er, { tintAfterLumen: true, name: "rough-er" }), SCATTER),
+      // Junction match: vertex-coloured (envelope colour at the root → ER periwinkle, see cellBuild) with the
+      // envelope's roughness / clearcoat, so the ER and the outer nuclear membrane read as one membrane.
+      er: applySoftScatter(
+        applySurfaceFinish(
+          lumenMaterial("#ffffff", "#3E5578", roleParams("membrane", "#ffffff", { roughness: 0.52, clearcoat: 0.12, vertexColors: true, emissive: C.er })),
+          FINISH_M.er,
+          { tintAfterLumen: true, name: "rough-er" },
+        ),
+        SCATTER,
+      ),
       // Smooth ER: same membrane family, shifted towards cyan so the tubular network reads apart.
       // Vertex-coloured: rough-ER periwinkle at the sheet margin blending into SER cyan (no colour seam).
       ser: applySoftScatter(
