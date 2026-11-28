@@ -744,11 +744,11 @@ export function buildCell() {
   const rs = rng(97)
   const serPaths: { pts: V3[]; r0: number; r1?: number; flare?: boolean; bulbous?: boolean }[] = []
   const toW = (p: V3) => p.clone().add(N)
-  /** Plump biological smooth-ER tubule caliber (~1.34× rough-ER half-thickness) with rounded coral tips. */
-  const SER_R = ER_T * 1.34
-  const SER_TIP_R = ER_T * 1.36
-  /** Minimum clearance between non-joined tubule centerlines (> 2·SER_R + 2·k prevents thin-web pinching). */
-  const SER_MIN_GAP = 0.178
+  /** Plump biological smooth-ER tubule caliber (~1.28× rough-ER half-thickness) with rounded coral tips. */
+  const SER_R = ER_T * 1.28
+  const SER_TIP_R = ER_T * 1.32
+  /** Minimum clearance between non-joined tubule centerlines (> 2·SER_R + k prevents thin-web pinching). */
+  const SER_MIN_GAP = 0.152
   let serMaxR = 0
   const serSegClear = (pts: V3[], minGap = SER_MIN_GAP) => {
     const curve = new THREE.CatmullRomCurve3(pts, false, "centripetal")
@@ -835,9 +835,9 @@ export function buildCell() {
       const a = A0 + ((A1 - A0) * (c + 0.35 + (rs() - 0.5) * 0.22)) / COLS
       const vWave = (c + rI) % 2 === 0 ? -0.105 : 0.105
       const v = THREE.MathUtils.clamp(0.15 + (0.7 * rI) / (ROWS - 1) + vWave + (rs() - 0.5) * 0.055, 0.06, 0.94)
-      // Gentle outward coral billowing strongest toward the front-left cytoplasmic bay.
-      const frontBloom = 0.09 * (1 - c / (COLS - 1))
-      const ex = frontBloom + (rs() - 0.5) * 0.14 + 0.065 * Math.sin(c * 1.25 + rI * 2.0)
+      // Gentle outward coral billowing strongest toward the front-left cytoplasmic bay while staying clear around the back.
+      const frontBloom = 0.055 * (1 - c / (COLS - 1))
+      const ex = frontBloom + (rs() - 0.5) * 0.11 + 0.05 * Math.sin(c * 1.25 + rI * 2.0)
       const p = hug(a, v, ex)
       col.push(okPt(p, SER_R) ? { p, a, v, ex } : null)
     }
@@ -911,8 +911,8 @@ export function buildCell() {
     const p1 = p0.clone().addScaledVector(along, 0.075).addScaledVector(out, 0.085)
     const p2 = p1.clone().lerp(best.p, 0.55).addScaledVector(out, 0.065)
     const pts = [p0, p1, p2, best.p.clone()]
-    if (!okSeg(p1, p2, SER_R) || !okSeg(p2, best.p, SER_R) || !serSegClear(pts, SER_MIN_GAP * 0.72)) continue
-    addPath(pts, ER_T * 1.34, SER_R, true, true)
+    if (!okSeg(p1, p2, SER_R) || !okSeg(p2, best.p, SER_R) || !serSegClear(pts, SER_MIN_GAP * 0.55)) continue
+    addPath(pts, ER_T * 1.3, SER_R, true, true)
     bumpDeg(best.key)
     serHairpins++
   }
