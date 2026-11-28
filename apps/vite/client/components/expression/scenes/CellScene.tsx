@@ -40,6 +40,7 @@ export function CellScene() {
     return {
       cellShell: finishFor("cell shell", g.memOuter),
       nucleus: finishFor("nuclear envelope", g.nucleus),
+      nucleolus: finishFor("nucleolus", g.nucleolus),
       er: finishFor("rough + smooth ER", g.er),
       golgi: finishFor("Golgi", g.golgi),
       mito: g.mito.map(() => mito),
@@ -76,7 +77,8 @@ export function CellScene() {
       // Nuclear pore complexes: protein machinery (violet family), eightfold rings around open channels.
       // Mid violet-grey close in value to the envelope, so the complexes read as embedded, not pasted on.
       pore: roleMat("protein", "#8D90B4", { roughness: 0.62 }),
-      nucleolus: roleMat("protein", "#5B6788", { roughness: 0.72 }),
+      // Nucleolus: same uniform surface finish as every other organelle (measured from its geometry).
+      nucleolus: applySurfaceFinish(roleMat("protein", "#5B6788", { roughness: 0.72 }), FINISH_M.nucleolus, { name: "nucleolus" }),
       // Chromatin: luminous cobalt (DNA blue family) — saturated and bluer than the pale-cyan smooth ER,
       // and bright against the dark nucleoplasm.
       chromatin: roleMat("nucleic", "#7C9BFF", { roughness: 0.46, clearcoat: PALETTE_FINISH.chromatinCoat }),
