@@ -127,7 +127,7 @@ export const ER_LAYERS = [
   { R: 2.16, H: 0.72, a0: 4.8, a1: 1.95 },
 ]
 export const ER_T = 0.028
-const ER_ATTACH = 0.68
+const ER_ATTACH = 0.9
 const TURN_DENSITY = 3
 
 interface ErSample {
@@ -233,22 +233,25 @@ const ER_BURY_T = 0.6
  * shift of the sheet's inner face (× sheet thickness; the inner face can travel 2× this). Raised from
  * 2.2 so the narrow V between the first cisterna and the envelope fills in.
  */
-const ER_FILLET_MAX = 3.5
+const ER_FILLET_MAX = 4.2
 
 /** Sheet mid-surface before the root fillet (the old erMid). */
 function erCore(u: number, v: number, out: V3) {
   const e = erPath(u)
   const a = e.a
-  // Gently narrow the sheet's height where it emerges from the curved outer nuclear membrane so the
-  // junction forms a rounded, continuous membranous neck rather than a tall square fin slicing a sphere.
-  const rootNeck = e.s < ER_ATTACH ? 0.62 + 0.38 * smoothstep(0, ER_ATTACH * 0.9, e.s) : 1
+  // Gentle height taper at the root; arched margin tuck below handles the curved sphere intersection.
+  const rootNeck = e.s < ER_ATTACH ? 0.88 + 0.12 * smoothstep(0, ER_ATTACH, e.s) : 1
   // Height varies gently with angle (same for every layer, so the stack stays parallel).
   const y = (v - 0.5) * e.H * rootNeck * (1 + 0.08 * Math.sin(a * 1.6 + 0.7)) + 0.06 * Math.sin(a * 2.2)
   let R = e.R
   let wav = 1
-  if (e.s < ER_ATTACH) {
-    // Starts on the outer nuclear membrane (continuity), then peels away smoothly to the first cisterna.
-    const s = smoothstep(0, ER_ATTACH, e.s)
+  if (e.s < ER_ATTACH + 0.22) {
+    // Arched tangential evagination from the outer nuclear membrane: the equator peels out first
+    // while top/bottom margins (v → 0 or 1) stay tucked into the curved nuclear surface slightly
+    // longer, forming a smooth organic saddle instead of protruding square slab corners.
+    const marginLag = 0.2 * Math.pow(Math.abs(v - 0.5) * 2, 2.0)
+    const sLin = smoothstep(0, ER_ATTACH, e.s - marginLag)
+    const s = Math.pow(sLin, 1.55)
     const rn = nucOuterR(a, y) - ER_BURY
     R = THREE.MathUtils.lerp(rn, R, s)
     wav = s
@@ -267,17 +270,17 @@ function erFillet(u: number, v: number) {
   const e = erPath(u)
   const s = e.s
   const H = e.H
-  if (s >= ER_ATTACH + 0.14) return 0
+  if (s >= ER_ATTACH + 0.26) return 0
   const base = erBaseProfile(u, v)
   erCore(u, v, _pf)
   const lift = Math.hypot(_pf.x, _pf.z) - nucOuterR(Math.atan2(_pf.z, _pf.x), _pf.y)
-  // Gap between the base sheet's inner face and a target 0.014 under the outer membrane.
-  const gap = lift - base * ER_T + 0.014
+  // Gap between the base sheet's inner face and a target 0.016 under the outer membrane.
+  const gap = lift - base * ER_T + 0.016
   if (gap <= 0) return 0
   const g2 = (gap * gap) / (gap + 0.01) // C1 start
   const dMax = ER_FILLET_MAX * ER_T
   const d = dMax * (1 - Math.exp(-(g2 / 2) / dMax))
-  const fade = (1 - smoothstep(0.04, 0.36, lift)) * (1 - smoothstep(0.08, ER_ATTACH + 0.14, s))
+  const fade = (1 - smoothstep(0.04, 0.38, lift)) * (1 - smoothstep(0.1, ER_ATTACH + 0.24, s))
   const dv = (Math.min(v, 1 - v) * H) / (ER_T * 1.4)
   const mv = Math.max(0, 1 - dv)
   const edgeV = Math.sqrt(Math.max(0, 1 - mv * mv))
@@ -441,8 +444,8 @@ export function buildCell() {
     (u, v, out) => erMid(remap(u), remap(v), out),
     (u, v) => erProfile(remap(u), remap(v)),
     ER_T,
-    520,
-    16,
+    540,
+    24,
   )
   // Junction colour + normal transfer: where the rough ER grows out of the outer nuclear membrane,
   // blend both its vertex colour (ER periwinkle → nuclear steel-blue) and its surface normal toward
@@ -465,18 +468,18 @@ export function buildCell() {
       const a = Math.atan2(z, x)
       const aw = ((a - a0 + Math.PI * 3) % (Math.PI * 2)) - Math.PI // signed angle past the root
       const d = Math.hypot(x, z) - nucOuterR(a, y)
-      const w = (1 - smoothstep(0.03, 0.34, d)) * (1 - smoothstep(0.16, 0.68, Math.max(0, aw))) * smoothstep(-0.35, -0.18, aw)
+      const w = (1 - smoothstep(0.02, 0.36, d)) * (1 - smoothstep(0.2, 0.78, Math.max(0, aw))) * smoothstep(-0.35, -0.18, aw)
       tmp.copy(cE).lerp(cN, w)
       col[i * 3] = tmp.r
       col[i * 3 + 1] = tmp.g
       col[i * 3 + 2] = tmp.b
-      // Transfer outward nuclear normal gently across the root fillet so specular & diffuse flow continuously.
-      const wn = (1 - smoothstep(0.01, 0.16, d)) * (1 - smoothstep(0.08, 0.48, Math.max(0, aw))) * smoothstep(-0.35, -0.18, aw)
+      // Transfer outward nuclear normal gently across the root saddle so specular & diffuse flow continuously.
+      const wn = (1 - smoothstep(0.01, 0.22, d)) * (1 - smoothstep(0.14, 0.62, Math.max(0, aw))) * smoothstep(-0.35, -0.18, aw)
       if (wn > 0.005) {
         nNuc.set(x / (nsx * nsx), y / (nsy * nsy), z / (nsz * nsz)).normalize()
         nCur.fromBufferAttribute(nor, i)
-        if (nCur.dot(nNuc) > -0.2) {
-          nCur.lerp(nNuc, wn * 0.78).normalize()
+        if (nCur.dot(nNuc) > -0.25) {
+          nCur.lerp(nNuc, wn * 0.84).normalize()
           nor.setXYZ(i, nCur.x, nCur.y, nCur.z)
         }
       }
@@ -644,9 +647,8 @@ export function buildCell() {
   })
   const mito = MITO.map((_, i) => {
     const o = mitoOptions(i)
-    // Toned down from the earlier bright crista colour, which read as an over-lit interior slab.
-    // Coral cristae against a dark wall and the tan outer membrane: the folds read as their own element.
-    const inner = mitoInnerMembrane(o, MITO_INNER_K, i + 1, { wall: "#7C5141", crista: "#DE7656" })
+    // Warm roasted amber-sienna matrix boundary graduating to luminous apricot-terracotta cristae crests.
+    const inner = mitoInnerMembrane(o, MITO_INNER_K, i + 1, { wall: "#9E6A52", crista: "#F0A478" })
     return {
       outer: shellGeometry(o, 1),
       outerIn: shellGeometry(o, MITO_OUTER_IN, true),
@@ -658,34 +660,93 @@ export function buildCell() {
 
   const nucleolus = blobGeometry({ detail: 6, scale: [0.46, 0.4, 0.43], amp: 0.14, freq: 2.6, seed: 8 })
 
+  // Chromatin: closed continuous chromosome-territory loops (no floating blunt dead-end tips) with
+  // coiled fibre modulation and biological euchromatin (luminous sea-glass turquoise in open interior)
+  // → heterochromatin (deeper cerulean-teal near the nuclear lamina and perinucleolar zone) colouring.
+  const cEu = new THREE.Color("#92E3DD")
+  const cHet = new THREE.Color("#458CA2")
+  const nucCtr = V(-0.15, 0.12, -0.15)
   const chromatin: THREE.BufferGeometry[] = []
   for (let k = 0; k < 7; k++) {
     const pts: V3[] = []
-    let p = V(r() - 0.5, r() - 0.5, r() - 0.5).multiplyScalar(1.1)
+    let p = V(r() - 0.5, r() - 0.5, r() - 0.5).normalize().multiplyScalar(0.68 + r() * 0.34)
     const d = V(r() - 0.5, r() - 0.5, r() - 0.5).normalize()
-    for (let i = 0; i < 46; i++) {
+    for (let i = 0; i < 34; i++) {
       pts.push(p.clone())
-      d.add(V(r() - 0.5, r() - 0.5, r() - 0.5).multiplyScalar(0.9)).normalize()
-      p = p.clone().addScaledVector(d, 0.13)
-      if (p.length() > 1.08) {
-        d.addScaledVector(p.clone().normalize(), -1.2).normalize()
-        p.setLength(1.08)
+      d.add(V(r() - 0.5, r() - 0.5, r() - 0.5).multiplyScalar(0.85)).normalize()
+      p = p.clone().addScaledVector(d, 0.16)
+      // Steer gently around the nucleolus core so strands drape around it rather than impaling it.
+      const toNuc = p.clone().sub(nucCtr)
+      if (toNuc.length() < 0.5) {
+        toNuc.setLength(0.5)
+        p.copy(nucCtr).add(toNuc)
+        d.addScaledVector(toNuc.normalize(), 0.7).normalize()
+      }
+      if (p.length() > 1.07) {
+        d.addScaledVector(p.clone().normalize(), -1.25).normalize()
+        p.setLength(1.07)
       }
     }
-    chromatin.push(tube(pts, 0.028, 150, 6))
+    const chCurve = new THREE.CatmullRomCurve3(pts, true, "centripetal")
+    const tmpP = V()
+    chromatin.push(
+      sweep(
+        chCurve,
+        (t) => 0.025 * (0.86 + 0.18 * Math.sin(t * 76 + k * 1.9)),
+        170,
+        6,
+        false,
+        (t, out) => {
+          chCurve.getPointAt(t, tmpP)
+          const rLam = smoothstep(0.76, 1.07, tmpP.length())
+          const rNuc = 1 - smoothstep(0.46, 0.68, tmpP.distanceTo(nucCtr))
+          const het = Math.max(rLam, rNuc * 0.75)
+          out.copy(cEu).lerp(cHet, het)
+        },
+      ),
+    )
   }
 
   // ---- smooth ER: an organic anastomosing network of 3-way (tripartite Y-junction) curved tubules
   // emerging via flared stalks directly out of the outer rough-ER cisterna's free margin and curving
-  // gracefully around the back-left of the stack (brick-wall / honeycomb degree-3 topology: open
-  // rounded polygons and sinuous splines, never a rigid wire-truss grid).
-  const rs = rng(91)
+  // gracefully around the back-left of the stack. Uses a staggered hexagonal degree-3 lattice (no
+  // tightly packed parallel horizontal rails) plus an explicit minimum non-adjacent tubule gap so
+  // marching-cubes SDF blending stays completely free of thin-web pinching artifacts.
+  const rs = rng(97)
   const serPaths: { pts: V3[]; r0: number; r1?: number; flare?: boolean }[] = []
   const toW = (p: V3) => p.clone().add(N)
-  /** Tubule radius: organic smooth-ER caliber matching ~0.85× rough-ER half-thickness. */
-  const SER_R = ER_T * 0.88
-  const SER_TIP_R = 0.017
+  /** Tubule radius: sleek smooth-ER caliber (~0.84× rough-ER half-thickness). */
+  const SER_R = ER_T * 0.84
+  const SER_TIP_R = 0.016
+  /** Minimum clearance between non-joined tubule centerlines (> 2·SER_R + 2·k prevents thin-web pinching). */
+  const SER_MIN_GAP = 0.145
   let serMaxR = 0
+  const serSegClear = (pts: V3[]) => {
+    const curve = new THREE.CatmullRomCurve3(pts, false, "centripetal")
+    const endA = pts[0]
+    const endB = pts[pts.length - 1]
+    const q = V()
+    for (let s = 1; s <= 6; s++) {
+      curve.getPointAt(s / 7, q)
+      if (q.distanceTo(endA) < 0.09 || q.distanceTo(endB) < 0.09) continue
+      for (const existing of serPaths) {
+        const ex = existing.pts
+        for (let i = 0; i < ex.length - 1; i++) {
+          // Allow joining smoothly at shared junction endpoints.
+          if (
+            ex[i].distanceTo(endA) < 0.06 ||
+            ex[i + 1].distanceTo(endA) < 0.06 ||
+            ex[i].distanceTo(endB) < 0.06 ||
+            ex[i + 1].distanceTo(endB) < 0.06
+          ) {
+            continue
+          }
+          if (segDist(q, ex[i], ex[i + 1]) < SER_MIN_GAP) return false
+        }
+      }
+    }
+    return true
+  }
   const addPath = (pts: V3[], r0: number, r1 = r0, obstacle = true, flare = false) => {
     serMaxR = Math.max(serMaxR, r0, r1)
     serPaths.push({ pts, r0, r1, flare })
@@ -710,7 +771,7 @@ export function buildCell() {
    * Point on the hugging manifold outside the outermost rough-ER cisterna, clearing its docked
    * ribosomes while allowing gentle 3D radial undulation (`extra`) so tubules weave organically.
    */
-  const HUG = ER_T * 1.3 + 0.088 + SER_R + 0.025
+  const HUG = ER_T * 1.3 + 0.095 + SER_R + 0.03
   const HUG_LO = 1.98
   const HUG_HI = 4.74
   const YAX = V(0, 1, 0)
@@ -732,20 +793,21 @@ export function buildCell() {
   const roots: V3[] = []
   for (let i = 0; i <= 8; i++) roots.push(erMid(uRim, 0.1 + (0.8 * i) / 8, V()))
 
-  // Honeycomb degree-3 nodes: spacious irregular polygons (11 cols × 4 rows) with organic 3D depth weave.
-  const A0 = 1.92
+  // Spacious staggered hexagonal degree-3 nodes (11 cols × 3 rows): alternating vertical shifts turn
+  // rows into undulating ~120° honeycomb zigzags so no two parallel pipes ever crowd each other.
+  const A0 = 1.94
   const A1 = 4.65
   const COLS = 11
-  const ROWS = 4
+  const ROWS = 3
   const nodes: ({ p: V3; a: number; v: number; ex: number } | null)[][] = []
   for (let c = 0; c < COLS; c++) {
     const col: ({ p: V3; a: number; v: number; ex: number } | null)[] = []
     for (let rI = 0; rI < ROWS; rI++) {
-      // Stagger alternating rows into natural hex-like columns with organic jitter.
-      const stag = (c + rI) % 2 === 0 ? -0.14 : 0.14
-      const a = A0 + ((A1 - A0) * (c + 0.35 + stag + (rs() - 0.5) * 0.28)) / COLS
-      const v = 0.1 + (0.8 * rI) / (ROWS - 1) + (rs() - 0.5) * 0.11
-      const ex = (rs() - 0.5) * 0.1 + 0.04 * Math.sin(c * 1.1 + rI * 1.7)
+      const a = A0 + ((A1 - A0) * (c + 0.35 + (rs() - 0.5) * 0.24)) / COLS
+      // Alternating ±0.11 vertical wave turns horizontal pairs into true ~120° hexagonal Y-junctions.
+      const vWave = (c + rI) % 2 === 0 ? -0.095 : 0.095
+      const v = THREE.MathUtils.clamp(0.14 + (0.72 * rI) / (ROWS - 1) + vWave + (rs() - 0.5) * 0.06, 0.05, 0.95)
+      const ex = (rs() - 0.5) * 0.14 + 0.05 * Math.sin(c * 1.15 + rI * 1.9)
       const p = hug(a, v, ex)
       col.push(okPt(p, SER_R) ? { p, a, v, ex } : null)
     }
@@ -758,47 +820,46 @@ export function buildCell() {
     const n0 = nodes[c0]?.[r0]
     const n1 = nodes[c1]?.[r1]
     if (!n0 || !n1) return
-    // Sinuous 4-point curve: two gently bowed interior points so tubules read as organic loops, never straight rods.
-    const bowV = (rs() - 0.5) * 0.11
-    const bowA = (rs() - 0.5) * 0.06
-    const bowEx = (rs() - 0.5) * 0.06
+    const bowV = (rs() - 0.5) * 0.07
+    const bowA = (rs() - 0.5) * 0.05
+    const bowEx = (rs() - 0.5) * 0.07
     const m1 = hug(
-      THREE.MathUtils.lerp(n0.a, n1.a, 0.33) + bowA,
-      THREE.MathUtils.lerp(n0.v, n1.v, 0.33) + bowV,
-      THREE.MathUtils.lerp(n0.ex, n1.ex, 0.33) + bowEx,
+      THREE.MathUtils.lerp(n0.a, n1.a, 0.34) + bowA,
+      THREE.MathUtils.lerp(n0.v, n1.v, 0.34) + bowV,
+      THREE.MathUtils.lerp(n0.ex, n1.ex, 0.34) + bowEx,
     )
     const m2 = hug(
-      THREE.MathUtils.lerp(n0.a, n1.a, 0.67) - bowA * 0.6,
-      THREE.MathUtils.lerp(n0.v, n1.v, 0.67) + bowV * 0.7,
-      THREE.MathUtils.lerp(n0.ex, n1.ex, 0.67) - bowEx * 0.5,
+      THREE.MathUtils.lerp(n0.a, n1.a, 0.66) - bowA * 0.6,
+      THREE.MathUtils.lerp(n0.v, n1.v, 0.66) + bowV * 0.6,
+      THREE.MathUtils.lerp(n0.ex, n1.ex, 0.66) - bowEx * 0.5,
     )
-    if (!okSeg(n0.p, m1, SER_R) || !okSeg(m1, m2, SER_R) || !okSeg(m2, n1.p, SER_R)) return
-    const rad = SER_R * (0.9 + rs() * 0.2)
-    addPath([n0.p.clone(), m1, m2, n1.p.clone()], rad, rad * (0.94 + rs() * 0.12))
+    const pts = [n0.p.clone(), m1, m2, n1.p.clone()]
+    if (!okSeg(n0.p, m1, SER_R) || !okSeg(m1, m2, SER_R) || !okSeg(m2, n1.p, SER_R) || !serSegClear(pts)) return
+    const rad = SER_R * (0.92 + rs() * 0.16)
+    addPath(pts, rad, rad * (0.94 + rs() * 0.12))
     linked.add(`${c0},${r0}`)
     linked.add(`${c1},${r1}`)
     serEdges++
   }
   for (let c = 0; c < COLS; c++) {
-    const fade = 1 - 0.18 * (c / (COLS - 1))
+    const fade = 1 - 0.16 * (c / (COLS - 1))
     for (let rI = 0; rI < ROWS; rI++) {
-      // Horizontal tubules along every row; vertical rungs alternate by (c+rI)%2 → pure degree-3 organic polygons!
-      if (c < COLS - 1 && rs() < 0.88 * fade) link(c, rI, c + 1, rI)
-      if (rI < ROWS - 1 && (c + rI) % 2 === 0 && rs() < 0.84 * fade) link(c, rI, c, rI + 1)
+      // Undulating honeycomb zigzags across columns + alternating cross-links where ridges meet troughs → pure 3-way polygons.
+      if (c < COLS - 1 && rs() < 0.9 * fade) link(c, rI, c + 1, rI)
+      if (rI < ROWS - 1 && (c + rI) % 2 === 1 && rs() < 0.88 * fade) link(c, rI, c, rI + 1)
     }
   }
   serNodes = linked.size
 
-  // Direct flared sheet-to-tubule transitions: 4 smooth curved stalks emerge from the outer rough-ER
-  // margin and flow directly into the front honeycomb junctions (no rigid rim bar or sharp hairpin elbows).
+  // Direct flared sheet-to-tubule transitions: smooth curved stalks emerge from the outer rough-ER
+  // margin and flow directly into the front honeycomb junctions.
   let serHairpins = 0
-  for (const rI of [0, 1, 2, 3]) {
-    const v = 0.12 + (0.76 * rI) / 3
+  for (let rI = 0; rI < ROWS; rI++) {
+    const v = 0.16 + (0.68 * rI) / (ROWS - 1)
     const p0 = erMid(uRim, v, V())
     erMid(1, v, T)
     const along = T.clone().sub(p0).normalize()
     const out = V(p0.x, 0, p0.z).normalize()
-    // Find nearest connected node in the first two columns for this row.
     let best: V3 | null = null
     let bd = Infinity
     for (let c = 0; c < 3; c++) {
@@ -811,16 +872,17 @@ export function buildCell() {
       }
     }
     if (!best) continue
-    const p1 = p0.clone().addScaledVector(along, 0.055).addScaledVector(out, 0.065)
-    const p2 = p1.clone().lerp(best, 0.5).addScaledVector(out, 0.045)
-    if (!okSeg(p1, p2, SER_R) || !okSeg(p2, best, SER_R)) continue
-    addPath([p0, p1, p2, best.clone()], ER_T * 1.18, SER_R, true, true)
+    const p1 = p0.clone().addScaledVector(along, 0.055).addScaledVector(out, 0.07)
+    const p2 = p1.clone().lerp(best, 0.5).addScaledVector(out, 0.05)
+    const pts = [p0, p1, p2, best.clone()]
+    if (!okSeg(p1, p2, SER_R) || !okSeg(p2, best, SER_R) || !serSegClear(pts)) continue
+    addPath(pts, ER_T * 1.16, SER_R, true, true)
     serHairpins++
   }
 
   // Sinuous free tubular extensions curling organically off the top/bottom margins; a few bud vesicles.
   const buds: { p: V3; r: number; neck: V3 }[] = []
-  const BUD_R = ER_T * 0.95
+  const BUD_R = ER_T * 0.92
   let serTips = 0
   for (let c = 0; c < COLS - 1 && serTips < 9; c++) {
     const rI = c % 2 === 0 ? 0 : ROWS - 1
@@ -829,20 +891,21 @@ export function buildCell() {
     const sg = rI === 0 ? -1 : 1
     const aMid = n.a + (rs() - 0.5) * 0.14
     const aEnd = aMid + (rs() - 0.5) * 0.16
-    const mid = hug(aMid, n.v + sg * 0.12, n.ex + 0.03)
-    const end = hug(aEnd, n.v + sg * 0.25, n.ex + 0.05)
-    if (!okPt(end, SER_TIP_R) || !okSeg(n.p, mid, SER_TIP_R) || !okSeg(mid, end, SER_TIP_R)) continue
-    addPath([n.p.clone(), mid, end], SER_R, SER_TIP_R)
+    const mid = hug(aMid, n.v + sg * 0.13, n.ex + 0.04)
+    const end = hug(aEnd, n.v + sg * 0.26, n.ex + 0.07)
+    const pts = [n.p.clone(), mid, end]
+    if (!okPt(end, SER_TIP_R) || !okSeg(n.p, mid, SER_TIP_R) || !okSeg(mid, end, SER_TIP_R) || !serSegClear(pts)) continue
+    addPath(pts, SER_R, SER_TIP_R)
     serTips++
     if (serTips % 2 === 0 && buds.length < 4) {
-      const bc = hug(aEnd, n.v + sg * 0.32, n.ex + 0.06)
+      const bc = hug(aEnd, n.v + sg * 0.34, n.ex + 0.08)
       if (okPt(bc, BUD_R)) {
         buds.push({ p: bc, r: BUD_R, neck: end.clone() })
         add("ser", toW(bc), toW(bc), BUD_R)
       }
     }
   }
-  const ser = serNetwork(serPaths, 0.018, 0.042, buds, { roots, from: C.er, to: "#78B6D2", near: 0.05, far: 0.45 })
+  const ser = serNetwork(serPaths, 0.016, 0.034, buds, { roots, from: C.er, to: "#72B5CF", near: 0.05, far: 0.45 })
   const anchorNode = nodes[3]?.find((n) => n) ?? nodes[1]?.find((n) => n) ?? nodes[0]?.find((n) => n)
   const serAnchor = (anchorNode?.p ?? V(-1.2, 0, 2.2)).clone()
 
@@ -1001,7 +1064,9 @@ export function buildCell() {
     const rq = Math.hypot(q.x - N.x, q.z - N.z)
     if (!turn && ER_LAYERS.some((L, j) => j !== layer && Math.abs(rq - L.R) < ER_T * 1.35 + s + 0.02)) return null
     if (q.distanceTo(N) < 1.48 + s) return null
-    if (!riboFree(q) || clearance(q, ["er"]) < s + 0.015) return null
+    // Generous clearance against vesicles (accounting for ribosome extent + vesicle drift) so bound
+    // ribosomes never poke into nearby cis-Golgi carriers.
+    if (!riboFree(q) || clearance(q, ["er"]) < s * 1.45 + 0.06) return null
     return { q, s, n, turn, tk, layer, side: faceSide }
   }
   const sideGap = (c: RiboCand) => {
@@ -1043,7 +1108,7 @@ export function buildCell() {
   const nBound = ribos.length
   // Free ribosomes (35): best-candidate sampling — each one goes to the open-cytoplasm spot farthest from
   // those already placed, kept away from the membrane and the Golgi, so they spread evenly.
-  const golgiKeep = golgi.geo.boundingSphere!.radius * GOLGI_SCALE + 0.35
+  const golgiKeep = golgi.geo.boundingSphere!.radius * GOLGI_SCALE + 0.42
   for (let k = 0; k < 35; k++) {
     let best: V3 | null = null
     let bestD = -1
@@ -1052,7 +1117,14 @@ export function buildCell() {
       const p = V((r() * 2 - 1) * MEM[0], (r() * 2 - 1) * MEM[1], (r() * 2 - 1) * MEM[2])
       const s = 0.036 + r() * 0.008
       if (memFrac(p) > 0.8 || !contained(p, s * 1.2)) continue
-      if (clearance(p) < 0.12 || p.distanceTo(golgiCenter) < golgiKeep || !riboFree(p)) continue
+      if (
+        clearance(p) < 0.14 ||
+        p.distanceTo(golgiCenter) < golgiKeep ||
+        !golgiBudsW.every((b) => p.distanceTo(b) > s * 2.5 + 0.24) ||
+        !riboFree(p)
+      ) {
+        continue
+      }
       valid++
       let d = Infinity
       for (let i = nBound; i < ribos.length; i++) d = Math.min(d, ribos[i].distanceTo(p))

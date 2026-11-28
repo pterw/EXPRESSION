@@ -434,17 +434,17 @@ export function buildGolgi() {
   const groups: Prim[][] = GOLGI_CIS.map((c, k) => [cisternaPrim(c, k, k === GOLGI_CIS.length - 1)])
   const rv = rng(733)
 
-  // Inter-cisternal tubular membrane bridges (cryo-ET Golgi stack continuity between adjacent sacs).
+  // Delicate inter-cisternal tubular membrane bridges tucked inside the lateral fenestrated margins.
   const bridges: [number, number, number][] = [
-    [0, 1, 2.35],
-    [2, 3, -0.75],
-    [3, 4, 2.85],
+    [0, 1, 2.55],
+    [2, 3, -0.95],
+    [3, 4, 3.05],
   ]
   for (const [k0, k1, psi] of bridges) {
-    const a = rimPoint(GOLGI_CIS[k0], psi, 0.86)
-    const b = rimPoint(GOLGI_CIS[k1], psi, 0.86)
-    const mid = a.p.clone().lerp(b.p, 0.5).addScaledVector(a.out, 0.045)
-    groups[k0].push(...curvePrims(new THREE.CatmullRomCurve3([a.p, mid, b.p]), () => 0.023, 0.03))
+    const a = rimPoint(GOLGI_CIS[k0], psi, 0.78)
+    const b = rimPoint(GOLGI_CIS[k1], psi, 0.78)
+    const mid = a.p.clone().lerp(b.p, 0.5).addScaledVector(a.out, 0.03)
+    groups[k0].push(...curvePrims(new THREE.CatmullRomCurve3([a.p, mid, b.p]), () => 0.017, 0.028))
   }
 
   // Track bud centers in local Golgi space so free secretory vesicles keep clear of attached buds.
@@ -502,8 +502,8 @@ export function buildGolgi() {
   }
 
   // Subtle cis → trans biochemical maturation gradient (cooler ER-facing plum-mauve → warm secretory rose).
-  const cCis = new THREE.Color("#A6729B")
-  const cTrans = new THREE.Color("#C77B9C")
+  const cCis = new THREE.Color("#9C6B98")
+  const cTrans = new THREE.Color("#CF7FA0")
   const geos = groups.map((prims) =>
     meshImplicit(prims, {
       voxel: 0.021,
@@ -516,19 +516,19 @@ export function buildGolgi() {
   const geo = mergeAndDispose(geos)
   geo.computeBoundingSphere()
 
-  // Free carriers seated cleanly beyond the cis & trans budding zones (no collision with attached buds).
-  const incoming = [V(-0.22, -0.72, 0.2), V(0.18, -0.7, -0.2)]
+  // Free carriers seated cleanly beyond the cis & trans budding zones (no collision with ER or attached buds).
+  const incoming = [V(-0.18, -0.66, 0.22), V(0.22, -0.64, -0.22)]
   const outgoing = [V(-0.34, 0.94, 0.26), V(0.14, 0.92, -0.28), V(-0.92, 0.64, 0.08)]
   return { geo, incoming, outgoing, budCenters }
 }
 
 /* =====================================================================================
- * Mitochondrial inner membrane: one continuous surface — the inner boundary with cristae folding
- * in from it through rounded junctions (the boundary of the matrix space). The cutaway wedge is
- * clipped per pixel with the same meridian planes as the outer-membrane cut.
+ * Mitochondrial inner membrane: one continuous surface — the inner boundary with smooth rounded
+ * lamellar cristae folding in from alternating opposing walls (eliminating angular cross-fold
+ * creases). The cutaway wedge is clipped per pixel with the same meridian planes as the outer cut.
  * ===================================================================================== */
 
-export function mitoInnerMembrane(o: ShellOptions, kIn: number, seed: number, colors: { wall: string; crista: string }, voxel = 0.022) {
+export function mitoInnerMembrane(o: ShellOptions, kIn: number, seed: number, colors: { wall: string; crista: string }, voxel = 0.018) {
   const [sx, sy, sz] = o.scale
   const amp = o.amp ?? 0.06
   const freq = o.freq ?? 1.4
@@ -546,15 +546,18 @@ export function mitoInnerMembrane(o: ShellOptions, kIn: number, seed: number, co
   const r = rng(seed * 101 + 7)
   const halfL = sy * kIn
   const rxz = ((sx + sz) / 2) * kIn
-  const TC = 0.021
-  const cristae = [-0.4, -0.24, -0.08, 0.08, 0.24, 0.4].map((y0, i) => {
-    const yi = y0 * (halfL / 0.6) + (r() - 0.5) * 0.03
-    const psi = seed * 1.3 + i * 2.4 + (r() - 0.5) * 0.5
-    const R = rxz * Math.sqrt(Math.max(0.05, 1 - (yi / halfL) ** 2))
-    const depth = (i % 2 ? 0.6 : 0.76) + (r() - 0.5) * 0.08
-    return { yi, R, ux: Math.cos(psi), uz: Math.sin(psi), c: R * (1 - 2 * depth), tilt: (r() - 0.5) * 0.2, bow: (r() - 0.5) * 0.6, ph: r() * 6 }
+  const TC = 0.025
+  const backPsi = (o.gapStart ?? 0) + (o.gapLength ?? 0) * 0.5 + Math.PI
+  // Alternating smooth lamellar invaginations projecting inward from opposite lateral walls into the
+  // matrix (no crossing oblique planes, no sharp V-creases).
+  const cristae = [-0.42, -0.25, -0.08, 0.09, 0.26, 0.42].map((y0, i) => {
+    const yi = y0 * (halfL / 0.6) + (r() - 0.5) * 0.018
+    const psi = backPsi + (i % 2 === 0 ? -0.78 : 0.78) + (r() - 0.5) * 0.16
+    const R = rxz * Math.sqrt(Math.max(0.08, 1 - (yi / halfL) ** 2))
+    const depth = (i % 2 ? 0.56 : 0.66) + (r() - 0.5) * 0.06
+    return { yi, R, ux: Math.cos(psi), uz: Math.sin(psi), c: R * (1 - 2 * depth), tilt: (r() - 0.5) * 0.09, bow: (r() - 0.5) * 0.2, ph: r() * 6 }
   })
-  /** 1 at the free edge of the nearest crista → 0 at its junction with the wall (set by cU). */
+  /** 1 at the rounded free crest of the nearest crista → 0 at its junction with the inner boundary wall. */
   let tipK = 0
   const cU = (x: number, y: number, z: number) => {
     let d = 1e3
@@ -562,15 +565,15 @@ export function mitoInnerMembrane(o: ShellOptions, kIn: number, seed: number, co
       const s = x * c.ux + z * c.uz
       const sp = -x * c.uz + z * c.ux
       const ds = s - c.c
-      // Gently bowed folds (not flat shelves) with a soft ripple.
-      const yc = c.yi + c.tilt * s + c.bow * ds * ds + 0.01 * Math.sin(8 * sp + c.ph)
+      // Smoothly arched organic lamellar folds with gentle undulation.
+      const yc = c.yi + c.tilt * s + c.bow * ds * ds + 0.008 * Math.sin(7 * sp + c.ph)
       const dy = Math.abs(y - yc)
-      // Free edge slightly dilated and rounded; the fold thins a little towards the crista junction.
-      const tc = TC * (0.88 + 0.42 * Math.exp(-((ds / 0.04) ** 2)))
+      // Plump rounded free rim, gently tapering toward the crista junction.
+      const tc = TC * (0.9 + 0.36 * Math.exp(-((ds / 0.048) ** 2)))
       const dc = (ds < 0 ? Math.hypot(ds, dy) : dy) - tc
       if (dc < d) {
         d = dc
-        tipK = Math.exp(-Math.max(ds, 0) / Math.max(0.05, (c.R - c.c) * 0.6))
+        tipK = Math.exp(-Math.max(ds, 0) / Math.max(0.055, (c.R - c.c) * 0.62))
       }
     }
     return d
@@ -587,25 +590,21 @@ export function mitoInnerMembrane(o: ShellOptions, kIn: number, seed: number, co
     min: [-bx, -by, -bz],
     max: [bx, by, bz],
     f: (x, y, z) => {
-      // Wider blend at the crista junctions: folds flow out of the wall instead of meeting it at a crease.
-      const m = smax(fe(x, y, z), -cU(x, y, z), 0.028)
-      // Skip the part that is clipped away anyway (cap stays inside the clipped wedge).
+      // Generous rounded blend at crista junctions so folds flow organically out of the inner boundary membrane.
+      const m = smax(fe(x, y, z), -cU(x, y, z), 0.036)
       const w = Math.min(x * nA.x + z * nA.z, x * nB.x + z * nB.z)
       return Math.max(m, w - inset)
     },
   }
   const wall = new THREE.Color(colors.wall)
   const cr = new THREE.Color(colors.crista)
-  // Folds shade from a deeper root (where they join the wall and are partly occluded) to a lighter free
-  // edge, so they read as the same membrane folding inwards rather than bright inserted panels. The
-  // root tone sits halfway to the wall tone, so the wall → crista transition carries no seam.
-  const root = cr.clone().lerp(wall, 0.3)
+  const root = cr.clone().lerp(wall, 0.32)
   const fold = new THREE.Color()
   const geo = meshImplicit([prim], {
     voxel,
     color: (p, out) => {
       const c = cU(p.x, p.y, p.z)
-      const t = smoothstep(-0.014, 0.014, -c - fe(p.x, p.y, p.z))
+      const t = smoothstep(-0.016, 0.016, -c - fe(p.x, p.y, p.z))
       fold.copy(root).lerp(cr, tipK)
       out.copy(wall).lerp(fold, t)
     },
@@ -735,10 +734,10 @@ export function serNetwork(
     k,
     color: tint
       ? (p, out) => {
-          let d = Infinity
-          for (const r of tint.roots) d = Math.min(d, p.distanceTo(r))
-          out.copy(cFrom).lerp(cTo, smoothstep(tint.near, tint.far, d))
-        }
+        let d = Infinity
+        for (const r of tint.roots) d = Math.min(d, p.distanceTo(r))
+        out.copy(cFrom).lerp(cTo, smoothstep(tint.near, tint.far, d))
+      }
       : undefined,
   })
 }

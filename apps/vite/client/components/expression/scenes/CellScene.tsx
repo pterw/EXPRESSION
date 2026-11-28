@@ -266,8 +266,8 @@ export function CellScene() {
       pore: roleMat("protein", "#8D90B4", { roughness: 0.62 }),
       // Nucleolus: same uniform surface finish as every other organelle (measured from its geometry).
       nucleolus: applySurfaceFinish(roleMat("protein", "#5B6788", { roughness: 0.72 }), FINISH_M.nucleolus, { name: "nucleolus" }),
-      // Chromatin: luminous cerulean-cobalt bridging into Transcription's DNA cyan family.
-      chromatin: roleMat("nucleic", "#6FAFE0", { roughness: 0.46, clearcoat: PALETTE_FINISH.chromatinCoat }),
+      // Chromatin: euchromatin (sea-glass turquoise) → heterochromatin (deep cerulean-teal) vertex-coloured loops.
+      chromatin: roleMat("nucleic", "#ffffff", { roughness: 0.44, clearcoat: PALETTE_FINISH.chromatinCoat, vertexColors: true, emissive: "#6BC7C9" }),
       // Rough ER: periwinkle membrane, deeper lumen where the top slice opens it.
       // Rough ER: periwinkle sheets (no reveal cut; the folded margins show the thin lumen).
       // Finish tint goes after the lumen write (tintAfterLumen), so both faces get the same field.
@@ -306,28 +306,32 @@ export function CellScene() {
       vesicle: mat("#D6A8C2", { roughness: 0.28, clearcoat: 0.35, clearcoatRoughness: 0.25, transparent: true, opacity: 0.5, depthWrite: false }),
       cargo: roleMat("protein", "#F0D6E4", { roughness: 0.6 }),
       mitoOuter: MITO.map((_, i) => applySoftScatter(applySurfaceFinish(roleMat("membrane", C.mitochondria, { roughness: 0.55, clearcoat: 0.12 }), FINISH_M.mito[i], { name: "mito-outer" }), SCATTER)),
-      // Intermembrane face of the outer membrane: a touch lighter than the inner wall so the two
-      // membranes separate; the cut lip is a muted tone instead of a bright outline.
-      mitoOuterIn: mat("#A57560", { roughness: 0.78, clearcoat: 0, sheen: 0 }),
-      mitoRim: mat("#C49880", { roughness: 0.62, clearcoat: 0, sheen: 0, side: THREE.DoubleSide }),
-      // Inner membrane: wall and cristae share one surface; colour per vertex marks the folds. Matte
-      // (no clearcoat / sheen) so the folds take soft form shading instead of hot highlights.
-      // Soft scattering at the same SCATTER profile as the outer membrane (off by default, About toggle).
+      // Intermembrane face of the outer membrane and cut lip harmonized with the warm interior cristae.
+      mitoOuterIn: mat("#B5856E", { roughness: 0.72, clearcoat: 0, sheen: 0 }),
+      mitoRim: mat("#D2A78F", { roughness: 0.58, clearcoat: 0, sheen: 0, side: THREE.DoubleSide }),
+      // Inner membrane: smooth lamellar cristae with warm apricot-amber soft scatter and subtle interior
+      // ambient lift so recessed folds stay luminously sculpted from every angle (never dead black-brown).
       mitoInner: MITO.map((_, i) =>
-        applySoftScatter(applySurfaceFinish(
-          mat("#ffffff", {
-            roughness: 0.76,
-            clearcoat: 0,
-            sheen: 0,
-            side: THREE.DoubleSide,
-            vertexColors: true,
-            emissive: C.mitochondria,
-            clippingPlanes: mitoClip[i],
-            clipIntersection: true,
-          }),
-          FINISH_M.mitoInner[i],
-          { name: "mito-inner" },
-        ), SCATTER),
+        applySoftScatter(
+          applySurfaceFinish(
+            mat("#ffffff", {
+              roughness: 0.62,
+              clearcoat: 0,
+              sheen: 0.16,
+              sheenRoughness: 0.65,
+              sheenColor: new THREE.Color("#F2B892"),
+              side: THREE.DoubleSide,
+              vertexColors: true,
+              emissive: "#B86B45",
+              emissiveIntensity: 0.12,
+              clippingPlanes: mitoClip[i],
+              clipIntersection: true,
+            }),
+            FINISH_M.mitoInner[i],
+            { name: "mito-inner" },
+          ),
+          { strength: 0.24, thickness: 0.16, tint: new THREE.Color("#FFD8B0") },
+        ),
       ),
       featured: applySoftScatter(applySurfaceFinish(roleMat("protein", C.machineryAlt, { roughness: 0.58, vertexColors: true }), FINISH_M.featured, { name: "cell-featured-large" }), SCATTER),
       featuredSmall: applySoftScatter(applySurfaceFinish(roleMat("protein", C.machinery, { roughness: 0.6, vertexColors: true }), FINISH_M.featured, { name: "cell-featured-small" }), SCATTER),
@@ -528,14 +532,13 @@ export function CellScene() {
       uViewMix.value = t
       if (cutRef.current) cutRef.current.visible = t < 0.999
       if (wholeRef.current) wholeRef.current.visible = t > 0.001
-      const blending = t > 0.001 && t < 0.999
       m.memInner.opacity = 1 - smoothstep(0.0, 0.52, t)
       m.memRim.opacity = 1 - smoothstep(0.04, 0.62, t)
       m.memOuter.opacity = 1 - smoothstep(0.0, 0.85, t)
+      // Fixed back-to-front renderOrder (memInner=1, memOuter/Rim=2, interior translucent vesicles/peroxisomes=4,
+      // memWhole=5 at scale 1.003) ensures vesicles and peroxisomes NEVER lose their translucent outer shells
+      // during Cutaway ↔ Translucent transitions and eliminates z-fighting with zero sorting pops.
       cutRef.current?.children.forEach((o) => {
-        const mesh = o as THREE.Mesh
-        o.renderOrder = blending ? (mesh.material === m.memInner ? 3 : 4) : 0
-        // Contact-shading protection hands over gradually (1 at rest, so end states are unchanged).
         o.userData.aoMaskWeight = 1 - t * t
       })
       if (wholeRef.current) wholeRef.current.userData.aoMaskWeight = 1 - (1 - t) * (1 - t)
@@ -631,7 +634,11 @@ export function CellScene() {
     m.peroxi.forEach((mm, i) => lift([mm], 0.45 * on("cell.peroxisome", String(i))))
     lift([m.golgi], 0.4 * on("cell.golgi"))
     lift([m.featured, m.featuredSmall], 0.55 * on("cell.ribosome", "featured") + pulseRibo)
-    MITO.forEach((_, i) => lift([m.mitoOuter[i], m.mitoInner[i]], 0.4 * on("cell.mitochondria", String(i))))
+    MITO.forEach((_, i) => {
+      const hi = on("cell.mitochondria", String(i))
+      lift([m.mitoOuter[i]], 0.4 * hi)
+      lift([m.mitoInner[i]], 0.12 + 0.4 * hi)
+    })
 
     // One selection halo for instanced / small repeated structures (no shared-material bleed).
     const sel = selRef.current
@@ -715,13 +722,14 @@ export function CellScene() {
       <pointLight color="#FFE7D6" intensity={0.8} distance={1.3} decay={2} position={GOLGI_LIGHT} />
 
       {/* Cell membrane: cutaway (two leaflets + rounded lip, open wedge) or whole translucent overview.
-          In Whole mode the translucent shell is not pickable, so interior organelles stay selectable. */}
+          Strict back-to-front renderOrder: memInner (1) → memOuter/Rim (2) → cytoWedge (3) → interior
+          translucent vesicles/peroxisomes/PCM (4) → memWhole (5, scaled 1.003 to prevent z-fighting). */}
       <group ref={cutRef}>
-        <mesh ref={occMembrane} userData={{ noCast: true }} geometry={g.memOuter} material={m.memOuter} {...(cut ? h("cell.membrane") : {})} raycast={cut ? undefined : noRaycast} />
-        <mesh userData={{ noCast: true }} geometry={g.memRim} material={m.memRim} {...(cut ? h("cell.membrane") : {})} raycast={cut ? undefined : noRaycast} />
-        <mesh userData={{ noCast: true }} geometry={g.memInner} material={m.memInner} {...(cut ? h("cell.cytoplasm") : {})} raycast={cut ? undefined : noRaycast} />
+        <mesh ref={occMembrane} userData={{ noCast: true }} geometry={g.memOuter} material={m.memOuter} renderOrder={2} {...(cut ? h("cell.membrane") : {})} raycast={cut ? undefined : noRaycast} />
+        <mesh userData={{ noCast: true }} geometry={g.memRim} material={m.memRim} renderOrder={2} {...(cut ? h("cell.membrane") : {})} raycast={cut ? undefined : noRaycast} />
+        <mesh userData={{ noCast: true }} geometry={g.memInner} material={m.memInner} renderOrder={1} {...(cut ? h("cell.cytoplasm") : {})} raycast={cut ? undefined : noRaycast} />
       </group>
-      <mesh ref={wholeRef} geometry={g.memWhole} material={m.memWhole} renderOrder={2} raycast={noRaycast} />
+      <mesh ref={wholeRef} geometry={g.memWhole} material={m.memWhole} scale={1.003} renderOrder={5} raycast={noRaycast} />
 
       {/* Centrosome: two centrioles at right angles */}
       <group ref={centRef} position={CENT} rotation={[0.3, 0.5, 0]} {...h("cell.centrosome")}>
@@ -735,8 +743,8 @@ export function CellScene() {
         <group ref={cytoGroupRef} visible={false}>
           <mesh userData={{ noAO: true }} geometry={cytoGeo.microtubules} material={m.microtubule} raycast={noRaycast} />
           <mesh userData={{ noAO: true }} geometry={cytoGeo.microfilaments} material={m.microfilament} raycast={noRaycast} />
-          <mesh ref={cytoWedgeRef} userData={{ noAO: true }} geometry={cytoGeo.microfilamentsWedge} material={m.microfilamentWedge} visible={false} renderOrder={1} raycast={noRaycast} />
-          <mesh ref={pcmRef} userData={{ noAO: true }} geometry={cytoGeo.pcm} material={m.pcm} position={CENT} renderOrder={2} raycast={noRaycast} />
+          <mesh ref={cytoWedgeRef} userData={{ noAO: true }} geometry={cytoGeo.microfilamentsWedge} material={m.microfilamentWedge} visible={false} renderOrder={3} raycast={noRaycast} />
+          <mesh ref={pcmRef} userData={{ noAO: true }} geometry={cytoGeo.pcm} material={m.pcm} position={CENT} renderOrder={4} raycast={noRaycast} />
         </group>
       )}
 
@@ -768,7 +776,7 @@ export function CellScene() {
           {...h("cell.peroxisome", String(i))}
         >
           <mesh geometry={g.peroxiCoreGeo} material={m.peroxiCore} />
-          <mesh geometry={g.sphere} material={m.peroxi[i]} renderOrder={2} />
+          <mesh geometry={g.sphere} material={m.peroxi[i]} renderOrder={4} />
         </group>
       ))}
 
@@ -811,7 +819,7 @@ export function CellScene() {
           position={v.p}
           {...h("cell.vesicle", String(i))}
         >
-          <mesh geometry={g.sphere} material={m.vesicle} scale={v.s} renderOrder={2} />
+          <mesh geometry={g.sphere} material={m.vesicle} scale={v.s} renderOrder={4} />
           <mesh geometry={g.sphere} material={m.cargo} scale={v.s * 0.45} position={[v.s * 0.15, -v.s * 0.1, 0]} />
         </group>
       ))}
@@ -844,7 +852,7 @@ export function CellScene() {
         <mesh geometry={g.sphere} material={m.hit} scale={0.3} />
       </group>
 
-      <mesh ref={selRef} geometry={g.sphere} material={m.sel} visible={false} raycast={noRaycast} renderOrder={4} />
+      <mesh ref={selRef} geometry={g.sphere} material={m.sel} visible={false} raycast={noRaycast} renderOrder={6} />
 
       {/* Illustrative RNA message */}
       <mesh ref={threadRef} geometry={g.thread} material={m.rna} raycast={noRaycast} />
