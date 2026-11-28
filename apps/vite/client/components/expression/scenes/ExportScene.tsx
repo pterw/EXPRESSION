@@ -17,7 +17,7 @@ const IDX = 3
 const RC = 16 // envelope curvature radius (nucleus lies below)
 const MEM_Y = 0.3 // half-distance between the two membranes (perinuclear space)
 const BIL = 0.065 // half thickness of each membrane bilayer
-const PORE_R = 0.95 // channel-side edge of the fused membrane lip
+const PORE_R = 1.11 // mid-line radius of the fused membrane lip (channel face = 1.045, hugging NPC inner ring cleanly)
 const R_MAX = 6.8
 // Transport constants come from the shared model (message.ts), which also drives captions and camera.
 const NB = EXPORT.NB
@@ -140,9 +140,10 @@ function buildExportAdaptor() {
   }
   return meshImplicit([prim], { voxel: 0.015 })
 }
-// Cut-away sector (same as before, expressed as lathe angles).
-const CUT_START = 1.85
-const CUT_LEN = Math.PI * 2 - 1.6
+// Cut-away sector aligned dead-center in the open bays between NPC spokes (k=0/7 at +11.0° and k=5/6 at +101.0°),
+// leaving an exact 90° viewing window with 22.5° clearance to every flanking spoke.
+const CUT_START = (5 * Math.PI) / 8 - 0.2
+const CUT_LEN = 1.5 * Math.PI
 const PHI_START = Math.PI / 2 - CUT_START - CUT_LEN
 const PHI_LEN = CUT_LEN
 
@@ -304,11 +305,12 @@ export function lipidMatrices(mid: THREE.Vector2[], angles: number[]) {
 }
 
 /**
- * Continuous sculpted 8-fold Nuclear Pore Complex: cytoplasmic ring, inner spoke columns,
- * transmembrane envelope-anchoring flanges (seating cleanly into the nuclear envelope pore lip),
- * nuclear ring, 8 curved cytoplasmic filaments, 8 nuclear basket struts, and the distal basket ring
- * all melded into ONE organic implicit surface (`smin`) with zero seam creases while preserving the
- * wide central transport channel (inner spoke radius >= 0.72).
+ * Continuous sculpted 8-fold Nuclear Pore Complex: cytoplasmic ring (seated on the outer nuclear
+ * membrane shoulder), continuous inner spoke ring (flush against the r = 1.045 fused pore membrane
+ * lip without breaching the r >= 1.175 perinuclear lumen), nuclear ring (seated against the inner
+ * nuclear membrane shoulder), 8 curved cytoplasmic filaments, 8 nuclear basket struts, and a wide
+ * r = 0.80 distal basket ring all melded into ONE organic implicit surface (`smin`) while keeping
+ * the central transport channel clear (inner radius >= 0.75).
  */
 function buildNpcScaffold() {
   const prims: Prim[] = []
@@ -322,44 +324,46 @@ function buildNpcScaffold() {
     return new THREE.Vector3(v.x * c + v.z * s, v.y, -v.x * s + v.z * c)
   }
   const filBase = [
-    new THREE.Vector3(1.12, 0.44, 0),
-    new THREE.Vector3(1.28, 0.96, 0.12),
-    new THREE.Vector3(1.38, 1.46, 0.24),
-    new THREE.Vector3(1.58, 1.9, 0.18),
-    new THREE.Vector3(1.86, 2.25, 0.06),
+    new THREE.Vector3(1.21, 0.44, 0),
+    new THREE.Vector3(1.35, 0.96, 0.12),
+    new THREE.Vector3(1.44, 1.46, 0.24),
+    new THREE.Vector3(1.63, 1.9, 0.18),
+    new THREE.Vector3(1.91, 2.25, 0.06),
   ]
   const baskBase = [
-    new THREE.Vector3(1.08, -0.49, 0),
-    new THREE.Vector3(1.04, -1.05, 0.04),
-    new THREE.Vector3(0.9, -1.5, 0),
-    new THREE.Vector3(0.74, -1.9, 0),
+    new THREE.Vector3(1.17, -0.52, 0),
+    new THREE.Vector3(1.1, -1.06, 0.04),
+    new THREE.Vector3(0.95, -1.52, 0),
+    new THREE.Vector3(0.8, -1.9, 0),
   ]
   for (let k = 0; k < 8; k++) {
     const aK = -((k * Math.PI) / 4) - 0.2
-    // Cytoplasmic ring lobe + continuous arc linker to neighbour octant
-    const cL = ringPt(k, 1.13, 0.41, -0.14)
-    const cR = ringPt(k, 1.13, 0.41, 0.14)
-    const cNext = ringPt((k + 1) % 8, 1.13, 0.41, -0.14)
-    prims.push(capsulePrim(cL, cR, 0.155, 0.155))
-    prims.push(capsulePrim(cR, cNext, 0.108, 0.108))
+    // Cytoplasmic ring lobe + continuous arc linker resting cleanly on the outer nuclear membrane shoulder.
+    const cL = ringPt(k, 1.22, 0.4, -0.14)
+    const cR = ringPt(k, 1.22, 0.4, 0.14)
+    const cNext = ringPt((k + 1) % 8, 1.22, 0.4, -0.14)
+    prims.push(capsulePrim(cL, cR, 0.145, 0.145))
+    prims.push(capsulePrim(cR, cNext, 0.102, 0.102))
 
-    // Nuclear ring lobe + continuous arc linker to neighbour octant
-    const nL = ringPt(k, 1.11, -0.47, -0.14)
-    const nR = ringPt(k, 1.11, -0.47, 0.14)
-    const nNext = ringPt((k + 1) % 8, 1.11, -0.47, -0.14)
-    prims.push(capsulePrim(nL, nR, 0.145, 0.145))
-    prims.push(capsulePrim(nR, nNext, 0.104, 0.104))
+    // Nuclear ring lobe + continuous arc linker resting cleanly against the inner nuclear membrane shoulder.
+    const nL = ringPt(k, 1.2, -0.5, -0.14)
+    const nR = ringPt(k, 1.2, -0.5, 0.14)
+    const nNext = ringPt((k + 1) % 8, 1.2, -0.5, -0.14)
+    prims.push(capsulePrim(nL, nR, 0.14, 0.14))
+    prims.push(capsulePrim(nR, nNext, 0.098, 0.098))
 
     // Central inner spoke column (channel face stays at r >= 0.755 so mRNA + adaptor + receptor clear cleanly)
-    // + outer transmembrane anchor flange seated cleanly into the fused nuclear envelope lip (r ≈ 1.015..1.16).
-    const spTop = ringPt(k, 0.9, 0.13)
-    const spBot = ringPt(k, 0.9, -0.2)
+    // seated flush against the fused nuclear envelope lip (r_lip_inner = 1.045) with zero perinuclear lumen breach.
+    const spTop = ringPt(k, 0.9, 0.12)
+    const spBot = ringPt(k, 0.9, -0.22)
     prims.push(capsulePrim(spTop, spBot, 0.145, 0.145))
-    prims.push(capsulePrim(spTop, ringPt(k, 1.11, 0.39), 0.115, 0.125))
-    prims.push(capsulePrim(spBot, ringPt(k, 1.09, -0.45), 0.115, 0.12))
-    prims.push(spherePrim(ringPt(k, 0.93, -0.03), 0.155))
-    prims.push(capsulePrim(ringPt(k, 0.94, -0.03), ringPt(k, 1.16, -0.03), 0.145, 0.115))
-    prims.push(capsulePrim(ringPt(k, 1.1, -0.03, -0.18), ringPt(k, 1.1, -0.03, 0.18), 0.095, 0.095))
+    prims.push(capsulePrim(spTop, ringPt(k, 1.18, 0.37), 0.105, 0.115))
+    prims.push(capsulePrim(spBot, ringPt(k, 1.16, -0.47), 0.105, 0.115))
+    prims.push(spherePrim(ringPt(k, 0.93, -0.05), 0.135))
+    // Smooth circular inner spoke ring bridging adjacent octants inside the pore lip (r <= 1.028 < 1.045).
+    const midBay = ringPt(k, 0.94, -0.05, -Math.PI / 8)
+    prims.push(capsulePrim(ringPt(k, 0.93, -0.05), midBay, 0.088, 0.084))
+    prims.push(capsulePrim(midBay, ringPt((k + 1) % 8, 0.93, -0.05), 0.084, 0.088))
 
     // Cytoplasmic filament: fused directly out of the cytoplasmic ring lobe with organic flared base.
     const filCurve = new THREE.CatmullRomCurve3(filBase.map((p) => rotY(p, aK)))
@@ -369,15 +373,15 @@ function buildNpcScaffold() {
     const baskCurve = new THREE.CatmullRomCurve3(baskBase.map((p) => rotY(p, aK)))
     prims.push(...curvePrims(baskCurve, (t) => 0.042 + 0.028 * (1 - smoothstep(0, 0.16, t)) + 0.018 * smoothstep(0.84, 1, t), 0.08))
   }
-  // Distal basket ring (r = 0.74, y = -1.9): smoothly fused with all 8 basket struts, clearing mRNA + adaptors + receptors.
+  // Distal basket ring (r = 0.80, y = -1.9): inner radius 0.752 matches channel clearance for mRNA + adaptors + receptors.
   const DISTAL_SEGS = 24
   for (let i = 0; i < DISTAL_SEGS; i++) {
     const a0 = (i / DISTAL_SEGS) * Math.PI * 2
     const a1 = ((i + 1) / DISTAL_SEGS) * Math.PI * 2
     prims.push(
       capsulePrim(
-        new THREE.Vector3(Math.cos(a0) * 0.74, -1.9, Math.sin(a0) * 0.74),
-        new THREE.Vector3(Math.cos(a1) * 0.74, -1.9, Math.sin(a1) * 0.74),
+        new THREE.Vector3(Math.cos(a0) * 0.8, -1.9, Math.sin(a0) * 0.8),
+        new THREE.Vector3(Math.cos(a1) * 0.8, -1.9, Math.sin(a1) * 0.8),
         0.048,
         0.048,
       ),
@@ -517,18 +521,21 @@ export function ExportScene() {
     const capBand = mergeAndDispose([capSlice(0, s0), capSlice(s1, nMid - 1)])
     const capBandBack = flipCapWinding(capBand)
 
-    // Central transport barrier: a loose mesh of thin, disordered fibres filling the channel (merged into 1 draw call).
+    // Central transport barrier: loose FG-nucleoporin fibres with both ends physically anchored into
+    // the 8 inner spoke faces (r = 0.78, y in [-0.20, +0.12]) so no fibre floats in an inter-spoke gap.
     const r = rng(404)
     const fg = mergeAndDispose(
-      Array.from({ length: 20 }, () => {
-        const a0 = r() * Math.PI * 2
-        const a1 = a0 + Math.PI * (0.6 + r() * 0.8)
-        const y0 = (r() - 0.5) * 0.6
-        const y1 = (r() - 0.5) * 0.6
+      Array.from({ length: 20 }, (_, fi) => {
+        const k0 = fi % 8
+        const k1 = (k0 + 3 + Math.floor(r() * 3)) % 8
+        const a0 = -((k0 * Math.PI) / 4) - 0.2 + (r() - 0.5) * 0.12
+        const a1 = -((k1 * Math.PI) / 4) - 0.2 + (r() - 0.5) * 0.12
+        const y0 = -0.2 + r() * 0.32
+        const y1 = -0.2 + r() * 0.32
         const pts = [
-          new THREE.Vector3(Math.cos(a0) * 0.72, y0, Math.sin(a0) * 0.72),
-          new THREE.Vector3((r() - 0.5) * 0.5, (y0 + y1) / 2 + (r() - 0.5) * 0.2, (r() - 0.5) * 0.5),
-          new THREE.Vector3(Math.cos(a1) * 0.72, y1, Math.sin(a1) * 0.72),
+          new THREE.Vector3(Math.cos(a0) * 0.78, y0, Math.sin(a0) * 0.78),
+          new THREE.Vector3((r() - 0.5) * 0.44, (y0 + y1) / 2 + (r() - 0.5) * 0.16, (r() - 0.5) * 0.44),
+          new THREE.Vector3(Math.cos(a1) * 0.78, y1, Math.sin(a1) * 0.78),
         ]
         return tube(pts, 0.014, 18, 5)
       }),
