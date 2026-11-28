@@ -15,12 +15,18 @@ import { nearFade } from "./cellParts"
 const IDX = 0
 const bell = (p: number, a: number, b: number) => Math.sin(Math.PI * seg(p, a, b))
 const UP = new THREE.Vector3(0, 1, 0)
+/** Cutaway ↔ Whole crossfade length (seconds) and the whole shell's resting opacity. */
+const VIEW_FADE_S = 0.7
+const WHOLE_OPACITY = 0.34
 
 export function CellScene() {
   const visible = useXState((s) => s.chapter === IDX)
   const whole = useXState((s) => s.views[IDX] === "b")
 
   const g = useMemo(() => buildCell(), [])
+  const cutRef = useRef<THREE.Group>(null)
+  const wholeRef = useRef<THREE.Mesh>(null)
+  const viewMix = useRef(store.get().views[IDX] === "b" ? 1 : 0)
   /**
    * Surface finish measured from each geometry: the same number of features across every element,
    * same colour / roughness amplitude and bump slope (uniform relative change). ER + smooth ER share
@@ -53,7 +59,7 @@ export function CellScene() {
       memOuter: applySurfaceFinish(nearFade(roleMat("membrane", C.membrane, { roughness: 0.42, clearcoat: 0.2, clearcoatRoughness: 0.3, vertexColors: true })), FINISH_M.cellShell, { name: "cell-shell" }),
       memRim: nearFade(roleMat("membrane", "#B7D7C9", { roughness: 0.56, side: THREE.DoubleSide })),
       memInner: applySurfaceFinish(nearFade(roleMat("membrane", "#CFE2DA", { roughness: 0.72, clearcoat: 0, vertexColors: true })), FINISH_M.cellShell, { name: "cell-inner" }),
-      memWhole: mat(C.membrane, { roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.08, transparent: true, opacity: 0.34, depthWrite: false }),
+      memWhole: mat(C.membrane, { roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.08, transparent: true, opacity: WHOLE_OPACITY, depthWrite: false }),
       // Lysosomes: deep berry with a satin finish — a hue no other organelle uses, so they read at a glance.
       lyso: g.lysosomes.map(() => roleMat("membrane", "#A03F6C", { roughness: 0.48, clearcoat: 0.22, clearcoatRoughness: 0.3, vertexColors: true })),
       // Centrioles: clear gold, apart from the tan mitochondria (microtubule bundles: fibre-matte).
@@ -288,6 +294,25 @@ export function CellScene() {
 
   useFrame((state, dt) => {
     const s = store.get()
+    // Cutaway ↔ Whole crossfade: one eased mix (0 = cutaway, 1 = translucent whole) drives both shells'
+    // opacity, so switching views dissolves one into the other instead of popping. Snaps off-chapter
+    // and under reduced motion. During the blend the cutaway stops writing depth (no z-fight with the
+    // coincident whole shell); at rest both are exactly as before.
+    {
+      const target = s.views[IDX] === "b" ? 1 : 0
+      const cur = viewMix.current
+      viewMix.current =
+        s.chapter !== IDX || s.reducedMotion ? target : cur + Math.sign(target - cur) * Math.min(Math.abs(target - cur), dt / VIEW_FADE_S)
+      const t = smoothstep(0, 1, viewMix.current)
+      if (cutRef.current) cutRef.current.visible = t < 0.999
+      if (wholeRef.current) wholeRef.current.visible = t > 0.001
+      const blending = t > 0.001 && t < 0.999
+      for (const mm of [m.memOuter, m.memRim, m.memInner]) {
+        mm.opacity = 1 - t
+        mm.depthWrite = !blending
+      }
+      m.memWhole.opacity = WHOLE_OPACITY * t
+    }
     if (s.chapter !== IDX) return
     const p = store.getProgress()
     // Overview preview of the journey: arrives at the ribosome by p = 0.72, then holds before the fade.
@@ -433,12 +458,12 @@ export function CellScene() {
 
       {/* Cell membrane: cutaway (two leaflets + rounded lip, open wedge) or whole translucent overview.
           In Whole mode the translucent shell is not pickable, so interior organelles stay selectable. */}
-      <group visible={!whole}>
+      <group ref={cutRef}>
         <mesh ref={occMembrane} userData={{ noCast: true }} geometry={g.memOuter} material={m.memOuter} {...(cut ? h("cell.membrane") : {})} raycast={cut ? undefined : noRaycast} />
         <mesh userData={{ noCast: true }} geometry={g.memRim} material={m.memRim} {...(cut ? h("cell.membrane") : {})} raycast={cut ? undefined : noRaycast} />
         <mesh userData={{ noCast: true }} geometry={g.memInner} material={m.memInner} {...(cut ? h("cell.cytoplasm") : {})} raycast={cut ? undefined : noRaycast} />
       </group>
-      <mesh visible={whole} geometry={g.memWhole} material={m.memWhole} renderOrder={2} raycast={noRaycast} />
+      <mesh ref={wholeRef} geometry={g.memWhole} material={m.memWhole} renderOrder={2} raycast={noRaycast} />
 
       {/* Centrosome: two centrioles at right angles */}
       <group ref={centRef} position={CENT} rotation={[0.3, 0.5, 0]} {...h("cell.centrosome")}>
