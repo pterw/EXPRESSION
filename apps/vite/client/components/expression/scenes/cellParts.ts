@@ -488,35 +488,46 @@ interface Cis {
   seed: number
 }
 export const GOLGI_CIS: Cis[] = [
-  // Golgi stacks are juxtanuclear (beside the nucleus, round the centrosome), 4–8 flattened, disc-like
-  // cisternae roughly 1/3 of the nuclear diameter across, gently curved: convex cis face to the ER /
-  // nucleus, concave trans face outwards. Broad plates (b ≈ 0.7 a) and mild curvature, so the stack reads as
-  // stacked dishes rather than curled ribbons; slim rims and an even 0.165 pitch keep each sac distinct.
-  { y: -0.41, a: 0.44, b: 0.34, ox: 0.03, cx: 0.5, cz: 0.2, tb: 0.027, rr: 0.038, holes: 3, seed: 1 },
-  { y: -0.245, a: 0.53, b: 0.39, ox: 0.0, cx: 0.53, cz: 0.2, tb: 0.027, rr: 0.039, holes: 3, seed: 2 },
-  { y: -0.08, a: 0.6, b: 0.42, ox: -0.02, cx: 0.56, cz: 0.2, tb: 0.028, rr: 0.04, holes: 2, seed: 3 },
-  { y: 0.085, a: 0.6, b: 0.41, ox: 0.0, cx: 0.6, cz: 0.21, tb: 0.028, rr: 0.041, holes: 3, seed: 4 },
-  { y: 0.25, a: 0.54, b: 0.37, ox: 0.03, cx: 0.64, cz: 0.22, tb: 0.029, rr: 0.042, holes: 4, seed: 5 },
-  { y: 0.415, a: 0.46, b: 0.32, ox: 0.06, cx: 0.68, cz: 0.23, tb: 0.03, rr: 0.043, holes: 6, seed: 6 },
+  // Golgi stacks are juxtanuclear (beside the nucleus, round the centrosome), 6 organically undulating
+  // flattened cisternae: thin central lumen (`tb`) swelling into bulbous, scalloped dilated margins (`rr`),
+  // convex cis face toward the ER/nucleus and concave trans face outward toward the plasma membrane.
+  { y: -0.42, a: 0.44, b: 0.34, ox: 0.03, cx: 0.52, cz: 0.21, tb: 0.023, rr: 0.045, holes: 2, seed: 1 },
+  { y: -0.252, a: 0.53, b: 0.39, ox: 0.0, cx: 0.55, cz: 0.21, tb: 0.023, rr: 0.046, holes: 2, seed: 2 },
+  { y: -0.084, a: 0.6, b: 0.42, ox: -0.02, cx: 0.58, cz: 0.22, tb: 0.024, rr: 0.047, holes: 2, seed: 3 },
+  { y: 0.084, a: 0.6, b: 0.41, ox: 0.0, cx: 0.62, cz: 0.22, tb: 0.024, rr: 0.048, holes: 3, seed: 4 },
+  { y: 0.252, a: 0.54, b: 0.37, ox: 0.03, cx: 0.66, cz: 0.23, tb: 0.025, rr: 0.05, holes: 4, seed: 5 },
+  { y: 0.42, a: 0.46, b: 0.32, ox: 0.06, cx: 0.7, cz: 0.24, tb: 0.026, rr: 0.052, holes: 5, seed: 6 },
 ]
 /** Local x beyond which the stack is cut open to show the lumen (a modest end reveal). */
 export const GOLGI_CUT_X = 0.36
 const GN = 2.6
 
 const golgiH = (c: Cis, x: number, z: number) =>
-  c.y + c.cx * (x - c.ox) ** 2 + c.cz * z * z + 0.014 * Math.sin(4.3 * x + c.seed) * Math.cos(3.7 * z + c.seed * 0.7)
-const golgiHx = (c: Cis, x: number, z: number) => 2 * c.cx * (x - c.ox) + 0.014 * 4.3 * Math.cos(4.3 * x + c.seed) * Math.cos(3.7 * z + c.seed * 0.7)
-const golgiHz = (c: Cis, x: number, z: number) => 2 * c.cz * z - 0.014 * 3.7 * Math.sin(4.3 * x + c.seed) * Math.sin(3.7 * z + c.seed * 0.7)
-const golgiB = (c: Cis, X: number) => c.b * (1 + 0.1 * Math.sin((3.1 * X) / c.a + c.seed * 1.7)) * (1 - (0.12 * X) / c.a)
+  c.y +
+  c.cx * (x - c.ox) ** 2 +
+  c.cz * z * z +
+  0.021 * Math.sin(4.2 * x + c.seed * 1.1) * Math.cos(3.2 * z + c.seed * 0.7) +
+  0.009 * Math.sin(2.5 * x - 2.2 * z + c.seed)
+const golgiHx = (c: Cis, x: number, z: number) =>
+  2 * c.cx * (x - c.ox) +
+  0.021 * 4.2 * Math.cos(4.2 * x + c.seed * 1.1) * Math.cos(3.2 * z + c.seed * 0.7) +
+  0.009 * 2.5 * Math.cos(2.5 * x - 2.2 * z + c.seed)
+const golgiHz = (c: Cis, x: number, z: number) =>
+  2 * c.cz * z -
+  0.021 * 3.2 * Math.sin(4.2 * x + c.seed * 1.1) * Math.sin(3.2 * z + c.seed * 0.7) -
+  0.009 * 2.2 * Math.cos(2.5 * x - 2.2 * z + c.seed)
+const golgiB = (c: Cis, X: number) => c.b * (1 + 0.11 * Math.sin((3.1 * X) / c.a + c.seed * 1.7)) * (1 - (0.11 * X) / c.a)
 
-/** Approximate signed planform distance (negative inside) of an irregular superellipse. */
-function planform(c: Cis, x: number, z: number, lobed: boolean) {
+/** Approximate signed planform distance (negative inside) of an organically scalloped superellipse. */
+function planform(c: Cis, x: number, z: number, tgn: boolean) {
   const X = x - c.ox
   const bx = golgiB(c, X)
   const ex = Math.abs(X) / c.a + 1e-6
   const ez = Math.abs(z) / bx + 1e-6
   let k0 = Math.pow(Math.pow(ex, GN) + Math.pow(ez, GN), 1 / GN)
-  if (lobed) k0 *= 1 + 0.06 * Math.sin(5 * Math.atan2(z / bx, X / c.a) + c.seed)
+  const psi = Math.atan2(z / bx, X / c.a)
+  const lobeAmp = tgn ? 0.075 : 0.044
+  k0 *= 1 + lobeAmp * Math.sin(5 * psi + c.seed * 1.3) + lobeAmp * 0.45 * Math.cos(3 * psi - c.seed * 0.9)
   const gx = Math.pow(ex, GN - 1) / c.a
   const gz = Math.pow(ez, GN - 1) / bx
   const g = Math.sqrt(gx * gx + gz * gz) * Math.pow(Math.max(k0, 1e-3), 1 - GN)
@@ -541,29 +552,33 @@ function cisternaPrim(c: Cis, k: number, tgn: boolean): Prim {
   const holes: { x: number; z: number; r: number }[] = []
   for (let tries = 0; tries < 400 && holes.length < c.holes; tries++) {
     const ang = r() * TAU
-    const e = 0.38 + r() * 0.34
+    // Tuck fenestrations toward the lateral/peripheral margins so the cis face reads naturally.
+    const e = (k === 0 ? 0.48 : 0.4) + r() * 0.28
     const X = Math.cos(ang) * e * c.a
     const z = Math.sin(ang) * e * golgiB(c, X)
-    const rh = tgn ? 0.045 + r() * 0.025 : 0.034 + r() * 0.016
+    const rh = tgn ? 0.044 + r() * 0.022 : 0.032 + r() * 0.015
     const x = X + c.ox
-    if (planform(c, x, z, tgn) > -(rh + c.rr + 0.03)) continue
-    if (holes.some((h) => Math.hypot(h.x - x, h.z - z) < h.r + rh + 0.05)) continue
+    if (planform(c, x, z, tgn) > -(rh + c.rr + 0.035)) continue
+    if (holes.some((h) => Math.hypot(h.x - x, h.z - z) < h.r + rh + 0.055)) continue
     holes.push({ x, z, r: rh })
   }
-  const rc = c.rr * 0.9
-  const zMax = c.b * 1.25 + c.rr
+  const rc = c.rr * 0.86
+  const zMax = c.b * 1.3 + c.rr * 1.25
   return {
-    min: [c.ox - c.a - c.rr - 0.02, c.y - c.rr - 0.06, -zMax],
-    max: [c.ox + c.a + c.rr + 0.02, c.y + c.cx * (c.a + 0.1) ** 2 + c.cz * zMax * zMax + c.rr + 0.06, zMax],
+    min: [c.ox - c.a - c.rr * 1.3 - 0.03, c.y - c.rr * 1.3 - 0.08, -zMax],
+    max: [c.ox + c.a + c.rr * 1.3 + 0.03, c.y + c.cx * (c.a + 0.12) ** 2 + c.cz * zMax * zMax + c.rr * 1.3 + 0.08, zMax],
     f: (x, y, z) => {
       const d2 = planform(c, x, z, tgn)
       const hx = golgiHx(c, x, z)
       const hz = golgiHz(c, x, z)
       const dm = (y - golgiH(c, x, z)) / Math.sqrt(1 + hx * hx + hz * hz)
-      const slab = Math.max(d2 + rc * 0.6, Math.abs(dm) - c.tb)
-      const rim = Math.hypot(d2 + rc, dm) - c.rr
-      let d = smin(slab, rim, 0.02)
-      for (const h of holes) d = smax(d, -(Math.hypot(x - h.x, z - h.z) - h.r), 0.02)
+      const psi = Math.atan2(z / Math.max(0.1, c.b), (x - c.ox) / Math.max(0.1, c.a))
+      // Pillowy, organically dilated rim swells naturally around the cisternal perimeter.
+      const rrLocal = c.rr * (1 + 0.14 * Math.sin(5 * psi + c.seed * 1.9) + 0.08 * Math.cos(3 * psi - c.seed * 1.3))
+      const slab = Math.max(d2 + rc * 0.55, Math.abs(dm) - c.tb)
+      const rim = Math.hypot(d2 + rc, dm) - rrLocal
+      let d = smin(slab, rim, 0.026)
+      for (const h of holes) d = smax(d, -(Math.hypot(x - h.x, z - h.z) - h.r), 0.028)
       void k
       return d
     },
@@ -573,8 +588,8 @@ function cisternaPrim(c: Cis, k: number, tgn: boolean): Prim {
 /** Budding profile: a narrow neck rooted inside the rim and a round vesicle at its tip. */
 function budPrims(from: V3, dir: V3, neck: number, len: number, rv: number) {
   const tip = from.clone().addScaledVector(dir, len)
-  const c = from.clone().addScaledVector(dir, len + rv * 0.85)
-  return [capsulePrim(from, tip, neck * 1.25, neck), spherePrim(c, rv)]
+  const c = from.clone().addScaledVector(dir, len + rv * 0.82)
+  return [capsulePrim(from, tip, neck * 1.3, neck), spherePrim(c, rv)]
 }
 
 export function buildGolgi() {
@@ -591,76 +606,89 @@ export function buildGolgi() {
     const a = rimPoint(GOLGI_CIS[k0], psi, 0.78)
     const b = rimPoint(GOLGI_CIS[k1], psi, 0.78)
     const mid = a.p.clone().lerp(b.p, 0.5).addScaledVector(a.out, 0.03)
-    groups[k0].push(...curvePrims(new THREE.CatmullRomCurve3([a.p, mid, b.p]), () => 0.017, 0.028))
+    groups[k0].push(...curvePrims(new THREE.CatmullRomCurve3([a.p, mid, b.p]), () => 0.019, 0.028))
   }
 
   // Track bud centers in local Golgi space so free secretory vesicles keep clear of attached buds.
   const budCenters: V3[] = []
 
-  // Cis: an incoming carrier fusing with the first cisterna through a short neck.
+  // Cis: an incoming carrier fusing smoothly with the convex cis shoulder.
   {
     const c = GOLGI_CIS[0]
-    const x = -0.12
-    const z = 0.07
+    const x = -0.14
+    const z = 0.09
     const top = V(x, golgiH(c, x, z), z)
-    const ves = top.clone().add(V(0, -c.tb - 0.085, 0))
-    groups[0].push(capsulePrim(top, ves, 0.022, 0.024), spherePrim(ves, 0.052))
+    const ves = top.clone().add(V(-0.02, -c.tb - 0.075, 0.015))
+    groups[0].push(capsulePrim(top, ves, 0.025, 0.021), spherePrim(ves, 0.049))
     budCenters.push(ves)
   }
 
-  // Trans cisterna: buds pinching off its rim.
+  // Trans cisterna: plump secretory buds pinching directly off the dilated margins.
   {
     const c = GOLGI_CIS[4]
-    for (const psi of [2.2, Math.PI, 4.1]) {
-      const { p, out } = rimPoint(c, psi, 0.93)
-      const dir = out.clone().add(V(0, 0.35, 0)).normalize()
-      groups[4].push(...budPrims(p, dir, 0.021, 0.06, 0.05))
-      budCenters.push(p.clone().addScaledVector(dir, 0.06 + 0.05 * 0.85))
+    for (const psi of [2.15, Math.PI, 4.15]) {
+      const { p, out } = rimPoint(c, psi, 0.92)
+      const dir = out.clone().add(V(0, 0.32, 0)).normalize()
+      groups[4].push(...budPrims(p, dir, 0.022, 0.052, 0.052))
+      budCenters.push(p.clone().addScaledVector(dir, 0.052 + 0.052 * 0.82))
     }
   }
 
-  // Trans-Golgi network: tubules from the last cisterna, joined into loops, ending in buds.
+  // Trans-Golgi network: compact, plump anastomosing secretory tubules and buds (no spindly antennae).
   const tips: V3[] = []
   {
     const c = GOLGI_CIS[5]
-    const psis = [1.35, 1.95, 2.6, 3.25, 3.9, 4.55]
+    const psis = [1.4, 2.0, 2.65, 3.25, 3.9, 4.5]
     psis.forEach((psi, i) => {
       const { p, out } = rimPoint(c, psi, 0.9)
       const up = V(0, 1, 0)
       const side = out.clone().cross(up).normalize().multiplyScalar(rv() > 0.5 ? 1 : -1)
-      const p1 = p.clone().addScaledVector(out, 0.12).addScaledVector(up, 0.03)
-      const p2 = p1.clone().addScaledVector(out, 0.09).addScaledVector(side, 0.05).addScaledVector(up, 0.035)
-      const curve = new THREE.CatmullRomCurve3([p.clone().addScaledVector(out, -0.02), p1, p2])
-      groups[5].push(...curvePrims(curve, (t) => 0.026 - 0.003 * t, 0.03))
+      const p1 = p.clone().addScaledVector(out, 0.085).addScaledVector(up, 0.026)
+      const p2 = p1.clone().addScaledVector(out, 0.065).addScaledVector(side, 0.045).addScaledVector(up, 0.03)
+      const curve = new THREE.CatmullRomCurve3([p.clone().addScaledVector(out, -0.025), p1, p2])
+      groups[5].push(...curvePrims(curve, (t) => 0.03 - 0.004 * t, 0.028))
       tips.push(p2)
       if (i % 2 === 0) {
         const dir = p2.clone().sub(p1).normalize()
-        groups[5].push(...budPrims(p2, dir, 0.02, 0.05, 0.05))
-        budCenters.push(p2.clone().addScaledVector(dir, 0.05 + 0.05 * 0.85))
+        groups[5].push(...budPrims(p2, dir, 0.022, 0.044, 0.053))
+        budCenters.push(p2.clone().addScaledVector(dir, 0.044 + 0.053 * 0.82))
       }
     })
     for (let i = 1; i < tips.length - 1; i += 2) {
       const a = tips[i]
       const b = tips[i + 1]
       if (a.distanceTo(b) > 0.36) continue
-      const m = a.clone().lerp(b, 0.5).add(V(0, 0.04, 0))
-      groups[5].push(...curvePrims(new THREE.CatmullRomCurve3([a, m, b]), () => 0.023, 0.03))
+      const m = a.clone().lerp(b, 0.5).add(V(0, 0.036, 0))
+      groups[5].push(...curvePrims(new THREE.CatmullRomCurve3([a, m, b]), () => 0.026, 0.028))
     }
   }
 
-  // Subtle cis → trans biochemical maturation gradient (cooler ER-facing plum-mauve → warm secretory rose).
-  // Mesh all cisternae + inter-cisternal bridges in ONE unified implicit pass (k = 0.022 << inter-cisternal
-  // gap 0.085) so BOTH ends of every inter-cisternal bridge smoothly fillet into both connected cisternae.
-  const cCis = new THREE.Color("#9C6B98")
-  const cTrans = new THREE.Color("#CF7FA0")
+  // Subtle cis → trans biochemical maturation gradient (cooler ER-facing plum-mauve → warm secretory rose)
+  // combined with organic inter-cisternal cleft depth shading & soft luminance lift on the dilated rims.
+  const cCis = new THREE.Color("#966494")
+  const cTrans = new THREE.Color("#D482A4")
   const geo = meshImplicit(groups.flat(), {
-    voxel: 0.021,
-    k: 0.022,
+    voxel: 0.02,
+    k: 0.021,
     color: (p, out) => {
       out.copy(cCis).lerp(cTrans, smoothstep(-0.45, 0.52, p.y))
+      // Locate nearest cisterna planform distance to lift dilated outer margins and deepen tucked clefts.
+      let bestDy = Infinity
+      let bestD2 = 0
+      for (let i = 0; i < GOLGI_CIS.length; i++) {
+        const c = GOLGI_CIS[i]
+        const dy = Math.abs(p.y - golgiH(c, p.x, p.z))
+        if (dy < bestDy) {
+          bestDy = dy
+          bestD2 = planform(c, p.x, p.z, i === GOLGI_CIS.length - 1)
+        }
+      }
+      const rimGlow = smoothstep(-0.2, -0.02, bestD2)
+      const shade = THREE.MathUtils.lerp(0.87, 1.07, rimGlow)
+      out.multiplyScalar(shade)
     },
   })
-  applyTriplanarUVs(geo, 1.8)
+  applyTriplanarUVs(geo, 1.9)
   geo.computeBoundingSphere()
 
   // Free carriers seated cleanly beyond the cis & trans budding zones (no collision with ER or attached buds).
