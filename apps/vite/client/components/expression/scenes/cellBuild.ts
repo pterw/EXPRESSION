@@ -224,9 +224,11 @@ function nucOuterR(a: number, y: number) {
   return Math.sin(phi) * f * Math.max(sx, sz)
 }
 /** Depth of the buried ER centreline below the outer nuclear membrane (inside the perinuclear space). */
-const ER_BURY = 0.029
-/** Thickness factor of the buried end: thin enough to sit wholly between the two nuclear leaflets. */
-const ER_BURY_T = 0.6
+const ER_BURY = 0.022
+/** Thickness factor of the buried end: thin enough to sit strictly between the two nuclear leaflets. */
+const ER_BURY_T = 0.42
+/** Arched margin lag so top/bottom ER rims stay tucked inside the curved nuclear surface slightly longer. */
+const erMarginLag = (v: number) => 0.18 * Math.pow(Math.abs(v - 0.5) * 2, 2.0)
 
 /**
  * Cap of the flared root where the rough ER grows out of the nuclear envelope, as the largest inward
@@ -249,8 +251,7 @@ function erCore(u: number, v: number, out: V3) {
     // Arched tangential evagination from the outer nuclear membrane: the equator peels out first
     // while top/bottom margins (v → 0 or 1) stay tucked into the curved nuclear surface slightly
     // longer, forming a smooth organic saddle instead of protruding square slab corners.
-    const marginLag = 0.2 * Math.pow(Math.abs(v - 0.5) * 2, 2.0)
-    const sLin = smoothstep(0, ER_ATTACH, e.s - marginLag)
+    const sLin = smoothstep(0, ER_ATTACH, e.s - erMarginLag(v))
     const s = Math.pow(sLin, 1.55)
     const rn = nucOuterR(a, y) - ER_BURY
     R = THREE.MathUtils.lerp(rn, R, s)
@@ -274,8 +275,8 @@ function erFillet(u: number, v: number) {
   const base = erBaseProfile(u, v)
   erCore(u, v, _pf)
   const lift = Math.hypot(_pf.x, _pf.z) - nucOuterR(Math.atan2(_pf.z, _pf.x), _pf.y)
-  // Gap between the base sheet's inner face and a target 0.016 under the outer membrane.
-  const gap = lift - base * ER_T + 0.016
+  // Gap between the base sheet's inner face and a target 0.012 under the outer membrane (never deeper than inner leaflet).
+  const gap = lift - base * ER_T + 0.012
   if (gap <= 0) return 0
   const g2 = (gap * gap) / (gap + 0.01) // C1 start
   const dMax = ER_FILLET_MAX * ER_T
@@ -323,7 +324,11 @@ function erBaseProfile(u: number, v: number) {
   const q = Math.min(1, Math.hypot(Math.max(0, 1 - du), Math.max(0, 1 - dv)))
   const edge = Math.sqrt(Math.max(0, 1 - q * q))
   let prof = edge * (1 + 0.3 * (1 - smoothstep(1, 3.5, Math.min(du, dv))))
-  if (s < ER_ATTACH + 0.05) prof *= THREE.MathUtils.lerp(ER_BURY_T, 1, smoothstep(0, 0.14, s))
+  if (s < ER_ATTACH + 0.25) {
+    // Match erCore's marginLag so buried top/bottom margins stay thin until they emerge past the outer membrane.
+    const sEff = Math.max(0, s - erMarginLag(v))
+    prof *= THREE.MathUtils.lerp(ER_BURY_T, 1, smoothstep(0, 0.22, sEff))
+  }
   return prof
 }
 /** Clusters samples near the sheet margins so the rounded rims stay smooth. */
@@ -447,11 +452,31 @@ export function buildCell() {
     540,
     24,
   )
-  // Junction colour + normal transfer: where the rough ER grows out of the outer nuclear membrane,
-  // blend both its vertex colour (ER periwinkle → nuclear steel-blue) and its surface normal toward
-  // the outer nuclear envelope's outward normal, eliminating the sharp shading crease at the root.
+  // Hard perinuclear clamp + junction colour/normal transfer: guarantee every ER vertex stays strictly
+  // outside the inner nuclear leaflet (zero nucleoplasmic poke-through), then blend vertex colour and
+  // normal smoothly into the outer nuclear membrane across the root saddle.
   {
-    const pos = er.attributes.position
+    const pos = er.attributes.position as THREE.BufferAttribute
+    let clampedAny = false
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i)
+      const y = pos.getY(i)
+      const z = pos.getZ(i)
+      const r = Math.hypot(x, z)
+      if (r < 1e-6) continue
+      const a = Math.atan2(z, x)
+      const rOuter = nucOuterR(a, y)
+      const rMin = rOuter * NUC_IN + 0.014
+      if (r < rMin) {
+        const k = rMin / r
+        pos.setXYZ(i, x * k, y, z * k)
+        clampedAny = true
+      }
+    }
+    if (clampedAny) {
+      pos.needsUpdate = true
+      er.computeVertexNormals()
+    }
     const nor = er.attributes.normal as THREE.BufferAttribute
     const col = new Float32Array(pos.count * 3)
     const cN = new THREE.Color(C.nucleus)
@@ -502,6 +527,9 @@ export function buildCell() {
   const golgiCenter = golgi.geo.boundingSphere!.center.clone().multiplyScalar(GOLGI_SCALE).applyQuaternion(G_QUAT).add(G)
   add("golgi", golgiCenter, golgiCenter, golgi.geo.boundingSphere!.radius * GOLGI_SCALE)
   add("centrosome", CENT, CENT, 0.28)
+  // Explicit centriole barrels so growing microtubules nucleate from the PCM halo and steer cleanly around both centrioles.
+  add("centriole", CENT.clone().add(V(0, -0.15, 0)), CENT.clone().add(V(0, 0.15, 0)), 0.12)
+  add("centriole", CENT.clone().add(V(0.12, 0.06, 0.04)), CENT.clone().add(V(0.42, 0.06, 0.04)), 0.13)
   add("featured", F, F, 0.3)
 
   // ---- nucleus: pore sites (the message's source pore first), then one continuous envelope opened at every pore
@@ -869,17 +897,17 @@ export function buildCell() {
       }
     }
     if (!best) continue
-    // Anchor the flared root at the target node's vertical level so each stalk meets the ER margin cleanly.
+    // Anchor the flared root inside the cisterna's rounded free margin and curve tangentially out into the SER network.
     const vRoot = THREE.MathUtils.clamp(best.v, 0.14, 0.86)
     const p0 = erMid(uRim, vRoot, V())
     erMid(1, vRoot, T)
     const along = T.clone().sub(p0).normalize()
     const out = V(p0.x, 0, p0.z).normalize()
-    const p1 = p0.clone().addScaledVector(along, 0.055).addScaledVector(out, 0.075)
+    const p1 = p0.clone().addScaledVector(along, 0.06).addScaledVector(out, 0.075)
     const p2 = p1.clone().lerp(best.p, 0.55).addScaledVector(out, 0.055)
     const pts = [p0, p1, p2, best.p.clone()]
     if (!okSeg(p1, p2, SER_R) || !okSeg(p2, best.p, SER_R) || !serSegClear(pts, SER_MIN_GAP * 0.72)) continue
-    addPath(pts, ER_T * 1.18, SER_R, true, true)
+    addPath(pts, ER_T * 1.16, SER_R, true, true)
     serHairpins++
   }
 
@@ -1028,7 +1056,7 @@ export function buildCell() {
       }
       if (strict && turnCount[tk] >= turnQuota[tk]) return null
     } else {
-      if (e.s - e.s0 < 0.03 || e.s1 - e.s < 0.03) return null
+      if (e.s - e.s0 < 0.085 || e.s1 - e.s < 0.085) return null
       // Cisterna 0's inner face sits right against the nuclear envelope; its quota lives on the outer cytosolic face.
       const maxOuter = layer === 0 ? quota[layer] : quota[layer]
       const maxInner = layer === 0 ? 0 : quota[layer]
@@ -1065,8 +1093,9 @@ export function buildCell() {
     // so bound ribosomes physically dock on the rough ER rather than hovering above it.
     const q = P.clone().addScaledVector(n, ER_T * erProfile(u, v) + s * 0.54).add(N)
     const rq = Math.hypot(q.x - N.x, q.z - N.z)
-    if (!turn && ER_LAYERS.some((L, j) => j !== layer && Math.abs(rq - L.R) < ER_T * 1.35 + s + 0.02)) return null
-    if (q.distanceTo(N) < 1.48 + s) return null
+    // Account for ER radial waviness (±0.03) + large-subunit protrusion so bound ribosomes never crowd adjacent cisternae.
+    if (!turn && ER_LAYERS.some((L, j) => j !== layer && Math.abs(rq - L.R) < ER_T * 1.55 + s * 1.65 + 0.035)) return null
+    if (q.distanceTo(N) < 1.49 + s) return null
     // Generous clearance against vesicles (accounting for ribosome extent + vesicle drift) so bound
     // ribosomes never poke into nearby cis-Golgi carriers.
     if (!riboFree(q) || clearance(q, ["er"]) < s * 1.45 + 0.06) return null
@@ -1166,7 +1195,7 @@ export function buildCell() {
     const freeAt = (p: V3, rr: number, skip: string[] = []) => clearance(p, skip) > rr + 0.03
     const MT_ROOM = 0.13
     const ACTIN_ROOM = 0.065
-    const PCM_R = 0.16
+    const PCM_R = 0.21
     const SKIP_C = ["centrosome"]
     const gtmp = V()
     const probe = V()
@@ -1182,7 +1211,9 @@ export function buildCell() {
     }
     const growMt = (d0: V3, room: number, hugSteps: number): V3[] | null => {
       const dir = d0.clone()
-      const start = CENT.clone().addScaledVector(d0, PCM_R * 0.7)
+      // Nucleate on the pericentriolar material (γ-TuRC) outer shell so microtubules never pierce either centriole.
+      const start = CENT.clone().addScaledVector(d0, PCM_R)
+      if (clearance(start, SKIP_C) < 0.025) return null
       const run: V3[] = []
       let p = start.clone()
       for (let s = 0; s < 170; s++) {
@@ -1211,7 +1242,7 @@ export function buildCell() {
         hugPts.push(q)
       }
       if (hugPts.length < 3) return null
-      const pts = [CENT.clone(), start]
+      const pts = [start]
       for (let k = 3; k < run.length - 3; k += 4) pts.push(run[k])
       pts.push(...hugPts)
       return pts

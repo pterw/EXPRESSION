@@ -502,18 +502,17 @@ export function buildGolgi() {
   }
 
   // Subtle cis → trans biochemical maturation gradient (cooler ER-facing plum-mauve → warm secretory rose).
+  // Mesh all cisternae + inter-cisternal bridges in ONE unified implicit pass (k = 0.022 << inter-cisternal
+  // gap 0.085) so BOTH ends of every inter-cisternal bridge smoothly fillet into both connected cisternae.
   const cCis = new THREE.Color("#9C6B98")
   const cTrans = new THREE.Color("#CF7FA0")
-  const geos = groups.map((prims) =>
-    meshImplicit(prims, {
-      voxel: 0.021,
-      k: 0.026,
-      color: (p, out) => {
-        out.copy(cCis).lerp(cTrans, smoothstep(-0.45, 0.52, p.y))
-      },
-    }),
-  )
-  const geo = mergeAndDispose(geos)
+  const geo = meshImplicit(groups.flat(), {
+    voxel: 0.021,
+    k: 0.022,
+    color: (p, out) => {
+      out.copy(cCis).lerp(cTrans, smoothstep(-0.45, 0.52, p.y))
+    },
+  })
   geo.computeBoundingSphere()
 
   // Free carriers seated cleanly beyond the cis & trans budding zones (no collision with ER or attached buds).
