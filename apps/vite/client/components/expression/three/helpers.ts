@@ -4,6 +4,7 @@ import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js"
 import { actions, store } from "../store"
 import { worldVisible, type Target } from "../labels"
 import { RENDER_FLAGS } from "./visuals"
+import { isCaptureStill } from "./capture"
 
 /* ---------- seeded randomness + cheap smooth noise ---------- */
 export function rng(seed: number) {
@@ -466,7 +467,7 @@ export function useHighlight(
       sid === id && (instanceKey === undefined || inst === instanceKey)
     const on = match(s.hovered, s.hoveredInstance) || match(s.selected, s.selectedInstance)
     const target = base + (on ? amount : 0)
-    const k = Math.min(1, dt * 10)
+    const k = isCaptureStill() ? 1 : Math.min(1, dt * 10)
     for (const m of mats) m.emissiveIntensity += (target - m.emissiveIntensity) * k
   })
 }

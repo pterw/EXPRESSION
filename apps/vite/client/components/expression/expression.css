@@ -130,6 +130,13 @@
 .xp-canvas { opacity: 0; transition: opacity 1200ms cubic-bezier(0.4, 0, 0.2, 1); }
 .xp-canvas[data-ready="true"] { opacity: 1; }
 
+/* Deterministic capture mode (?xp-still=1): disable fade overlays and transitions immediately. */
+.xp-stage[data-still="true"] .xp-fade { display: none; }
+.xp-stage[data-still="true"] .xp-exit { transition: none; }
+.xp-stage[data-still="true"] .xp-canvas { transition: none; }
+.xp-stage[data-still="true"] .xp-label { transition: none; }
+.xp-stage[data-still="true"] .xp-optic { transition: none; }
+
 @media (prefers-reduced-motion: reduce) {
   .xp-fade { animation-duration: 120ms; }
   .xp-exit { transition-duration: 120ms; }

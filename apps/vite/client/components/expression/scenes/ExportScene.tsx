@@ -10,6 +10,7 @@ import { blobGeometry, cylinderMatrix, hotspotHandlers, rng, roleMat, sphereMatr
 import { MOLECULAR_COLORS as C } from "../three/visuals"
 import { applySurfaceFinish, finishFor } from "../three/surfaceFinish"
 import { applySoftScatter, SCATTER } from "../three/softScatter"
+import { isCaptureStill } from "../three/capture"
 
 const IDX = 3
 const RC = 16 // envelope curvature radius (nucleus lies below)
@@ -425,7 +426,7 @@ export function ExportScene() {
     if (!rn || !tl) return
     const { P, Q, M, positions } = t
     const p = store.getProgress()
-    const amb = s.reducedMotion ? 0 : state.clock.elapsedTime
+    const amb = s.reducedMotion || isCaptureStill() ? 0 : state.clock.elapsedTime
     // Shared transport model: travel completes at p = 0.8, leaving the free message in clear view
     // before the chapter fade. Captions and guided camera read the same head position.
     const head = g.sPore + exportHead(p)

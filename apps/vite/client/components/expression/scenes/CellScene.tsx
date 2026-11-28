@@ -8,6 +8,7 @@ import { hotspotHandlers, instancedTarget, lumenMaterial, mat, noRaycast, object
 import { MOLECULAR_COLORS as C, ORGANELLE_COLORS as O, PALETTE_FINISH } from "../three/visuals"
 import { applySurfaceFinish, finishFor } from "../three/surfaceFinish"
 import { applySoftScatter, SCATTER } from "../three/softScatter"
+import { isCaptureStill } from "../three/capture"
 import { cellTravel, setCellFollow } from "../message"
 import { buildCell, CENT, F, G, G_ROT, GOLGI_LIGHT, GOLGI_SCALE, MITO, MITO_K, MITO_SWAY, N, NUC_SHELL, PORE_PICK, TRAD, TSEG } from "./cellBuild"
 import { nearFade } from "./cellParts"
@@ -318,8 +319,9 @@ export function CellScene() {
     {
       const target = s.views[IDX] === "b" ? 1 : 0
       const cur = viewMix.current
+      const still = s.reducedMotion || isCaptureStill()
       viewMix.current =
-        s.chapter !== IDX || s.reducedMotion ? target : cur + Math.sign(target - cur) * Math.min(Math.abs(target - cur), dt / VIEW_FADE_S)
+        s.chapter !== IDX || still ? target : cur + Math.sign(target - cur) * Math.min(Math.abs(target - cur), dt / VIEW_FADE_S)
       const t = smoothstep(0, 1, viewMix.current)
       if (cutRef.current) cutRef.current.visible = t < 0.999
       if (wholeRef.current) wholeRef.current.visible = t > 0.001
@@ -347,7 +349,8 @@ export function CellScene() {
     }
 
     // Ambient: slow, independent sway per mitochondrion (within the audited envelope), off under reduced motion.
-    const time = s.reducedMotion ? 0 : state.clock.elapsedTime
+    const still = s.reducedMotion || isCaptureStill()
+    const time = still ? 0 : state.clock.elapsedTime
     mitoRefs.current.forEach((grp, i) => {
       if (!grp) return
       const base = g.mitoP[i]
@@ -372,7 +375,7 @@ export function CellScene() {
     })
 
     // Highlight: hover/selection by exact instance + gentle narrative emphasis (nucleus, then ribosome).
-    const k = Math.min(1, dt * 10)
+    const k = still ? 1 : Math.min(1, dt * 10)
     const on = (id: string, inst?: string | null) => {
       const hit = (sid: string | null, si: string | null) => sid === id && (inst === undefined || si === inst)
       return hit(s.selected, s.selectedInstance) || hit(s.hovered, s.hoveredInstance) ? 1 : 0

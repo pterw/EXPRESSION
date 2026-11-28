@@ -7,6 +7,7 @@ import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js"
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js"
 import { store } from "../store"
 import { getAOMode, markAOUnsupported, setAOActive } from "./lookPreview"
+import { isCaptureStill } from "./capture"
 
 /**
  * Task 06 — EXPERIMENTAL contact shading (About → Contact shading; default Off).
@@ -355,8 +356,11 @@ export function AOComposer() {
       b.gtao.updateGtaoMaterial({ radius: AO_RADIUS[ch] ?? AO.radius })
     }
     // Short ease (~0.2 s) so fades of tRNAs / subunits never pop the shading on and off.
-    blend.current += (want - blend.current) * Math.min(1, dt * 12)
-    if (Math.abs(want - blend.current) < 0.003) blend.current = want
+    if (isCaptureStill()) blend.current = want
+    else {
+      blend.current += (want - blend.current) * Math.min(1, dt * 12)
+      if (Math.abs(want - blend.current) < 0.003) blend.current = want
+    }
     const on = !!b && blend.current > 0.003
     if (on !== active.current) {
       active.current = on

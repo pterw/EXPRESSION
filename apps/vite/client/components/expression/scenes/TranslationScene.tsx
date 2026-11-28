@@ -11,6 +11,7 @@ import { geoStats, isDev, logAudit } from "../three/geometryAudit"
 import { MOLECULAR_COLORS as C, ORGANELLE_COLORS as O, PALETTE_FINISH } from "../three/visuals"
 import { applySurfaceFinish, RIBOSOME_FINISH, RIBOSOME_INNER_FINISH } from "../three/surfaceFinish"
 import { applySoftScatter, SCATTER } from "../three/softScatter"
+import { isCaptureStill } from "../three/capture"
 
 const IDX = 4
 const CW = 0.66 // codon width; A site at +CW, P at 0, E at -CW (ribosome frame)
@@ -645,7 +646,7 @@ export function TranslationScene() {
     // write, drawn after all opaque parts) over an opaque interior wall, so nothing self-occludes.
     const front = reveal.u.uFront
     const target = s.views[IDX] === "b" ? REVEAL_FRONT : 1
-    front.value = s.reducedMotion ? target : front.value + (target - front.value) * Math.min(1, dt * 7)
+    front.value = s.reducedMotion || isCaptureStill() ? target : front.value + (target - front.value) * Math.min(1, dt * 7)
     if (Math.abs(front.value - target) < 0.002) front.value = target
     const seeThrough = front.value < 0.999
     if (m.large.transparent !== seeThrough || m.large.depthWrite === seeThrough) {

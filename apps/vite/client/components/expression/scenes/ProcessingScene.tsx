@@ -9,6 +9,7 @@ import { blobGeometry, cylinderMatrix, hotspotHandlers, mat, noRaycast, roleMat,
 import { MOLECULAR_COLORS as C } from "../three/visuals"
 import { applySurfaceFinish, finishFor } from "../three/surfaceFinish"
 import { applySoftScatter, SCATTER } from "../three/softScatter"
+import { isCaptureStill } from "../three/capture"
 
 const IDX = 2
 // The same logical pre-mRNA as in transcription (message.ts), sampled one bead per unit here.
@@ -158,7 +159,7 @@ export function ProcessingScene() {
     const p = store.getProgress()
     const ph = processingPhase(p)
     // One coherent low-amplitude waveform shared by every strand component (ambient only).
-    const amb = s.reducedMotion ? 0 : state.clock.elapsedTime * 0.6
+    const amb = s.reducedMotion || isCaptureStill() ? 0 : state.clock.elapsedTime * 0.6
     const wave = (x: number) => 0.1 * Math.sin(x * 1.4 + amb)
     const shift = (ph.join * ((NI + 1) * SPC - SPC)) / 2
     const lift = (o: THREE.Vector3, k: number) => o.addScaledVector(AWAY, k)

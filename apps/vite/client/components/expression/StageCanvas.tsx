@@ -15,6 +15,19 @@ import { createStudioEnvironment } from "./three/studioEnvironment"
 import { publishScatterKey } from "./three/softScatter"
 import { getAOEnabled, getLightingMode, getPaletteMode, isLegacyBaseline, subscribeAOEnabled, subscribeLightingMode, subscribePaletteMode, type LightingMode } from "./three/lookPreview"
 import { AOComposer } from "./three/AOComposer"
+import { CAPTURE_INIT, registerCaptureRenderer } from "./three/capture"
+
+function CaptureBridge() {
+  const gl = useThree((s) => s.gl)
+  const scene = useThree((s) => s.scene)
+  const camera = useThree((s) => s.camera)
+  useEffect(() => {
+    if (!CAPTURE_INIT.enabled) return
+    registerCaptureRenderer({ gl, scene, camera })
+    return () => registerCaptureRenderer(null)
+  }, [gl, scene, camera])
+  return null
+}
 
 /**
  * Soft pixel budget from the measured stage: d = min(device, cap, max(0.7, √(3M / area))).
@@ -201,6 +214,7 @@ export default function StageCanvas({ onReady, onLost }: { onReady: () => void; 
       <LocalEnvironment />
       <Rig />
       <DprManager />
+      <CaptureBridge />
       <SceneDirector />
       <group key={palette}>
         <CellScene />

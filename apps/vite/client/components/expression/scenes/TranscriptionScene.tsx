@@ -10,6 +10,7 @@ import { meshImplicit, type Prim } from "../three/implicit"
 import { MOLECULAR_COLORS as C, ORGANELLE_COLORS as O, PALETTE_FINISH } from "../three/visuals"
 import { applySurfaceFinish, finishFor } from "../three/surfaceFinish"
 import { applySoftScatter, SCATTER } from "../three/softScatter"
+import { isCaptureStill } from "../three/capture"
 
 const IDX = 1
 const BP = 84
@@ -512,7 +513,7 @@ export function TranscriptionScene() {
       enz.visible = tx.lift < 0.995
     }
     // Reveal fades only the front clamp domain; the core and jaw stay solid.
-    fadeMaterial(m.clamp, s.views[IDX] === "b" ? 0.08 : 1, dt, s.reducedMotion)
+    fadeMaterial(m.clamp, s.views[IDX] === "b" ? 0.08 : 1, dt, s.reducedMotion || isCaptureStill())
 
     // RNA: grows at its 3′ end in the active site; the earlier product exits. From cleavage on, the
     // product is a pure function of the release fraction: the frozen cleavage pose eases to a free pose

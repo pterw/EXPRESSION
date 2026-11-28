@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react"
 import { CHAPTERS } from "./chapters"
+import { CAPTURE_INIT, registerCaptureStore } from "./three/capture"
 
 export type ViewMode = "a" | "b"
 export type CameraKind = "init" | "chapter" | "reset" | "focus"
@@ -36,13 +37,21 @@ export interface XState {
 const prefersReduced =
   typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
 
+const LAST = CHAPTERS.length - 1
+const initChapter =
+  CAPTURE_INIT.chapter !== undefined ? Math.min(LAST, Math.max(0, CAPTURE_INIT.chapter)) : 0
+const initViews = CHAPTERS.map((c, i): ViewMode => {
+  if (i === initChapter && CAPTURE_INIT.view) return CAPTURE_INIT.view
+  return c.id === "transcription" || c.id === "translation" ? "b" : "a"
+})
+
 let state: XState = {
-  chapter: 0,
+  chapter: initChapter,
   playing: false,
   guided: false,
   // Reveal by default for the two molecular close-ups; a user's choice is kept on revisit.
-  views: CHAPTERS.map((c): ViewMode => (c.id === "transcription" || c.id === "translation" ? "b" : "a")),
-  labels: true,
+  views: initViews,
+  labels: CAPTURE_INIT.labels ?? true,
   cameraFree: false,
   selected: null,
   selectedInstance: null,
@@ -57,7 +66,7 @@ let state: XState = {
 }
 
 // Single shared playhead for the current chapter (0–1). Not React state: read in rAF/useFrame.
-let progress = 0
+let progress = CAPTURE_INIT.progress ?? 0
 /**
  * Guided tour has no pause at chapter boundaries: the stage fades out over the last
  * FADE_OUT_SECONDS of a chapter, and the playhead carries its overflow into the next chapter.
@@ -65,7 +74,6 @@ let progress = 0
  * concluding state is held in clear view before the fade (see message.ts / timeline.ts).
  */
 export const FADE_OUT_SECONDS = 1.5
-const LAST = CHAPTERS.length - 1
 
 const listeners = new Set<() => void>()
 const progressListeners = new Set<() => void>()
@@ -157,6 +165,9 @@ export const actions = {
   },
   toggleLabels() {
     set({ labels: !state.labels })
+  },
+  setLabels(v: boolean) {
+    if (state.labels !== v) set({ labels: v })
   },
   setCameraFree(v: boolean) {
     if (state.cameraFree !== v) set({ cameraFree: v })
@@ -260,3 +271,12 @@ export function useProgress<T>(sel: (p: number) => T): T {
     () => sel(progress),
   )
 }
+
+registerCaptureStore({
+  getState: () => state,
+  getProgress: () => progress,
+  goTo: actions.goTo,
+  scrub: actions.scrub,
+  setView: actions.setView,
+  setLabels: actions.setLabels,
+})

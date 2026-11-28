@@ -6,6 +6,7 @@ import { resolveTarget } from "./labels"
 import { actions, store, useXState } from "./store"
 import { ease } from "./timeline"
 import { guidedShot } from "./message"
+import { isCaptureStill, registerCaptureCamera, type CaptureCameraPose } from "./three/capture"
 
 type V3 = [number, number, number]
 export interface Preset {
@@ -121,14 +122,22 @@ export function SceneDirector() {
   /** Chapter shown before the latest camera event (same chapter ⇒ no cover, so never snap). */
   const prevChapter = useRef(chapter)
   const focusHold = useRef(false)
+  const capturePose = useRef<CaptureCameraPose | null>(null)
 
   const applyLimits = (d: number, p: Preset) => {
     const c = ctl.current
     if (!c) return
-    c.minDistance = d * p.minK
-    c.maxDistance = d * 1.9
-    c.minPolarAngle = p.polar[0]
-    c.maxPolarAngle = p.polar[1]
+    if (capturePose.current) {
+      c.minDistance = 0.1
+      c.maxDistance = 180
+      c.minPolarAngle = 0.01
+      c.maxPolarAngle = Math.PI - 0.01
+    } else {
+      c.minDistance = d * p.minK
+      c.maxDistance = d * 1.9
+      c.minPolarAngle = p.polar[0]
+      c.maxPolarAngle = p.polar[1]
+    }
     const fog = scene.fog as THREE.Fog | null
     if (fog) {
       // Fog only softens what lies well behind the subject at any valid zoom.
@@ -136,6 +145,41 @@ export function SceneDirector() {
       fog.far = d * 3.2
     }
   }
+
+  useEffect(() => {
+    registerCaptureCamera({
+      setPose(pose) {
+        capturePose.current = pose
+        const c = ctl.current
+        if (!c) return
+        const p = PRESETS[store.get().chapter]
+        const d = fit.current || fitNow(p)
+        applyLimits(d, p)
+        if (!pose) return
+        tween.current = null
+        actions.setCameraFree(true)
+        const prevDamp = c.enableDamping
+        c.enableDamping = false
+        if (pose.target) c.target.set(...pose.target)
+        if (pose.position) camera.position.set(...pose.position)
+        c.update()
+        camera.updateMatrixWorld()
+        c.enableDamping = prevDamp
+      },
+      getPose() {
+        const c = ctl.current
+        if (!c) return null
+        return {
+          position: camera.position.toArray() as [number, number, number],
+          target: c.target.toArray() as [number, number, number],
+          fov: camera.fov,
+          viewOffset: camera.view ? { ...camera.view } : null,
+        }
+      },
+    })
+    return () => registerCaptureCamera(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [camera, gl, scene])
 
   // Chapter change / reset / focus. The latest token always wins and replaces any tween.
   // Layout effect: the new chapter's camera is set before its first frame renders (no one-frame flash
@@ -148,6 +192,8 @@ export function SceneDirector() {
     fit.current = d
     applyLimits(d, p)
     const { cameraKind, reducedMotion, selected, selectedInstance, guided, playing } = store.get()
+    const instant = reducedMotion || isCaptureStill()
+    if (cameraKind === "chapter" || cameraKind === "reset") capturePose.current = null
     if (cameraKind === "focus") focusHold.current = true
     else focusHold.current = false
     const sameChapter = prevChapter.current === chapter
@@ -162,7 +208,7 @@ export function SceneDirector() {
       const tanH = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)
       const dist = THREE.MathUtils.clamp(t.focusRadius / (tanH * 0.45), c.minDistance * 1.02, c.maxDistance)
       const pos = centre.clone().addScaledVector(dir, dist)
-      if (reducedMotion) {
+      if (instant) {
         tween.current = null
         camera.position.copy(pos)
         c.target.copy(centre)
@@ -176,11 +222,18 @@ export function SceneDirector() {
     const target = new THREE.Vector3(...p.target)
     const dir = new THREE.Vector3(...p.dir).normalize()
     const pos = target.clone().addScaledVector(dir, d)
-    if (cameraKind === "init" || reducedMotion) {
+    if (cameraKind === "init" || instant) {
       tween.current = null
+      const ov = cameraKind === "init" ? capturePose.current : null
+      if (ov?.target) target.set(...ov.target)
+      if (ov?.position) pos.set(...ov.position)
+      applyLimits(d, p)
+      const prevDamp = c.enableDamping
+      c.enableDamping = false
       camera.position.copy(pos)
       c.target.copy(target)
       c.update()
+      c.enableDamping = prevDamp
       return
     }
     const guidedEntry = cameraKind === "chapter" && guided && playing
@@ -295,15 +348,17 @@ export function SceneDirector() {
       // Not following: the next follow starts from rest.
       _vL.v = _vx.v = _vy.v = _vz.v = 0
     }
-    // Keep panning bounded so Reset is always an easy way home.
-    _home.set(...p.target)
-    const limit = Math.max(fit.current * 0.55, 3)
-    _offA.subVectors(c.target, _home)
-    const over = _offA.length() - limit
-    if (over > 0) {
-      _offA.setLength(over)
-      c.target.sub(_offA)
-      camera.position.sub(_offA)
+    // Keep panning bounded so Reset is always an easy way home (bypassed during explicit capture pose).
+    if (!capturePose.current) {
+      _home.set(...p.target)
+      const limit = Math.max(fit.current * 0.55, 3)
+      _offA.subVectors(c.target, _home)
+      const over = _offA.length() - limit
+      if (over > 0) {
+        _offA.setLength(over)
+        c.target.sub(_offA)
+        camera.position.sub(_offA)
+      }
     }
   })
 
@@ -319,6 +374,11 @@ export function SceneDirector() {
       onStart={() => {
         dragging.current = true
         moved.current = false
+        if (capturePose.current) {
+          capturePose.current = null
+          const p = PRESETS[store.get().chapter]
+          applyLimits(fit.current || fitNow(p), p)
+        }
         actions.setCameraFree(true)
         tween.current = null
       }}
