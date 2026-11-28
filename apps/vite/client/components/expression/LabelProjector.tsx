@@ -12,6 +12,20 @@ export function rectsOverlap(a: number[], b: number[]) {
   return a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1]
 }
 
+/** Allocation-free check for whether `id` appears in a `|`-delimited occluder owner string. */
+function ownerIncludes(owner: string, id: string): boolean {
+  if (owner === id) return true
+  let start = 0
+  while (start <= owner.length) {
+    const sep = owner.indexOf("|", start)
+    const end = sep === -1 ? owner.length : sep
+    if (end - start === id.length && owner.startsWith(id, start)) return true
+    if (sep === -1) break
+    start = sep + 1
+  }
+  return false
+}
+
 interface Candidate {
   l: StageLabel
   el: HTMLElement
@@ -31,6 +45,10 @@ export function LabelProjector() {
   const ray = useMemo(() => new THREE.Raycaster(), [])
   const hits = useMemo<THREE.Intersection[]>(() => [], [])
   const lists = useMemo(() => CHAPTERS.map(chapterLabels), [])
+  const cands = useMemo<Candidate[]>(() => [], [])
+  const widths = useMemo<number[]>(() => [], [])
+  const heights = useMemo<number[]>(() => [], [])
+  const boxPool = useMemo<number[][]>(() => Array.from({ length: 6 }, () => [0, 0, 0, 0]), [])
   const boxes = useMemo<number[][]>(() => [], [])
   const occluded = useRef(new Map<string, boolean>())
   const dimCache = useRef(new Map<HTMLElement, { w: number; h: number }>())
@@ -66,7 +84,7 @@ export function LabelProjector() {
     const sampleOcclusion = r.frame % 4 === 0
     camera.updateMatrixWorld()
 
-    const cands: Candidate[] = []
+    cands.length = 0
     for (const l of lists[s.chapter]) {
       const el = labelEls.get(l.id)
       if (!el) continue
@@ -83,8 +101,8 @@ export function LabelProjector() {
 
     // Read phase: reuse cached label dimensions (refreshed on resize or every 60 frames) to avoid per-frame layout reflow.
     const refreshDims = r.frame % 60 === 1
-    const widths: number[] = []
-    const heights: number[] = []
+    widths.length = cands.length
+    heights.length = cands.length
     for (let i = 0; i < cands.length; i++) {
       const el = cands[i].el
       let d = dimCache.current.get(el)
@@ -92,8 +110,8 @@ export function LabelProjector() {
         d = { w: el.offsetWidth, h: el.offsetHeight }
         dimCache.current.set(el, d)
       }
-      widths.push(d.w)
-      heights.push(d.h)
+      widths[i] = d.w
+      heights[i] = d.h
     }
 
     // Wide stages have room for more simultaneous labels (collisions are still rejected below).
@@ -118,7 +136,7 @@ export function LabelProjector() {
           ray.set(camera.position, c)
           ray.far = Math.max(0, dist - 0.2)
           for (const [o, owner] of occluders) {
-            if (owner.split("|").includes(l.id) || !worldVisible(o)) continue
+            if (ownerIncludes(owner, l.id) || !worldVisible(o)) continue
             hits.length = 0
             if (o.raycast !== undefined) o.raycast(ray, hits)
             if (hits.some((h) => h.distance < ray.far)) {
@@ -133,7 +151,11 @@ export function LabelProjector() {
           if (v.z > -1 && v.z < 1) {
             const x = (v.x * 0.5 + 0.5) * size.width
             const y = (-v.y * 0.5 + 0.5) * size.height
-            const b = [x - widths[i] / 2 - 6, y - heights[i] - 6, x + widths[i] / 2 + 6, y + 2]
+            const b = boxPool[shown]
+            b[0] = x - widths[i] / 2 - 6
+            b[1] = y - heights[i] - 6
+            b[2] = x + widths[i] / 2 + 6
+            b[3] = y + 2
             const inside = b[0] >= SIDE && b[2] <= size.width - SIDE && b[1] >= r.top && b[3] <= size.height - r.bottom
             const hit = boxes.some((o) => rectsOverlap(b, o))
             if (inside && !hit) {
