@@ -721,7 +721,7 @@ export function buildCell() {
   /** Minimum clearance between non-joined tubule centerlines (> 2·SER_R + 2·k prevents thin-web pinching). */
   const SER_MIN_GAP = 0.145
   let serMaxR = 0
-  const serSegClear = (pts: V3[]) => {
+  const serSegClear = (pts: V3[], minGap = SER_MIN_GAP) => {
     const curve = new THREE.CatmullRomCurve3(pts, false, "centripetal")
     const endA = pts[0]
     const endB = pts[pts.length - 1]
@@ -741,7 +741,7 @@ export function buildCell() {
           ) {
             continue
           }
-          if (segDist(q, ex[i], ex[i + 1]) < SER_MIN_GAP) return false
+          if (segDist(q, ex[i], ex[i + 1]) < minGap) return false
         }
       }
     }
@@ -851,32 +851,35 @@ export function buildCell() {
   }
   serNodes = linked.size
 
-  // Direct flared sheet-to-tubule transitions: smooth curved stalks emerge from the outer rough-ER
-  // margin and flow directly into the front honeycomb junctions.
+  // Direct flared sheet-to-tubule transitions: all 3 rows emerge smoothly from the outer rough-ER
+  // free margin and flow continuously into the front honeycomb junctions (no disconnected stubs).
   let serHairpins = 0
   for (let rI = 0; rI < ROWS; rI++) {
-    const v = 0.16 + (0.68 * rI) / (ROWS - 1)
-    const p0 = erMid(uRim, v, V())
-    erMid(1, v, T)
-    const along = T.clone().sub(p0).normalize()
-    const out = V(p0.x, 0, p0.z).normalize()
-    let best: V3 | null = null
+    let best: { p: V3; v: number } | null = null
     let bd = Infinity
-    for (let c = 0; c < 3; c++) {
+    const vRef = 0.16 + (0.68 * rI) / (ROWS - 1)
+    const pRef = erMid(uRim, vRef, V())
+    for (let c = 0; c < 4; c++) {
       const n = nodes[c]?.[rI]
-      if (!n) continue
-      const dd = p0.distanceTo(n.p)
+      if (!n || !linked.has(`${c},${rI}`)) continue
+      const dd = pRef.distanceTo(n.p)
       if (dd < bd) {
         bd = dd
-        best = n.p
+        best = { p: n.p, v: n.v }
       }
     }
     if (!best) continue
-    const p1 = p0.clone().addScaledVector(along, 0.055).addScaledVector(out, 0.07)
-    const p2 = p1.clone().lerp(best, 0.5).addScaledVector(out, 0.05)
-    const pts = [p0, p1, p2, best.clone()]
-    if (!okSeg(p1, p2, SER_R) || !okSeg(p2, best, SER_R) || !serSegClear(pts)) continue
-    addPath(pts, ER_T * 1.16, SER_R, true, true)
+    // Anchor the flared root at the target node's vertical level so each stalk meets the ER margin cleanly.
+    const vRoot = THREE.MathUtils.clamp(best.v, 0.14, 0.86)
+    const p0 = erMid(uRim, vRoot, V())
+    erMid(1, vRoot, T)
+    const along = T.clone().sub(p0).normalize()
+    const out = V(p0.x, 0, p0.z).normalize()
+    const p1 = p0.clone().addScaledVector(along, 0.055).addScaledVector(out, 0.075)
+    const p2 = p1.clone().lerp(best.p, 0.55).addScaledVector(out, 0.055)
+    const pts = [p0, p1, p2, best.p.clone()]
+    if (!okSeg(p1, p2, SER_R) || !okSeg(p2, best.p, SER_R) || !serSegClear(pts, SER_MIN_GAP * 0.72)) continue
+    addPath(pts, ER_T * 1.18, SER_R, true, true)
     serHairpins++
   }
 

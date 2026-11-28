@@ -731,11 +731,11 @@ export function CellScene() {
       </group>
       <mesh ref={wholeRef} geometry={g.memWhole} material={m.memWhole} scale={1.003} renderOrder={5} raycast={noRaycast} />
 
-      {/* Centrosome: two centrioles at right angles */}
+      {/* Centrosome: orthogonal mother and daughter centrioles with a clean pericentriolar gap (no triplet impalement) */}
       <group ref={centRef} position={CENT} rotation={[0.3, 0.5, 0]} {...h("cell.centrosome")}>
         <mesh geometry={g.centriole} material={m.centriole} />
-        <mesh geometry={g.centriole} material={m.centriole} position={[0.12, 0.12, 0]} rotation={[0, 0, Math.PI / 2]} />
-        <mesh geometry={g.sphere} material={m.hit} scale={0.26} />
+        <mesh geometry={g.centriole} material={m.centriole} position={[0.27, 0.06, 0.04]} rotation={[0, 0, Math.PI / 2]} />
+        <mesh geometry={g.sphere} material={m.hit} scale={0.3} position={[0.12, 0.03, 0.02]} />
       </group>
 
       {/* Cytoskeleton (toggle, built lazily on first activation; emerges smoothly from the centrosome) */}
