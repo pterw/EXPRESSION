@@ -31,19 +31,29 @@ function CaptureBridge() {
 
 /**
  * Soft pixel budget from the measured stage: d = min(device, cap, max(0.7, √(3M / area))).
- * The 0.7 floor means very large stages may exceed 3M pixels slightly; never above device DPR.
+ * Owns renderer DPR cleanly (Canvas does not pass a conflicting controlled `dpr` prop) and
+ * listens for devicePixelRatio changes (monitor moves, zoom, or mobile DPR emulation).
  */
 function DprManager() {
   const size = useThree((s) => s.size)
   const setDpr = useThree((s) => s.setDpr)
   const viewportDpr = useThree((s) => s.viewport.dpr)
+  const [deviceDpr, setDeviceDpr] = useState(() => (typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1))
+
   useEffect(() => {
-    const device = window.devicePixelRatio || 1
+    if (typeof window === "undefined" || !window.matchMedia) return
+    const mq = window.matchMedia(`(resolution: ${deviceDpr}dppx)`)
+    const onChange = () => setDeviceDpr(window.devicePixelRatio || 1)
+    mq.addEventListener?.("change", onChange)
+    return () => mq.removeEventListener?.("change", onChange)
+  }, [deviceDpr])
+
+  useEffect(() => {
     const area = Math.max(1, size.width * size.height)
     const cap = 1.5
-    const d = Math.min(device, cap, Math.max(0.7, Math.sqrt(3e6 / area)))
+    const d = Math.min(deviceDpr, cap, Math.max(0.7, Math.sqrt(3e6 / area)))
     if (Math.abs(d - viewportDpr) > 0.01) setDpr(d)
-  }, [size.width, size.height, setDpr, viewportDpr])
+  }, [size.width, size.height, deviceDpr, setDpr, viewportDpr])
   return null
 }
 
@@ -197,7 +207,7 @@ export default function StageCanvas({ onReady, onLost }: { onReady: () => void; 
   return (
     <Canvas
       camera={{ fov: 36, near: 0.1, far: 200, position: [8, 5, 11] }}
-      dpr={1}
+      dpr={[0.7, 1.5]}
       gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
       onCreated={({ gl }) => {
         // Single colour pipeline: sRGB inputs → linear working space → ACES → one sRGB output.

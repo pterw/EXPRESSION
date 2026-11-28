@@ -660,10 +660,7 @@ export function TranslationScene() {
       const op = smoothstep(0, 0.45, arr)
       m.small.opacity = op
       const tr = op < 0.999
-      if (m.small.transparent !== tr) {
-        m.small.transparent = tr
-        m.small.needsUpdate = true
-      }
+      if (m.small.transparent !== tr) m.small.transparent = tr
       m.small.depthWrite = op > 0.9
     }
     cod.instanceMatrix.needsUpdate = true
@@ -688,10 +685,7 @@ export function TranslationScene() {
         const tm = m.trnas[j]
         tm.opacity = op
         const tr = op < 0.999
-        if (tm.transparent !== tr) {
-          tm.transparent = tr
-          tm.needsUpdate = true
-        }
+        if (tm.transparent !== tr) tm.transparent = tr
         tm.depthWrite = op > 0.9
       }
       if (sc[j] > 0.6 && trnaSigma(j, p) < 2) newest = j
@@ -756,10 +750,8 @@ export function TranslationScene() {
       rf.scale.setScalar(Math.max(0.001, (0.45 + 0.55 * fin) * (1 - 0.85 * fout)))
       const fop = smoothstep(0, 0.45, fin) * (1 - smoothstep(0.45, 1, fout))
       m.factor.opacity = fop
-      if (m.factor.transparent !== fop < 0.999) {
-        m.factor.transparent = fop < 0.999
-        m.factor.needsUpdate = true
-      }
+      const ftr = fop < 0.999
+      if (m.factor.transparent !== ftr) m.factor.transparent = ftr
       m.factor.depthWrite = fop > 0.9
       const fa = factorAnchor.current
       if (fa) {
@@ -778,7 +770,6 @@ export function TranslationScene() {
     if (m.large.transparent !== seeThrough || m.large.depthWrite === seeThrough) {
       m.large.transparent = seeThrough
       m.large.depthWrite = !seeThrough
-      m.large.needsUpdate = true
     }
     if (innerRef.current) innerRef.current.visible = seeThrough
     if (tunnelRef.current) {

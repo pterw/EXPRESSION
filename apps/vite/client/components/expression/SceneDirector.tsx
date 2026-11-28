@@ -265,8 +265,8 @@ export function SceneDirector() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chapter, token])
 
-  // Stage resize: keep the user's orbit direction, rescale distance; rebase an in-flight tween too.
-  useEffect(() => {
+  // Stage resize & mobile chrome-band changes: keep the user's orbit direction, rescale distance; rebase an in-flight tween too.
+  const refit = () => {
     const c = ctl.current
     if (!c) return
     const p = PRESETS[store.get().chapter]
@@ -284,8 +284,24 @@ export function SceneDirector() {
     const off = camera.position.clone().sub(c.target).multiplyScalar(k)
     camera.position.copy(c.target).add(off)
     c.update()
+  }
+
+  useEffect(() => {
+    refit()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [size.width, size.height])
+
+  // Observe top/bottom chrome bands so view switches or wrapping captions on phones update the camera view offset.
+  useEffect(() => {
+    const stage = gl.domElement.closest(".xp-stage") as HTMLElement | null
+    if (!stage || typeof ResizeObserver === "undefined") return
+    const ro = new ResizeObserver(() => {
+      if (stage.clientWidth < 768) refit()
+    })
+    stage.querySelectorAll<HTMLElement>("[data-reserve=top], [data-reserve=bottom]").forEach((el) => ro.observe(el))
+    return () => ro.disconnect()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gl, size.width, size.height])
 
   useFrame((_, dt) => {
     const c = ctl.current

@@ -681,10 +681,7 @@ export function TranscriptionScene() {
       fz.visible = fuse > 0.001
       m.fused.opacity = fuse
       const tr = fuse < 0.999
-      if (m.fused.transparent !== tr) {
-        m.fused.transparent = tr
-        m.fused.needsUpdate = true
-      }
+      if (m.fused.transparent !== tr) m.fused.transparent = tr
       m.fused.depthWrite = !tr
     }
     DOMAINS.forEach((d, k) => {

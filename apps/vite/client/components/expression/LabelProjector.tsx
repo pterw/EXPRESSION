@@ -33,13 +33,21 @@ export function LabelProjector() {
   const lists = useMemo(() => CHAPTERS.map(chapterLabels), [])
   const boxes = useMemo<number[][]>(() => [], [])
   const occluded = useRef(new Map<string, boolean>())
+  const dimCache = useRef(new Map<HTMLElement, { w: number; h: number }>())
+  const lastSize = useRef({ w: 0, h: 0 })
   const reserve = useRef({ top: 76, bottom: 60, frame: 0 })
 
   useFrame(({ camera, size }) => {
     const s = store.get()
     const r = reserve.current
+    const resized = lastSize.current.w !== size.width || lastSize.current.h !== size.height
+    if (resized) {
+      lastSize.current.w = size.width
+      lastSize.current.h = size.height
+      dimCache.current.clear()
+    }
     // Re-measure the stage chrome bands occasionally (they wrap on narrow stages).
-    if (r.frame++ % 30 === 0) {
+    if (resized || r.frame++ % 30 === 0) {
       const stage = gl.domElement.closest(".xp-stage")
       if (stage) {
         const sr = stage.getBoundingClientRect()
@@ -73,9 +81,20 @@ export function LabelProjector() {
     }
     cands.sort((a, b) => a.rank - b.rank)
 
-    // Read phase (layout reads only), then write phase below.
-    const widths = cands.map((k) => k.el.offsetWidth)
-    const heights = cands.map((k) => k.el.offsetHeight)
+    // Read phase: reuse cached label dimensions (refreshed on resize or every 60 frames) to avoid per-frame layout reflow.
+    const refreshDims = r.frame % 60 === 1
+    const widths: number[] = []
+    const heights: number[] = []
+    for (let i = 0; i < cands.length; i++) {
+      const el = cands[i].el
+      let d = dimCache.current.get(el)
+      if (!d || refreshDims || d.w === 0) {
+        d = { w: el.offsetWidth, h: el.offsetHeight }
+        dimCache.current.set(el, d)
+      }
+      widths.push(d.w)
+      heights.push(d.h)
+    }
 
     // Wide stages have room for more simultaneous labels (collisions are still rejected below).
     const max = size.width < 560 ? 1 : size.width < 1100 ? 3 : 5

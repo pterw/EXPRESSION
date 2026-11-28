@@ -117,14 +117,14 @@ export function ContextPanel() {
       </p>
 
       <div className="flex items-center justify-between gap-ds-sm border-b border-border/50 pb-ds-sm">
-        <p className="font-caption text-caption text-primary">{ch.number} / 05</p>
+        <p className="shrink-0 whitespace-nowrap font-caption text-caption text-primary">{ch.number} / 05</p>
         <nav aria-label="Location" className="flex min-w-0 items-center gap-ds-xs">
           {chapter > 0 && (
             <>
               <button
                 type="button"
                 onClick={() => actions.goTo(0)}
-                className="rounded-sm font-caption text-caption text-muted-foreground underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+                className="shrink-0 whitespace-nowrap rounded-sm font-caption text-caption text-muted-foreground underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-ring"
               >
                 Cell
               </button>
