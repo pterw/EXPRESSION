@@ -6,7 +6,7 @@ import { store, useXState } from "../store"
 import { clamp01, easeOut, lerp, seg } from "../timeline"
 import { MESSAGE, regionOfBead, TX, txPhase } from "../message"
 import { blobGeometry, cavityShade, cylinderMatrix, disposeResources, fadeMaterial, hotspotHandlers, mat, mergeAndDispose, noise3, noRaycast, rng, roleMat, smoothstep, sphereMatrix, sweep, useHighlight, type BlobOptions } from "../three/helpers"
-import { meshImplicit, smin, type Prim } from "../three/implicit"
+import { meshImplicit, smax, smin, type Prim } from "../three/implicit"
 import { MOLECULAR_COLORS as C, ORGANELLE_COLORS as O, PALETTE_FINISH } from "../three/visuals"
 import { applySurfaceFinish, finishFor } from "../three/surfaceFinish"
 import { applySoftScatter, SCATTER } from "../three/softScatter"
@@ -54,7 +54,7 @@ const DOMAINS: { pos: [number, number, number]; from: [number, number, number] }
   { pos: [-0.1, -1.3, 0.12], from: [0, -2.8, 0.6] }, // jaw
   { pos: [1.2, 1.3, -0.9], from: [2.4, 2.4, -0.6] }, // stalk
   { pos: [-1.1, 1.15, -0.55], from: [-2.6, 2.2, -0.2] }, // upper lobe
-  { pos: [0.15, 0.24, 0.94], from: [0.2, 1.4, 3.2] }, // clamp (closes last, anchored into jaw & upper core)
+  { pos: [0.34, 0.24, 0.94], from: [0.3, 1.4, 3.2] }, // clamp (closes last, anchored into jaw & upper core; clears left RNA mouth)
 ]
 const domainIn = (k: number, p: number) => easeOut(seg(p, k * 0.018, 0.05 + k * 0.018))
 
@@ -64,7 +64,7 @@ const DOMAIN_SCALE: [number, number, number][] = [
   [1.35, 0.5, 0.8], // jaw
   [0.55, 0.7, 0.5], // stalk
   [0.55, 0.5, 0.55], // upper lobe
-  [1.3, 1.0, 0.48], // clamp
+  [1.04, 1.0, 0.48], // clamp
 ]
 /** Domain tints: slightly different members of one machine (read when the geometry is built). */
 const domainColors = () => [C.machinery, O.polJaw, O.polStalk, O.polKnob, O.polClamp]
@@ -75,9 +75,9 @@ const FILLET_R = 0.24
 
 /** Sub-ellipsoids of the hinged Pol II clamp in enzyme space (shield + crown arch + jaw bridge). */
 const CLAMP_SUBS: { pos: [number, number, number]; scale: [number, number, number] }[] = [
-  { pos: DOMAINS[4].pos, scale: [1.3, 1.04, 0.48] },
-  { pos: [DOMAINS[4].pos[0] + 0.16, DOMAINS[4].pos[1] + 0.98, DOMAINS[4].pos[2] - 0.84], scale: [0.74, 0.3, 0.9] },
-  { pos: [DOMAINS[4].pos[0] - 0.14, DOMAINS[4].pos[1] - 1.18, DOMAINS[4].pos[2] - 0.48], scale: [0.84, 0.38, 0.64] },
+  { pos: DOMAINS[4].pos, scale: [1.04, 1.0, 0.48] },
+  { pos: [DOMAINS[4].pos[0] + 0.06, DOMAINS[4].pos[1] + 0.98, DOMAINS[4].pos[2] - 0.8], scale: [0.72, 0.3, 0.9] },
+  { pos: [DOMAINS[4].pos[0] - 0.2, DOMAINS[4].pos[1] - 1.18, DOMAINS[4].pos[2] - 0.48], scale: [0.8, 0.38, 0.62] },
 ]
 function ellipSd(o: [number, number, number], s: [number, number, number], x: number, y: number, z: number) {
   const k = Math.hypot((x - o[0]) / s[0], (y - o[1]) / s[1], (z - o[2]) / s[2])
@@ -189,17 +189,17 @@ function rnaPath(s: number, S: THREE.Vector3, out: THREE.Vector3) {
     const b1 = 3 * o * o * u
     const b2 = 3 * o * u * u
     const b3 = u * u * u
-    // Relative control points from S: hybrid tip → forward mouth of bubble → above-front → exit mouth.
-    const rx = b0 * -0.65 + b1 * -0.85 + b2 * -0.96 + b3 * -1.38
-    const ry = b0 * 0.0 + b1 * 0.05 + b2 * 0.95 + b3 * 1.32
-    const rz = b0 * 0.0 + b1 * 0.72 + b2 * 0.92 + b3 * 0.98
+    // Relative control points from S: hybrid tip → open left exit cleft (strictly clearing front clamp & upper lobe).
+    const rx = b0 * -0.65 + b1 * -0.98 + b2 * -1.3 + b3 * -1.72
+    const ry = b0 * 0.0 + b1 * 0.16 + b2 * 0.92 + b3 * 1.38
+    const rz = b0 * 0.0 + b1 * 0.36 + b2 * 0.56 + b3 * 0.72
     return out.set(S.x + rx, S.y + ry, S.z + rz)
   }
   const u = s - 2.15
   return out.set(
-    S.x - 1.38 + D2.x * u,
-    S.y + 1.32 + D2.y * u + 0.11 * Math.sin(u * 2.1),
-    S.z + 0.98 + D2.z * u + 0.16 * Math.sin(u * 1.6 + 0.6),
+    S.x - 1.72 + D2.x * u,
+    S.y + 1.38 + D2.y * u + 0.11 * Math.sin(u * 2.1),
+    S.z + 0.72 + D2.z * u + 0.16 * Math.sin(u * 1.6 + 0.6),
   )
 }
 
@@ -424,7 +424,7 @@ const DOMAIN_BLOBS: BlobOptions[] = [
   { detail: 8, scale: [0.55, 0.5, 0.55], amp: 0.16, freq: 2.5, seed: 15, cavity: 1.6 },
   {
     detail: 12,
-    scale: [1.3, 1.04, 0.48],
+    scale: [1.04, 1.0, 0.48],
     amp: 0.11,
     freq: 2.0,
     seed: 13,
@@ -438,22 +438,18 @@ const DOMAIN_BLOBS: BlobOptions[] = [
   },
 ]
 
+const CLAMP_CROWN_BLOB: BlobOptions = { detail: 8, scale: [0.72, 0.3, 0.9], amp: 0.08, freq: 2.2, seed: 31, cavity: 1.4, shape: (n) => crease(n, 0.7) }
+const CLAMP_JAW_BLOB: BlobOptions = { detail: 8, scale: [0.8, 0.38, 0.62], amp: 0.08, freq: 2.1, seed: 37, cavity: 1.4, shape: (n) => crease(n, 0.7) }
+const CLAMP_CROWN_OFF: [number, number, number] = [0.06, 0.98, -0.8]
+const CLAMP_JAW_OFF: [number, number, number] = [-0.2, -1.18, -0.48]
+
 /**
- * Smooth-unioned Pol II front clamp in clamp-local coordinates: combines the front shield with an
- * upper crown hinge arch (vaulting cleanly over coding strand A into Pol II Core) and a lower jaw
- * bridge (anchoring cleanly into the lower Jaw while clearing template strand B and incoming NTPs).
- * Stays a single separate mesh so Reveal still fades the entire clamp to expose the active cleft.
+ * Smooth-unioned Pol II front clamp in clamp-local coordinates (used during assembly before FUSE_IN).
  */
 function clampPolGeometry() {
   const shield = blobField(DOMAIN_BLOBS[4], [0, 0, 0])
-  const crownArch = blobField(
-    { detail: 8, scale: [0.74, 0.3, 0.9], amp: 0.08, freq: 2.2, seed: 31, cavity: 1.4, shape: (n) => crease(n, 0.7) },
-    [0.16, 0.98, -0.84],
-  )
-  const jawBridge = blobField(
-    { detail: 8, scale: [0.84, 0.38, 0.64], amp: 0.08, freq: 2.1, seed: 37, cavity: 1.4, shape: (n) => crease(n, 0.7) },
-    [-0.14, -1.18, -0.48],
-  )
+  const crownArch = blobField(CLAMP_CROWN_BLOB, CLAMP_CROWN_OFF)
+  const jawBridge = blobField(CLAMP_JAW_BLOB, CLAMP_JAW_OFF)
   const parts = [
     { f: shield, cav: DOMAIN_BLOBS[4].cavity ?? 1.7 },
     { f: crownArch, cav: 1.4 },
@@ -463,7 +459,7 @@ function clampPolGeometry() {
   return meshImplicit(
     parts.map((p) => p.f.prim),
     {
-      voxel: 0.05,
+      voxel: 0.055,
       k: 0.28,
       color: (p, out) => {
         let cavSum = 0
@@ -515,60 +511,139 @@ function blobField(o: BlobOptions, pos: [number, number, number]) {
   return { prim, eval: eval_ }
 }
 
-/** Indices of the domains fused into one surface once assembled (the Reveal clamp stays separate). */
-const FUSED = [0, 1, 2, 3]
+/** Indices of ALL FIVE Pol II domains fused into one continuous sculpted surface once assembled. */
+const FUSED = [0, 1, 2, 3, 4]
 /** Smooth-union radius of the fused joins, and the colour-blend falloff across them. */
 const FUSE_K = 0.3
-const FUSE_COL_R = 0.08
-/** Fused unit fades in over the assembled domains right after the last fused domain lands. */
-const FUSE_IN: [number, number] = [0.1, 0.125]
+const FUSE_COL_R = 0.09
+/** Fused unit fades in right after the 5th domain (front clamp) finishes landing at p = 0.122. */
+const FUSE_IN: [number, number] = [0.124, 0.148]
 
 /**
- * One continuous Pol II surface (core + jaw + stalk + upper lobe) with smooth-union fillets, so the
- * assembled enzyme has no hard intersection creases. Per-vertex colour is each domain's tint (times
- * its cavity shading) blended by proximity, so neighbouring domains stay slightly different but melt
- * into each other across the joins. Built once per mount (enzyme-space coordinates).
+ * Signed distance to the carved nascent-RNA exit channel + active DNA cleft in enzyme space.
+ * Subtracted via `smax` inside `fusedPolGeometry` so neither the nascent RNA nor the unzipped DNA
+ * bubble can ever collide with the unified 5-domain Pol II surface.
+ */
+function buildPolExitChannelCut() {
+  // Active-site origin in enzyme space (enz.position.y = +0.10, S.y = -0.22 → S_enz.y = -0.32).
+  const sEnz = new THREE.Vector3(0.25, -0.32, 0.05)
+  const samples: THREE.Vector3[] = []
+  for (let i = 0; i <= 14; i++) {
+    const s = 0.55 + (2.05 * i) / 14
+    samples.push(rnaPath(s, sEnz, new THREE.Vector3()))
+  }
+  const segDist2 = (x: number, y: number, z: number, a: THREE.Vector3, b: THREE.Vector3) => {
+    const abx = b.x - a.x
+    const aby = b.y - a.y
+    const abz = b.z - a.z
+    const l2 = abx * abx + aby * aby + abz * abz
+    let t = l2 > 1e-12 ? ((x - a.x) * abx + (y - a.y) * aby + (z - a.z) * abz) / l2 : 0
+    t = t < 0 ? 0 : t > 1 ? 1 : t
+    const dx = x - (a.x + abx * t)
+    const dy = y - (a.y + aby * t)
+    const dz = z - (a.z + abz * t)
+    return Math.sqrt(dx * dx + dy * dy + dz * dz)
+  }
+  const dnaA0 = new THREE.Vector3(-1.35, 0.78, 0.24)
+  const dnaA1 = new THREE.Vector3(1.35, 0.78, 0.24)
+  const dnaB0 = new THREE.Vector3(-1.35, -0.66, -0.04)
+  const dnaB1 = new THREE.Vector3(1.35, -0.66, -0.04)
+  return (x: number, y: number, z: number) => {
+    let d = 1e3
+    for (let i = 0; i < samples.length - 1; i++) {
+      const dist = segDist2(x, y, z, samples[i], samples[i + 1]) - 0.27
+      if (dist < d) d = dist
+    }
+    const dA = segDist2(x, y, z, dnaA0, dnaA1) - 0.23
+    const dB = segDist2(x, y, z, dnaB0, dnaB1) - 0.23
+    if (dA < d) d = dA
+    if (dB < d) d = dB
+    return d
+  }
+}
+
+/**
+ * One continuous 5-domain Pol II surface (core + jaw + stalk + upper lobe + hinged front clamp)
+ * with smooth-union fillets and a carved RNA exit channel. Carries a per-vertex `aClamp` attribute
+ * (0 on core/jaw/stalk/lobe → 1 on the front clamp shield) so Reveal smoothly ghosts only the front
+ * clamp via GLSL while Overview renders one completely seamless, opaque protein assembly.
  */
 function fusedPolGeometry() {
-  const fields = FUSED.map((k) => blobField(DOMAIN_BLOBS[k], DOMAINS[k].pos))
+  const cp = DOMAINS[4].pos
+  const parts = [
+    { f: blobField(DOMAIN_BLOBS[0], DOMAINS[0].pos), dom: 0, cav: DOMAIN_BLOBS[0].cavity ?? 0 },
+    { f: blobField(DOMAIN_BLOBS[1], DOMAINS[1].pos), dom: 1, cav: DOMAIN_BLOBS[1].cavity ?? 0 },
+    { f: blobField(DOMAIN_BLOBS[2], DOMAINS[2].pos), dom: 2, cav: DOMAIN_BLOBS[2].cavity ?? 0 },
+    { f: blobField(DOMAIN_BLOBS[3], DOMAINS[3].pos), dom: 3, cav: DOMAIN_BLOBS[3].cavity ?? 0 },
+    { f: blobField(DOMAIN_BLOBS[4], cp), dom: 4, cav: DOMAIN_BLOBS[4].cavity ?? 1.7 },
+    { f: blobField(CLAMP_CROWN_BLOB, [cp[0] + CLAMP_CROWN_OFF[0], cp[1] + CLAMP_CROWN_OFF[1], cp[2] + CLAMP_CROWN_OFF[2]]), dom: 4, cav: 1.4 },
+    { f: blobField(CLAMP_JAW_BLOB, [cp[0] + CLAMP_JAW_OFF[0], cp[1] + CLAMP_JAW_OFF[1], cp[2] + CLAMP_JAW_OFF[2]]), dom: 4, cav: 1.4 },
+  ]
   const cols = domainColors().map((h) => new THREE.Color(h))
+  const channelCut = buildPolExitChannelCut()
   const tmp = { r: 1 }
-  return meshImplicit(
-    fields.map((f) => f.prim),
+  const geo = meshImplicit(
+    parts.map((p) => p.f.prim),
     {
       voxel: 0.05,
       k: FUSE_K,
+      post: (d, x, y, z) => smax(d, -channelCut(x, y, z), 0.14),
       color: (p, out) => {
         let r = 0
         let g = 0
         let b = 0
         let wsum = 0
-        fields.forEach((f, idx) => {
-          const d = f.eval(p.x, p.y, p.z, tmp)
+        for (let idx = 0; idx < parts.length; idx++) {
+          const d = parts[idx].f.eval(p.x, p.y, p.z, tmp)
           const t = Math.max(0, d) / FUSE_COL_R
           const w = 1 / (1 + t * t)
-          const cav = cavityShade(tmp.r - 1, DOMAIN_BLOBS[FUSED[idx]].cavity ?? 0)
-          const c = cols[FUSED[idx]]
+          const cav = cavityShade(tmp.r - 1, parts[idx].cav)
+          const c = cols[parts[idx].dom]
           r += c.r * cav * w
           g += c.g * cav * w
           b += c.b * cav * w
           wsum += w
-        })
-        // Gently blend Core & Jaw sockets toward the Clamp hue right where the crown arch & jaw bridge seat in.
-        const dc = Math.max(0, clampSd(p.x, p.y, p.z))
-        const wc = 0.5 * (1 - smoothstep(0, MELD_R, dc))
-        if (wc > 0) {
-          const br = r / wsum
-          const bg = g / wsum
-          const bb = b / wsum
-          const cc = cols[4]
-          out.setRGB(br * (1 - wc) + cc.r * wc, bg * (1 - wc) + cc.g * wc, bb * (1 - wc) + cc.b * wc)
-        } else {
-          out.setRGB(r / wsum, g / wsum, b / wsum)
         }
+        out.setRGB(r / wsum, g / wsum, b / wsum)
       },
     },
   )
+  // Per-vertex clamp reveal weight (0 on Core/Jaw/Stalk/Lobe → 1 smoothly across the front clamp).
+  const pos = geo.attributes.position as THREE.BufferAttribute
+  const aClamp = new Float32Array(pos.count)
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i)
+    const z = pos.getZ(i)
+    aClamp[i] = smoothstep(0.28, 0.58, z) * (1 - smoothstep(-0.74, -1.04, y))
+  }
+  geo.setAttribute("aClamp", new THREE.BufferAttribute(aClamp, 1))
+  return geo
+}
+
+/**
+ * Patches the unified Pol II material with a smooth front-clamp Reveal alpha fade driven by the
+ * per-vertex `aClamp` attribute and `uClampAlpha` uniform (chains cleanly before finish & scatter).
+ */
+function polRevealMaterial(m: THREE.MeshPhysicalMaterial) {
+  const u = { uClampAlpha: { value: 1 } }
+  const prev = m.onBeforeCompile
+  m.onBeforeCompile = (sh, r) => {
+    prev.call(m, sh, r)
+    Object.assign(sh.uniforms, u)
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nattribute float aClamp;\nvarying float vClamp;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvClamp = aClamp;")
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform float uClampAlpha;\nvarying float vClamp;")
+      .replace(
+        "#include <alphamap_fragment>",
+        `#include <alphamap_fragment>
+if (!gl_FrontFacing) diffuseColor.rgb *= 0.82;
+diffuseColor.a *= mix(1.0, uClampAlpha, vClamp);`,
+      )
+  }
+  m.customProgramCacheKey = () => "pol-fused-reveal-v2"
+  return { m, u }
 }
 
 export function TranscriptionScene() {
@@ -616,6 +691,24 @@ export function TranscriptionScene() {
   const histoneFinish = useMemo(() => finishFor("histone octamer", g.histone), [g])
   const capEnzFinish = useMemo(() => finishFor("transcription: capping enzyme", g.capEnzyme), [g])
 
+  const polReveal = useMemo(() => {
+    const rev = polRevealMaterial(
+      roleMat("protein", "#ffffff", {
+        roughness: 0.56,
+        vertexColors: true,
+        emissive: C.machinery,
+        sheenColor: new THREE.Color(C.machinery),
+        transparent: true,
+        opacity: 0,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      }),
+    )
+    applySoftScatter(applySurfaceFinish(rev.m, polFinish, { name: "pol-fused" }), SCATTER)
+    return rev
+  }, [polFinish])
+
   const m = useMemo(
     () => ({
       // Roles keep this scene's roughness (its contrast is the regression reference) but drop the
@@ -637,23 +730,8 @@ export function TranscriptionScene() {
       ), SCATTER),
       stalk: applySoftScatter(applySurfaceFinish(roleMat("protein", "#ffffff", { roughness: 0.55, vertexColors: true, emissive: O.polStalk, sheenColor: new THREE.Color(O.polStalk) }), polFinish, { name: "pol-stalk", offset: DOMAINS[2].pos }), SCATTER),
       knob: applySoftScatter(applySurfaceFinish(roleMat("protein", "#ffffff", { roughness: 0.57, vertexColors: true, emissive: O.polKnob, sheenColor: new THREE.Color(O.polKnob) }), polFinish, { name: "pol-knob", offset: DOMAINS[3].pos }), SCATTER),
-      // Fused unit: already in enzyme space (no offset). Pulled forward by a polygon offset so it wins
-      // cleanly over the coincident domain surfaces while it fades in.
-      fused: applySoftScatter(applySurfaceFinish(
-        roleMat("protein", "#ffffff", {
-          roughness: 0.56,
-          vertexColors: true,
-          emissive: C.machinery,
-          sheenColor: new THREE.Color(C.machinery),
-          transparent: true,
-          opacity: 0,
-          polygonOffset: true,
-          polygonOffsetFactor: -1,
-          polygonOffsetUnits: -1,
-        }),
-        polFinish,
-        { name: "pol-fused" },
-      ), SCATTER),
+      // Unified 5-domain fused Pol II unit with smooth GLSL front-clamp Reveal fade.
+      fused: polReveal.m,
       rna: roleMat("nucleic", C.rna, { roughness: 0.44, emissiveIntensity: 0.06 }),
       // Same logical regions as in processing: intron beads in the intron violet from the start.
       rnaIntron: roleMat("nucleic", C.intron, { roughness: 0.5, emissiveIntensity: 0.04 }),
@@ -667,7 +745,7 @@ export function TranscriptionScene() {
       histone: applySoftScatter(applySurfaceFinish(roleMat("protein", "#767A9A", { roughness: 0.72, vertexColors: true }), histoneFinish, { name: "tx-histone" }), SCATTER),
       chromRung: roleMat("nucleic", "#245C72", { roughness: 0.52, clearcoat: PALETTE_FINISH.rungCoat, sheen: 0 }),
     }),
-    [polFinish, histoneFinish, capEnzFinish],
+    [polFinish, polReveal, histoneFinish, capEnzFinish],
   )
   useEffect(() => () => disposeResources(g), [g])
   useEffect(() => () => disposeResources(m), [m])
@@ -758,16 +836,28 @@ export function TranscriptionScene() {
     const exEl = lerp(EX0, EX1, tx.elong)
     const ex = exEl + CONT_DX * tx.cont
 
-    // Pol II assembles from its domains, then (once the fused domains have landed) the single filleted
-    // unit fades in over them and replaces them; the bubble opens once the enzyme is complete.
+    // Pol II assembles from its 5 domains, then the unified 5-domain smooth-unioned surface fades in
+    // and replaces all 5 individual meshes (zero seam creases). Reveal ghosts only the front clamp via GLSL.
     const fuse = smoothstep(FUSE_IN[0], FUSE_IN[1], p)
+    const clampTarget = s.views[IDX] === "b" ? 0.08 : 1
+    const instant = s.reducedMotion || isCaptureStill()
+    fadeMaterial(m.clamp, clampTarget, dt, instant)
+    const curAlpha = polReveal.u.uClampAlpha.value
+    polReveal.u.uClampAlpha.value = instant ? clampTarget : curAlpha + (clampTarget - curAlpha) * Math.min(1, dt * 7)
     const fz = fusedRef.current
     if (fz) {
       fz.visible = fuse > 0.001
       m.fused.opacity = fuse
-      const tr = fuse < 0.999
-      if (m.fused.transparent !== tr) m.fused.transparent = tr
+      const tr = fuse < 0.999 || polReveal.u.uClampAlpha.value < 0.995
+      const wantSide = polReveal.u.uClampAlpha.value < 0.995 ? THREE.DoubleSide : THREE.FrontSide
+      if (m.fused.transparent !== tr || m.fused.side !== wantSide) {
+        m.fused.transparent = tr
+        m.fused.side = wantSide
+        m.fused.needsUpdate = true
+      }
       m.fused.depthWrite = !tr
+      fz.renderOrder = tr ? 3 : 1
+      fz.userData.aoMaskWeight = tr ? polReveal.u.uClampAlpha.value : 1
     }
     DOMAINS.forEach((d, k) => {
       const el = domainRefs.current[k]
@@ -777,6 +867,8 @@ export function TranscriptionScene() {
       el.scale.setScalar(0.55 + 0.45 * a)
       el.visible = a > 0.001 && !(FUSED.includes(k) && fuse >= 0.999)
     })
+    const clampEl = domainRefs.current[4]
+    if (clampEl) clampEl.userData.aoMaskWeight = m.clamp.opacity
     const openK = tx.open
 
     // DNA: local bubble opens at the enzyme, strands re-pair behind it. Backbones are continuous.
@@ -822,12 +914,6 @@ export function TranscriptionScene() {
       enz.position.set(ex, 0.1, 0).addScaledVector(LIFT, tx.lift)
       enz.visible = tx.lift < 0.995
     }
-    // Reveal fades only the front clamp domain; the core and jaw stay solid.
-    fadeMaterial(m.clamp, s.views[IDX] === "b" ? 0.08 : 1, dt, s.reducedMotion || isCaptureStill())
-    // Weight AO mask by the clamp's opacity (1.0 in Overview so behind-clamp DNA AO never bleeds onto the solid clamp;
-    // 0.08 in Reveal so the open cleft retains full contact shading).
-    const clampEl = domainRefs.current[4]
-    if (clampEl) clampEl.userData.aoMaskWeight = m.clamp.opacity
 
     // RNA: grows at its 3′ end in the active site; the earlier product exits. From cleavage on, the
     // product is a pure function of the release fraction: the frozen cleavage pose eases to a free pose
