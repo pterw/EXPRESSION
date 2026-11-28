@@ -23,8 +23,25 @@ const WHOLE_OPACITY = 0.34
 export function CellScene() {
   const visible = useXState((s) => s.chapter === IDX)
   const whole = useXState((s) => s.views[IDX] === "b")
+  const cytoOn = useXState((s) => s.cytoskeleton)
 
   const g = useMemo(() => buildCell(), [])
+  // Build cytoskeleton geometry lazily on first toggle so default startup pays 0 ms.
+  const cytoCache = useRef<ReturnType<typeof g.buildCytoskeleton> | null>(null)
+  const cytoGeo = useMemo(() => {
+    if (!cytoOn && !cytoCache.current) return null
+    if (!cytoCache.current) cytoCache.current = g.buildCytoskeleton()
+    return cytoCache.current
+  }, [g, cytoOn])
+  useEffect(
+    () => () => {
+      if (cytoCache.current) {
+        disposeResources(cytoCache.current)
+        cytoCache.current = null
+      }
+    },
+    [g],
+  )
   const cutRef = useRef<THREE.Group>(null)
   const wholeRef = useRef<THREE.Mesh>(null)
   const viewMix = useRef(store.get().views[IDX] === "b" ? 1 : 0)
@@ -69,6 +86,11 @@ export function CellScene() {
       lyso: g.lysosomes.map(() => roleMat("membrane", "#A03F6C", { roughness: 0.48, clearcoat: 0.22, clearcoatRoughness: 0.3, vertexColors: true })),
       // Centrioles: clear gold, apart from the tan mitochondria (microtubule bundles: fibre-matte).
       centriole: roleMat("fibre", "#D2AE58", { roughness: 0.6 }),
+      // Cytoskeleton (toggle): fibre-matte. Microtubules cool grey-blue radiating from centrosome,
+      // cortical actin microfilaments pale silver, pericentriolar cloud faint gold haze around centrioles.
+      microtubule: roleMat("fibre", "#8FAFC8", { roughness: 0.7 }),
+      microfilament: roleMat("fibre", "#D3DBE3", { roughness: 0.72 }),
+      pcm: mat("#E2C98A", { roughness: 0.6, clearcoat: 0, sheen: 0, transparent: true, opacity: 0.32, depthWrite: false }),
       // Nuclear envelope: one continuous surface (leaflets, fusion rims, cut lip) coloured per vertex.
       nucleus: applySoftScatter(
         applySurfaceFinish(
@@ -497,6 +519,15 @@ export function CellScene() {
         <mesh geometry={g.centriole} material={m.centriole} position={[0.12, 0.12, 0]} rotation={[0, 0, Math.PI / 2]} />
         <mesh geometry={g.sphere} material={m.hit} scale={0.26} />
       </group>
+
+      {/* Cytoskeleton (toggle, off by default, built lazily on first activation) */}
+      {cytoGeo && (
+        <group visible={cytoOn}>
+          <mesh geometry={cytoGeo.microtubules} material={m.microtubule} raycast={noRaycast} />
+          <mesh geometry={cytoGeo.microfilaments} material={m.microfilament} raycast={noRaycast} />
+          <mesh geometry={cytoGeo.pcm} material={m.pcm} position={CENT} renderOrder={2} raycast={noRaycast} />
+        </group>
+      )}
 
       {/* Lysosomes: small digestive vesicles */}
       {g.lysosomes.map((l, i) => (

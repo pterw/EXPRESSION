@@ -1003,88 +1003,114 @@ export function buildCell() {
     riboN.push(null)
   }
 
-  // ---- cytoskeleton (hidden by default). Microtubules radiate from the centrosome in smooth, nearly
-  // straight runs, then bend over and run along just under the cell membrane; actin microfilaments form
-  // a cortical mesh of smooth arcs hugging the membrane even more closely. Nothing enters the open wedge.
-  const rx = rng(131)
-  const cyto: THREE.BufferGeometry[] = []
-  const toN = N.clone().sub(CENT).normalize()
-  /** Point on the ray from the cell centre along dir whose free distance to the membrane is `room`. */
-  const shellAt = (dir: V3, room: number) => {
-    let lo = 0
-    let hi = 1.1
-    const q = V()
-    for (let k = 0; k < 22; k++) {
-      const m = (lo + hi) / 2
-      q.set(dir.x * MEM[0] * m, dir.y * MEM[1] * m, dir.z * MEM[2] * m)
-      if (memRoom(q) > room) lo = m
-      else hi = m
-    }
-    return V(dir.x * MEM[0] * lo, dir.y * MEM[1] * lo, dir.z * MEM[2] * lo)
-  }
-  const dirOf = (p: V3) => V(p.x / MEM[0], p.y / MEM[1], p.z / MEM[2]).normalize()
-  const freeAt = (p: V3, rr: number, skip: string[] = []) => clearance(p, skip) > rr + 0.03
-  const MT_ROOM = 0.13
-  const ACTIN_ROOM = 0.065
-  let mtCount = 0
-  for (let tries = 0; tries < 400 && mtCount < 16; tries++) {
-    const d = V(rx() - 0.5, rx() - 0.5, rx() - 0.5).normalize()
-    if (d.dot(toN) > 0.1) continue
-    // Radial run: march out from the centrosome until the membrane-hugging shell is reached.
-    const run: V3[] = []
-    let p = CENT.clone()
-    let ok = true
-    for (let s = 0; s < 120; s++) {
-      p = p.clone().addScaledVector(d, 0.05)
-      if (memRoom(p) < MT_ROOM + 0.06) break
-      if (p.distanceTo(CENT) > 0.3 && !freeAt(p, 0.008)) {
-        ok = false
-        break
+  // ---- cytoskeleton (toggle, built lazily on first activation so default startup pays 0 ms).
+  // Microtubules radiate from the pericentriolar cloud around the centrosome, steer smoothly around
+  // organelles, and bend to hug beneath the plasma membrane; cortical actin microfilaments form a
+  // finer sub-membrane mesh. Neither enters the cutaway wedge.
+  const buildCytoskeleton = () => {
+    const rx = rng(131)
+    const toN = N.clone().sub(CENT).normalize()
+    const shellAt = (dir: V3, room: number) => {
+      let lo = 0
+      let hi = 1.1
+      const q = V()
+      for (let k = 0; k < 22; k++) {
+        const m = (lo + hi) / 2
+        q.set(dir.x * MEM[0] * m, dir.y * MEM[1] * m, dir.z * MEM[2] * m)
+        if (memRoom(q) > room) lo = m
+        else hi = m
       }
-      run.push(p)
+      return V(dir.x * MEM[0] * lo, dir.y * MEM[1] * lo, dir.z * MEM[2] * lo)
     }
-    if (!ok || run.length < 8) continue
-    const end = run[run.length - 1]
-    if (inCutWedge(end) || memFrac(end) < 0.6) continue
-    // Hugging run: carry on tangentially along the shell, re-projected every step (a smooth arc).
-    const nrm = V(end.x / MEM[0] ** 2, end.y / MEM[1] ** 2, end.z / MEM[2] ** 2).normalize()
-    const tan = d.clone().addScaledVector(nrm, -d.dot(nrm))
-    if (tan.lengthSq() < 1e-3) tan.copy(V(0, 1, 0).cross(nrm))
-    tan.normalize()
-    const hugPts: V3[] = []
-    let h = end.clone()
-    for (let s = 0; s < 9; s++) {
-      const q = shellAt(dirOf(h.clone().addScaledVector(tan, 0.28)), MT_ROOM)
-      if (inCutWedge(q) || !freeAt(q, 0.008)) break
-      tan.copy(q).sub(h).normalize()
-      h = q
-      hugPts.push(q)
+    const dirOf = (p: V3) => V(p.x / MEM[0], p.y / MEM[1], p.z / MEM[2]).normalize()
+    const freeAt = (p: V3, rr: number, skip: string[] = []) => clearance(p, skip) > rr + 0.03
+    const MT_ROOM = 0.13
+    const ACTIN_ROOM = 0.065
+    const PCM_R = 0.16
+    const SKIP_C = ["centrosome"]
+    const gtmp = V()
+    const probe = V()
+    const gradC = (p: V3) => {
+      const e = 0.03
+      const c0 = clearance(p, SKIP_C)
+      gtmp.set(
+        clearance(probe.set(p.x + e, p.y, p.z), SKIP_C) - c0,
+        clearance(probe.set(p.x, p.y + e, p.z), SKIP_C) - c0,
+        clearance(probe.set(p.x, p.y, p.z + e), SKIP_C) - c0,
+      )
+      return gtmp.lengthSq() > 1e-12 ? gtmp.normalize() : gtmp
     }
-    if (hugPts.length < 3) continue
-    // Sparse control points so the spline is smooth: radial run thinned out, corner rounded by the spline.
-    const pts = [CENT.clone()]
-    for (let k = 4; k < run.length - 3; k += 5) pts.push(run[k])
-    pts.push(...hugPts)
-    cyto.push(tube(pts, 0.007, pts.length * 12, 5))
-    mtCount++
+    const growMt = (d0: V3, room: number, hugSteps: number): V3[] | null => {
+      const dir = d0.clone()
+      const start = CENT.clone().addScaledVector(d0, PCM_R * 0.7)
+      const run: V3[] = []
+      let p = start.clone()
+      for (let s = 0; s < 170; s++) {
+        if (memRoom(p) < room + 0.06) break
+        const c = clearance(p, SKIP_C)
+        if (c < 0.015) return null
+        if (c < 0.32) dir.addScaledVector(gradC(p), 0.3 * (1 - c / 0.32)).normalize()
+        else dir.lerp(d0, 0.03).normalize()
+        p = p.clone().addScaledVector(dir, 0.045)
+        run.push(p)
+      }
+      if (run.length < 10) return null
+      const end = run[run.length - 1]
+      if (inCutWedge(end) || memFrac(end) < 0.6) return null
+      const nrm = V(end.x / MEM[0] ** 2, end.y / MEM[1] ** 2, end.z / MEM[2] ** 2).normalize()
+      const tan = dir.clone().addScaledVector(nrm, -dir.dot(nrm))
+      if (tan.lengthSq() < 1e-3) tan.copy(V(0, 1, 0).cross(nrm))
+      tan.normalize()
+      const hugPts: V3[] = []
+      let h = end.clone()
+      for (let s = 0; s < hugSteps; s++) {
+        const q = shellAt(dirOf(h.clone().addScaledVector(tan, 0.28)), room)
+        if (inCutWedge(q) || !freeAt(q, 0.008)) break
+        tan.copy(q).sub(h).normalize()
+        h = q
+        hugPts.push(q)
+      }
+      if (hugPts.length < 3) return null
+      const pts = [CENT.clone(), start]
+      for (let k = 3; k < run.length - 3; k += 4) pts.push(run[k])
+      pts.push(...hugPts)
+      return pts
+    }
+    const mts: THREE.BufferGeometry[] = []
+    const NDIR = 84
+    const ga = Math.PI * (3 - Math.sqrt(5))
+    const jit = rx() * Math.PI * 2
+    for (let i = 0; i < NDIR && mts.length < 22; i++) {
+      const y = 1 - (2 * (i + 0.5)) / NDIR
+      const rr = Math.sqrt(1 - y * y)
+      const d = V(Math.cos(i * ga + jit) * rr, y, Math.sin(i * ga + jit) * rr)
+      if (d.dot(toN) > 0.2) continue
+      const pts = growMt(d, MT_ROOM, 9)
+      if (!pts) continue
+      mts.push(sweep(new THREE.CatmullRomCurve3(pts), (t) => 0.0075 * (0.45 + 0.55 * smoothstep(0, 0.07, t)), pts.length * 10, 6, true))
+    }
+    // Cortical actin microfilaments: fine mesh of smooth arcs hugging immediately beneath the plasma membrane.
+    const afs: THREE.BufferGeometry[] = []
+    for (let tries = 0; tries < 280 && afs.length < 26; tries++) {
+      const a = V(rx() - 0.5, rx() - 0.5, rx() - 0.5).normalize()
+      const axis = V(rx() - 0.5, rx() - 0.5, rx() - 0.5).cross(a).normalize()
+      const span = 0.7 + rx() * 0.5
+      const pts: V3[] = []
+      for (let k = 0; k <= 14; k++) {
+        const dd = a.clone().applyAxisAngle(axis, (span * k) / 14)
+        const q = shellAt(dd, ACTIN_ROOM)
+        if (inCutWedge(q) || !freeAt(q, 0.005)) break
+        pts.push(q)
+      }
+      if (pts.length < 6) continue
+      afs.push(tube(pts, 0.0045, pts.length * 6, 4))
+    }
+    return {
+      microtubules: mts.length ? mergeAndDispose(mts) : new THREE.BufferGeometry(),
+      microfilaments: afs.length ? mergeAndDispose(afs) : new THREE.BufferGeometry(),
+      pcm: blobGeometry({ detail: 4, scale: [PCM_R, PCM_R, PCM_R], amp: 0.1, freq: 2.4, seed: 91 }),
+    }
   }
-  let actinCount = 0
-  for (let tries = 0; tries < 300 && actinCount < 26; tries++) {
-    const a = V(rx() - 0.5, rx() - 0.5, rx() - 0.5).normalize()
-    const axis = V(rx() - 0.5, rx() - 0.5, rx() - 0.5).cross(a).normalize()
-    const span = 0.7 + rx() * 0.5
-    const pts: V3[] = []
-    for (let k = 0; k <= 14; k++) {
-      const dd = a.clone().applyAxisAngle(axis, (span * k) / 14)
-      const q = shellAt(dd, ACTIN_ROOM)
-      if (inCutWedge(q) || !freeAt(q, 0.005)) break
-      pts.push(q)
-    }
-    if (pts.length < 6) continue
-    cyto.push(tube(pts, 0.0045, pts.length * 8, 4))
-    actinCount++
-  }
-  const cytoskeleton = cyto.length ? mergeAndDispose(cyto) : new THREE.BufferGeometry()
 
   // Centrioles: a pair of short cylinders of nine microtubule triplets, at right angles.
   const triplets: THREE.BufferGeometry[] = []
@@ -1180,7 +1206,7 @@ export function buildCell() {
     thread,
     mito,
     mitoP,
-    cytoskeleton,
+    buildCytoskeleton,
     centriole,
     lysoGeo: blobGeometry({ detail: 4, amp: 0.06, freq: 2.2, seed: 81, cavity: 1.2 }),
     sphere: new THREE.SphereGeometry(1, 28, 20),

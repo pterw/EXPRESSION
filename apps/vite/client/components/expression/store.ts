@@ -11,6 +11,8 @@ export interface XState {
   guided: boolean
   views: ViewMode[]
   labels: boolean
+  /** Cell chapter: show the cytoskeleton (microtubules + cortical actin microfilaments). Off by default. */
+  cytoskeleton: boolean
   /** Guided journey camera unlocked by the user (orbit / zoom or the Follow toggle); reset per chapter. */
   cameraFree: boolean
   /** Structure type id (metadata lookup). */
@@ -52,6 +54,7 @@ let state: XState = {
   // Reveal by default for the two molecular close-ups; a user's choice is kept on revisit.
   views: initViews,
   labels: CAPTURE_INIT.labels ?? true,
+  cytoskeleton: CAPTURE_INIT.cytoskeleton ?? false,
   cameraFree: false,
   selected: null,
   selectedInstance: null,
@@ -169,6 +172,12 @@ export const actions = {
   setLabels(v: boolean) {
     if (state.labels !== v) set({ labels: v })
   },
+  toggleCytoskeleton() {
+    set({ cytoskeleton: !state.cytoskeleton })
+  },
+  setCytoskeleton(v: boolean) {
+    if (state.cytoskeleton !== v) set({ cytoskeleton: v })
+  },
   setCameraFree(v: boolean) {
     if (state.cameraFree !== v) set({ cameraFree: v })
   },
@@ -279,4 +288,5 @@ registerCaptureStore({
   scrub: actions.scrub,
   setView: actions.setView,
   setLabels: actions.setLabels,
+  setCytoskeleton: actions.setCytoskeleton,
 })

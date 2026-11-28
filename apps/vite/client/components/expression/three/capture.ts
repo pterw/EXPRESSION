@@ -32,6 +32,7 @@ export interface CaptureInit {
   progress?: number
   view?: "a" | "b"
   labels?: boolean
+  cytoskeleton?: boolean
   camera?: V3Tuple
   target?: V3Tuple
 }
@@ -57,6 +58,8 @@ function readCaptureInit(): CaptureInit {
     const view = vRaw === "a" || vRaw === "b" ? vRaw : undefined
     const lRaw = q.get("xp-labels")
     const labels = lRaw === "0" ? false : lRaw === "1" ? true : undefined
+    const cRaw = q.get("xp-cyto")
+    const cytoskeleton = cRaw === "0" ? false : cRaw === "1" ? true : undefined
     const camera = parseV3(q.get("xp-cam"))
     const target = parseV3(q.get("xp-tgt"))
     const hasParam =
@@ -66,9 +69,10 @@ function readCaptureInit(): CaptureInit {
       p !== undefined ||
       view !== undefined ||
       labels !== undefined ||
+      cytoskeleton !== undefined ||
       camera !== undefined ||
       target !== undefined
-    return { enabled: dev || hasParam, still, chapter: ch, progress: p, view, labels, camera, target }
+    return { enabled: dev || hasParam, still, chapter: ch, progress: p, view, labels, cytoskeleton, camera, target }
   } catch {
     return { enabled: dev, still: false }
   }
@@ -108,12 +112,13 @@ export interface CaptureRendererBridge {
 }
 
 export interface CaptureStoreBridge {
-  getState: () => { chapter: number; views: ("a" | "b")[]; labels: boolean; live3d: boolean }
+  getState: () => { chapter: number; views: ("a" | "b")[]; labels: boolean; cytoskeleton: boolean; live3d: boolean }
   getProgress: () => number
   goTo: (chapter: number) => void
   scrub: (p: number) => void
   setView: (v: "a" | "b") => void
   setLabels: (v: boolean) => void
+  setCytoskeleton: (v: boolean) => void
 }
 
 let cameraBridge: CaptureCameraBridge | null = null
@@ -141,6 +146,7 @@ export interface CaptureRequest {
   progress?: number
   view?: "a" | "b"
   labels?: boolean
+  cytoskeleton?: boolean
   still?: boolean
   ao?: AOMode
   lighting?: LightingMode
@@ -207,6 +213,7 @@ function installWindowApi() {
         if (req.chapter !== undefined) storeBridge.goTo(req.chapter)
         if (req.view !== undefined) storeBridge.setView(req.view)
         if (req.labels !== undefined) storeBridge.setLabels(req.labels)
+        if (req.cytoskeleton !== undefined) storeBridge.setCytoskeleton(req.cytoskeleton)
         if (req.progress !== undefined) storeBridge.scrub(req.progress)
       }
       // Let React/SceneDirector layout effects settle before overriding camera pose.
@@ -233,6 +240,7 @@ function installWindowApi() {
         progress: sb?.getProgress() ?? null,
         view: st ? st.views[st.chapter] : null,
         labels: st?.labels ?? null,
+        cytoskeleton: st?.cytoskeleton ?? null,
         live3d: st?.live3d ?? null,
         rendering: {
           lighting: getLightingMode(),
