@@ -183,7 +183,8 @@ export const EXPORT = {
   /** Beads that carry an export receptor (5′ → 3′). */
   CARRIERS: [4, 14, 24] as const,
   /** Leading bead: waiting below the basket → parked in the cytoplasm. */
-  HEAD_START: -2.0,
+  // Cap (HEAD_START + CAP_LEAD = -2.31) waits just below the basket's distal ring (y = -1.9), not inside it.
+  HEAD_START: -2.55,
   HEAD_END: 1.5 + 34 * 0.2,
   /** Nuclear and cytoplasmic faces of the central channel (pore ring faces). */
   NUC_FACE: -0.45,

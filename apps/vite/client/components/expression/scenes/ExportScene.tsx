@@ -297,7 +297,7 @@ export function ExportScene() {
       rna: roleMat("nucleic", C.rna, { roughness: 0.44, emissiveIntensity: 0.06 }),
       tail: roleMat("nucleic", MESSAGE.colors.tail, { roughness: 0.46, emissiveIntensity: 0.04 }),
       capM: roleMat("nucleic", MESSAGE.colors.cap, { roughness: 0.42 }),
-      carrier: roleMat("protein", C.receptor, { roughness: 0.56 }),
+      carrier: applySoftScatter(applySurfaceFinish(roleMat("protein", C.receptor, { roughness: 0.56 }), finishFor("export: export receptor", g.carrier), { name: "export-receptor" }), SCATTER),
     }),
     [g],
   )

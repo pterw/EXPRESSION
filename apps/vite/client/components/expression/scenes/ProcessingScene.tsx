@@ -64,12 +64,13 @@ export function ProcessingScene() {
       marker: mat("#EFE6FA", { roughness: 0.4, transparent: true, opacity: 1, emissive: "#C9B2E6" }),
       tail: roleMat("nucleic", MESSAGE.colors.tail, { roughness: 0.46, emissiveIntensity: 0.05 }),
       cap: roleMat("nucleic", MESSAGE.colors.cap, { roughness: 0.42 }),
-      receptor: roleMat("protein", C.receptor, { roughness: 0.56 }),
-      adaptor: roleMat("protein", MESSAGE.colors.adaptor, { roughness: 0.6 }),
-      pap: roleMat("protein", MESSAGE.colors.pap, { roughness: 0.6 }),
+      // Bound proteins take the same uniform finish (measured from each geometry) + soft scattering.
+      receptor: applySoftScatter(applySurfaceFinish(roleMat("protein", C.receptor, { roughness: 0.56 }), finishFor("processing: export receptor", g.receptor), { name: "pr-receptor" }), SCATTER),
+      adaptor: applySoftScatter(applySurfaceFinish(roleMat("protein", MESSAGE.colors.adaptor, { roughness: 0.6 }), finishFor("processing: export adaptor", g.adaptor), { name: "pr-adaptor" }), SCATTER),
+      pap: applySoftScatter(applySurfaceFinish(roleMat("protein", MESSAGE.colors.pap, { roughness: 0.6 }), finishFor("processing: poly(A) polymerase", g.pap), { name: "pr-pap" }), SCATTER),
       // U1 (5′ site) and U2 (branch point) in their own colours, distinct from the body and the intron.
-      u1: roleMat("protein", C.u1, { roughness: 0.56, transparent: true, opacity: 0 }),
-      u2: roleMat("protein", C.u2, { roughness: 0.56, transparent: true, opacity: 0 }),
+      u1: applySoftScatter(applySurfaceFinish(roleMat("protein", C.u1, { roughness: 0.56, transparent: true, opacity: 0 }), finishFor("processing: U1 snRNP", g.u1), { name: "pr-u1" }), SCATTER),
+      u2: applySoftScatter(applySurfaceFinish(roleMat("protein", C.u2, { roughness: 0.56, transparent: true, opacity: 0 }), finishFor("processing: U2 snRNP", g.u2), { name: "pr-u2" }), SCATTER),
       // Task 04: spliceosome body takes the machinery finish (alpha / depth policy untouched).
       splBody: applySoftScatter(applySurfaceFinish(roleMat("protein", C.machineryAlt, { roughness: 0.62, transparent: true, opacity: 0, depthWrite: false }), finishFor("spliceosome body", g.body), { name: "spliceosome-body" }), SCATTER),
       flash: new THREE.MeshBasicMaterial({ color: "#FFF1C9", transparent: true, opacity: 0, depthWrite: false }),
