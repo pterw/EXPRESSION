@@ -230,8 +230,8 @@ const _exEventP: Partial<Record<keyof typeof EX_EVENT_HEAD, number>> = {}
 export function exportEventP(id: keyof typeof EX_EVENT_HEAD): number {
   const cached = _exEventP[id]
   if (cached !== undefined) return cached
-  let lo = EXPORT.TRAVEL[0]
-  let hi = EXPORT.TRAVEL[1]
+  let lo: number = EXPORT.TRAVEL[0]
+  let hi: number = EXPORT.TRAVEL[1]
   for (let i = 0; i < 40; i++) {
     const mid = (lo + hi) / 2
     if (exportHead(mid) < EX_EVENT_HEAD[id]) lo = mid

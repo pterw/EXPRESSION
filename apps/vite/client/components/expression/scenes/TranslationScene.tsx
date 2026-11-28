@@ -233,7 +233,7 @@ function auditTrna(geo: THREE.BufferGeometry) {
       if (Math.abs(v.x - x) < 0.03) low[k] = Math.min(low[k], v.y)
     })
   }
-  logAudit("tRNA", [geoStats("tRNA (shared by 5 instances)", geo)], [
+  logAudit("tRNA", [{ ...geoStats("tRNA (shared by 5 instances)", geo) }], [
     `Nearest surface point to ACC: ${accGap.toFixed(3)} (amino-acid radius 0.17 → attached when < 0.17).`,
     `Lowest anticodon base under x = −0.2 / 0 / 0.2: ${low.map((y) => y.toFixed(3)).join(" / ")} (codon bead tops at y = 0.10).`,
   ])
@@ -412,10 +412,10 @@ export function TranslationScene() {
   const utrRef = useRef<THREE.InstancedMesh>(null)
   const trnaRefs = useRef<(THREE.Group | null)[]>([])
   const resRefs = useRef<(THREE.Mesh | null)[]>([])
-  const trnaAnchor = useRef<THREE.Object3D>(null)
-  const pepAnchor = useRef<THREE.Object3D>(null)
+  const trnaAnchor = useRef<THREE.Object3D | null>(null)
+  const pepAnchor = useRef<THREE.Object3D | null>(null)
   const factorRef = useRef<THREE.Group>(null)
-  const factorAnchor = useRef<THREE.Object3D>(null)
+  const factorAnchor = useRef<THREE.Object3D | null>(null)
   const innerRef = useRef<THREE.Mesh>(null)
   const depthRef = useRef<THREE.Mesh>(null)
   const shellRef = useRef<THREE.Mesh>(null)
@@ -423,7 +423,7 @@ export function TranslationScene() {
   const tailRef = useRef<THREE.InstancedMesh>(null)
   const tailLinkRef = useRef<THREE.InstancedMesh>(null)
   const capRef = useRef<THREE.Mesh>(null)
-  const capAnchor = useRef<THREE.Object3D>(null)
+  const capAnchor = useRef<THREE.Object3D | null>(null)
   const largeRef = useRef<THREE.Group>(null)
   const smallRef = useRef<THREE.Group>(null)
   // Picking follows what is visible: in Reveal, hits on the faded front (world z beyond the cut band)

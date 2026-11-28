@@ -392,9 +392,9 @@ export function ExportScene() {
   const capRef = useRef<THREE.Group>(null)
   const carrierRefs = useRef<(THREE.Mesh | null)[]>([])
   const filamentRefs = useRef<(THREE.Mesh | null)[]>([])
-  const rnaAnchor = useRef<THREE.Object3D>(null)
-  const recAnchor = useRef<THREE.Object3D>(null)
-  const capAnchor = useRef<THREE.Object3D>(null)
+  const rnaAnchor = useRef<THREE.Object3D | null>(null)
+  const recAnchor = useRef<THREE.Object3D | null>(null)
+  const capAnchor = useRef<THREE.Object3D | null>(null)
   const envUpperRef = useRef<THREE.Mesh>(null)
   const envLowerRef = useRef<THREE.Mesh>(null)
 
