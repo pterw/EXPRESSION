@@ -148,13 +148,19 @@ export function ExportScene() {
 
   const g = useMemo(() => {
     // Long enough on the nuclear side that the whole capped message (body + tail) exists at p = 0.
+    // Entry: the message rises from the nucleoplasm and runs straight up the pore axis from well below
+    // the basket's distal ring (y = -1.9), so it threads through the ring and up between the basket
+    // strands into the channel, instead of cutting in sideways through the basket cage.
     const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-8.0, -4.9, 2.6),
-      new THREE.Vector3(-6.4, -4.55, 2.2),
-      new THREE.Vector3(-4.9, -4.15, 1.75),
-      new THREE.Vector3(-3.4, -3.6, 1.3),
-      new THREE.Vector3(-1.9, -2.7, 0.7),
-      new THREE.Vector3(-0.6, -1.6, 0.2),
+      new THREE.Vector3(-8.0, -6.0, 2.9),
+      new THREE.Vector3(-6.1, -5.7, 2.4),
+      new THREE.Vector3(-4.3, -5.25, 1.8),
+      new THREE.Vector3(-2.7, -4.7, 1.2),
+      new THREE.Vector3(-1.3, -4.05, 0.6),
+      new THREE.Vector3(-0.4, -3.45, 0.18),
+      new THREE.Vector3(0, -2.9, 0),
+      new THREE.Vector3(0, -2.3, 0),
+      new THREE.Vector3(0, -1.6, 0),
       new THREE.Vector3(0, -0.85, 0),
       new THREE.Vector3(0, 0, 0),
       new THREE.Vector3(0, 0.85, 0),
@@ -255,12 +261,13 @@ export function ExportScene() {
         8,
       ),
       basket: tube(
-        [new THREE.Vector3(1.06, -0.55, 0), new THREE.Vector3(1.0, -1.05, 0.04), new THREE.Vector3(0.76, -1.5, 0), new THREE.Vector3(0.45, -1.88, 0)],
+        [new THREE.Vector3(1.06, -0.55, 0), new THREE.Vector3(1.0, -1.05, 0.04), new THREE.Vector3(0.8, -1.5, 0), new THREE.Vector3(0.58, -1.88, 0)],
         0.038,
         40,
         8,
       ),
-      basketRing: new THREE.TorusGeometry(0.45, 0.05, 12, 64),
+      // Distal ring wide enough for the mRNA and its bound receptors to pass through the middle.
+      basketRing: new THREE.TorusGeometry(0.58, 0.05, 12, 64),
       bead: new THREE.SphereGeometry(1, 22, 16),
       link: new THREE.CylinderGeometry(1, 1, 1, 10, 1),
       carrier: blobGeometry({ detail: 8, scale: [0.25, 0.19, 0.22], amp: 0.16, freq: 2.6, seed: 41 }),
