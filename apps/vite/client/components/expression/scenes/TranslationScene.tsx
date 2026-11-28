@@ -97,12 +97,8 @@ const LOBE_PLAT = new THREE.Vector3(0.89, -0.23, -0.39).normalize()
 const CUT_Z = -0.05
 /** Reveal: opacity of the front of the large subunit, and the soft band over which it fades. */
 const REVEAL_FRONT = 0.26
-/**
- * Reveal: the opaque interior wall is kept only behind this world z (inside the fade band, where the
- * shell is already ~35% opaque). In front of it the wall's back faces belong to the groove lip and
- * the front interior, which would otherwise draw as opaque slabs in front of the tRNAs.
- */
-const INNER_CLIP_Z = CUT_Z + 0.3
+/** Reveal: the interior wall fades smoothly out across the cut band (no hard clipping rim). */
+const INNER_PICK_Z = CUT_Z + 0.15
 
 /**
  * Large-subunit material with a soft Reveal gradient: alpha fades from opaque (back) to REVEAL_FRONT
@@ -122,6 +118,129 @@ function revealMaterial(color: string, o: THREE.MeshPhysicalMaterialParameters =
   }
   m.customProgramCacheKey = () => "reveal-v1"
   return { m, u }
+}
+
+/**
+ * Interior wall material for Reveal: shares the world-Z fade transition so the interior wall dissolves
+ * seamlessly into the outer shell instead of ending on a hard clipping-plane rim.
+ */
+function revealInnerMaterial(
+  color: string,
+  u: { uFront: { value: number }; uCut: { value: number } },
+  o: THREE.MeshPhysicalMaterialParameters = {},
+) {
+  const m = mat(color, { transparent: true, depthWrite: false, ...o })
+  const prev = m.onBeforeCompile
+  m.onBeforeCompile = (sh, r) => {
+    prev.call(m, sh, r)
+    Object.assign(sh.uniforms, u)
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying float vRevZ;")
+      .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvRevZ = (modelMatrix * vec4(transformed, 1.0)).z;")
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform float uFront;\nuniform float uCut;\nvarying float vRevZ;")
+      .replace(
+        "#include <alphamap_fragment>",
+        `#include <alphamap_fragment>\nfloat revK = clamp((1.0 - uFront) / ${(1 - REVEAL_FRONT).toFixed(4)}, 0.0, 1.0);\ndiffuseColor.a *= revK * (1.0 - smoothstep(uCut - 0.28, uCut + 0.20, vRevZ));`,
+      )
+  }
+  m.customProgramCacheKey = () => "reveal-inner-v1"
+  return m
+}
+
+/**
+ * Sculpted interior polypeptide exit tunnel bore (large-subunit frame): an open-ended curved sleeve
+ * staying strictly inside the 60S shell (from the PTC vestibule up to the dorsal crater mouth), with
+ * outward normals so BackSide renders only the concave rear channel behind the nascent peptide, and
+ * UV-driven axial fade at both ends so it blends organically into the interior wall.
+ */
+function tunnelBoreGeometry() {
+  const curve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.43, 1.68, -0.24),
+    new THREE.Vector3(0.37, 1.92, -0.35),
+    new THREE.Vector3(0.31, 2.12, -0.44),
+    new THREE.Vector3(0.26, 2.24, -0.49),
+  ])
+  const steps = 20
+  const radSegs = 20
+  const frames = curve.computeFrenetFrames(steps, false)
+  const positions: number[] = []
+  const normals: number[] = []
+  const colors: number[] = []
+  const uvs: number[] = []
+  const indices: number[] = []
+  const deepCol = new THREE.Color("#211b32")
+  const rimCol = new THREE.Color("#4d4667")
+  const c = new THREE.Color()
+  const p = new THREE.Vector3()
+  const n = new THREE.Vector3()
+
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps
+    curve.getPointAt(t, p)
+    const N = frames.normals[i]
+    const B = frames.binormals[i]
+    // Gentle hourglass flare at the PTC vestibule (t=0) and dorsal exit mouth (t=1); 0.255 mid-bore clears r=0.17 beads.
+    const flare = 0.08 * Math.pow(1 - t, 3) + 0.055 * Math.pow(t, 3)
+    const r = 0.255 + flare
+    const edgeShade = Math.max(Math.pow(1 - t, 2), Math.pow(t, 2))
+    c.copy(deepCol).lerp(rimCol, edgeShade)
+    for (let j = 0; j <= radSegs; j++) {
+      const a = (j / radSegs) * Math.PI * 2
+      const ca = Math.cos(a)
+      const sa = Math.sin(a)
+      n.set(0, 0, 0).addScaledVector(N, ca).addScaledVector(B, sa).normalize()
+      positions.push(p.x + n.x * r, p.y + n.y * r, p.z + n.z * r)
+      normals.push(n.x, n.y, n.z)
+      colors.push(c.r, c.g, c.b)
+      uvs.push(j / radSegs, t)
+    }
+  }
+  const stride = radSegs + 1
+  for (let i = 0; i < steps; i++) {
+    for (let j = 0; j < radSegs; j++) {
+      const a = i * stride + j
+      const b = (i + 1) * stride + j
+      const d = (i + 1) * stride + j + 1
+      const e = i * stride + j + 1
+      // Outward-facing CCW winding so side: THREE.BackSide renders strictly the concave back wall behind the peptide.
+      indices.push(a, e, b, b, e, d)
+    }
+  }
+  const geo = new THREE.BufferGeometry()
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3))
+  geo.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3))
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3))
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2))
+  geo.setIndex(indices)
+  geo.computeVertexNormals()
+  geo.computeBoundingSphere()
+  return geo
+}
+
+function tunnelBoreMaterial() {
+  const m = mat("#ffffff", {
+    roughness: 0.85,
+    metalness: 0,
+    side: THREE.BackSide,
+    vertexColors: true,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+  })
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying float vTunT;")
+      .replace("#include <uv_vertex>", "#include <uv_vertex>\nvTunT = uv.y;")
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying float vTunT;")
+      .replace(
+        "#include <alphamap_fragment>",
+        "#include <alphamap_fragment>\ndiffuseColor.a *= smoothstep(0.0, 0.24, vTunT) * (1.0 - smoothstep(0.76, 1.0, vTunT));",
+      )
+  }
+  m.customProgramCacheKey = () => "tunnel-bore-v1"
+  return m
 }
 
 // One authoritative source for the tRNA body / anticodon (palette in three/visuals.ts); read when the
@@ -179,7 +298,7 @@ function helixArm(a: THREE.Vector3, b: THREE.Vector3, r0: number, r1: number, ph
  */
 function trnaGeometry() {
   const P = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
-  const antiArm = helixArm(P(0, 0.3, 0.09), P(-0.08, 0.74, 0.33), 0.1, 0.105, 0)
+  const antiArm = helixArm(P(0, 0.34, 0.09), P(-0.08, 0.75, 0.33), 0.1, 0.105, 0)
   const accArm = helixArm(P(-0.04, 0.96, 0.34), P(0.22, 1.33, -0.04), 0.105, 0.095, 1.1)
   const dArm = helixArm(P(-0.1, 0.6, 0.3), P(-0.28, 0.72, 0.45), 0.072, 0.07, 2.0)
   const accEnd = ACC.clone().addScaledVector(ACC.clone().sub(P(0.22, 1.33, -0.04)).normalize(), -0.08)
@@ -187,9 +306,9 @@ function trnaGeometry() {
     antiArm.prim,
     accArm.prim,
     dArm.prim,
-    // Anticodon loop: a rounded lobe presenting three bases to the codon.
-    capsulePrim(P(-0.19, 0.17, 0.08), P(0.19, 0.17, 0.08), 0.078),
-    ...[-0.2, 0, 0.2].map((x) => capsulePrim(P(x, 0.15, 0.09), P(x, 0.06, 0.1), 0.042, 0.038)),
+    // Anticodon loop: a rounded lobe presenting three bases seated cleanly above the codon bead tops (y = 0.10).
+    capsulePrim(P(-0.19, 0.24, 0.08), P(0.19, 0.24, 0.08), 0.072),
+    ...[-0.2, 0, 0.2].map((x) => capsulePrim(P(x, 0.22, 0.09), P(x, 0.145, 0.1), 0.038, 0.034)),
     // D-loop and the D/T-loop tertiary core at the elbow.
     spherePrim(P(-0.33, 0.76, 0.5), 0.088),
     spherePrim(P(-0.12, 0.9, 0.42), 0.135),
@@ -215,7 +334,7 @@ function trnaGeometry() {
         }
       }
       const shade = bd < 0.14 ? 0.8 + 0.2 * best.ridge(p) : 0.94
-      out.copy(TRNA_BODY).lerp(TRNA_ANTICODON, 1 - smoothstep(0.2, 0.34, p.y)).multiplyScalar(shade)
+      out.copy(TRNA_BODY).lerp(TRNA_ANTICODON, 1 - smoothstep(0.24, 0.38, p.y)).multiplyScalar(shade)
     },
   })
 }
@@ -319,8 +438,10 @@ export function TranslationScene() {
 
   const g = useMemo(() => {
     const largeShape = (n: THREE.Vector3) => {
-      // Front groove for tRNA sites + a shallow crater at the exit tunnel mouth.
-      let r = 1 - 0.07 * smoothstep(0.93, 0.995, n.dot(TUNNEL_DIR))
+      // Front groove for tRNA sites + a sculpted exit-tunnel vestibule crater with a subtle raised collar.
+      const dTun = n.dot(TUNNEL_DIR)
+      const collar = 0.04 * Math.exp(-Math.pow((dTun - 0.88) / 0.045, 2))
+      let r = 1 - 0.15 * smoothstep(0.89, 0.992, dTun) + collar
       // Central protuberance and the two stalks grow out of the same surface (no separate, intersecting lobes).
       r *= 1 + lobe(n, LOBE_CP, 0.3, 0.06) + lobe(n, LOBE_L, 0.24, 0.035) + lobe(n, LOBE_P, 0.18, 0.035)
       if (n.z > 0.05 && n.y < 0.4) {
@@ -331,6 +452,7 @@ export function TranslationScene() {
     const largeOpts = { detail: 14, scale: [1.75, 1.05, 1.45] as [number, number, number], amp: 0.12, freq: 1.9, seed: 21, shape: largeShape, cavity: 1.8 }
     return {
       large: blobGeometry(largeOpts),
+      tunnelBore: tunnelBoreGeometry(),
       factor: blobGeometry({ detail: 8, scale: [0.24, 0.72, 0.24], amp: 0.12, freq: 2.2, seed: 28 }),
       small: blobGeometry({
         detail: 12,
@@ -365,19 +487,23 @@ export function TranslationScene() {
       small: applySoftScatter(applySurfaceFinish(roleMat("protein", O.ribosomeSmall, { roughness: 0.58, vertexColors: true }), RIBOSOME_FINISH, { name: "ribosome-small" }), SCATTER),
       // Large subunit: one material whose front fades softly in Reveal (no hard slice).
       large: reveal.m,
-      // Interior wall seen through the faded front: a slightly deeper tone (drawn only in Reveal).
+      // Interior wall seen through the faded front: harmonized soft world-Z fade (no hard clipping rim).
       largeInner: applySurfaceFinish(
-        roleMat("protein", O.ribosomeInner, {
-        roughness: 0.75,
-        clearcoat: 0,
-        side: THREE.BackSide,
-        vertexColors: true,
-        // World-space clip (renderer.localClippingEnabled is on): keeps z < INNER_CLIP_Z only.
-        clippingPlanes: [new THREE.Plane(new THREE.Vector3(0, 0, -1), INNER_CLIP_Z)],
-      }),
+        revealInnerMaterial(
+          O.ribosomeInner,
+          reveal.u,
+          roleParams("protein", O.ribosomeInner, {
+            roughness: 0.75,
+            clearcoat: 0,
+            side: THREE.BackSide,
+            vertexColors: true,
+          }),
+        ),
         RIBOSOME_INNER_FINISH,
         { name: "ribosome-large-inner" },
       ),
+      // Concave polypeptide exit tunnel bore (BackSide so it cradles the peptide from behind without occluding it).
+      tunnel: tunnelBoreMaterial(),
       // Reveal depth pre-pass: writes only the NEAREST shell depth (after all opaque parts), so the
       // transparent front blends exactly one layer per pixel; concave groove / crater faces no longer
       // stack on top of each other in arbitrary triangle order. A small polygon offset pushes the
@@ -417,6 +543,7 @@ export function TranslationScene() {
   const factorRef = useRef<THREE.Group>(null)
   const factorAnchor = useRef<THREE.Object3D | null>(null)
   const innerRef = useRef<THREE.Mesh>(null)
+  const tunnelRef = useRef<THREE.Mesh>(null)
   const depthRef = useRef<THREE.Mesh>(null)
   const shellRef = useRef<THREE.Mesh>(null)
   const linkRef = useRef<THREE.InstancedMesh>(null)
@@ -444,8 +571,8 @@ export function TranslationScene() {
         if (!o || !o.visible) return
         tmp.length = 0
         THREE.Mesh.prototype.raycast.call(o, rc, tmp)
-        // Raycasts ignore clipping planes: drop hits on the clipped-away front of the wall.
-        for (const hit of tmp) if (hit.point.z < INNER_CLIP_Z) hits.push(hit)
+        // Drop hits on the faded-out front lip of the interior wall.
+        for (const hit of tmp) if (hit.point.z < INNER_PICK_Z) hits.push(hit)
       },
     }
   }, [reveal])
@@ -654,6 +781,11 @@ export function TranslationScene() {
       m.large.needsUpdate = true
     }
     if (innerRef.current) innerRef.current.visible = seeThrough
+    if (tunnelRef.current) {
+      const revK = clamp01((1 - front.value) / (1 - REVEAL_FRONT))
+      m.tunnel.opacity = 0.88 * revK
+      tunnelRef.current.visible = revK > 0.01
+    }
     if (depthRef.current) depthRef.current.visible = seeThrough
 
     const ta = trnaAnchor.current
@@ -683,11 +815,10 @@ export function TranslationScene() {
           <mesh geometry={g.small} material={m.small} position={[0.1, -0.65, 0.05]} />
         </group>
         <group ref={largeRef}>
-        {/* Order: opaque parts (small subunit, lobes, interior wall, tRNAs, mRNA) → shell depth pre-pass
-            (renderOrder 3) → transparent shell colour (renderOrder 4, depth test LessEqual). The interior
-            wall is inset 1.5% so it never z-fights the shell at the silhouette, and clipped to the back
-            region so its groove-lip back faces never cover the tRNAs through the faded front. */}
-        <mesh ref={innerRef} geometry={g.large} material={m.largeInner} position={[0.25, 1.35, -0.4]} scale={0.985} raycast={pick.inner} />
+        {/* Order: opaque parts (small subunit, tRNAs, mRNA, peptide) → soft-faded interior wall (1) →
+            concave exit tunnel bore (2) → shell depth pre-pass (3) → transparent shell colour (4). */}
+        <mesh ref={innerRef} geometry={g.large} material={m.largeInner} position={[0.25, 1.35, -0.4]} scale={0.985} renderOrder={1} raycast={pick.inner} />
+        <mesh ref={tunnelRef} geometry={g.tunnelBore} material={m.tunnel} renderOrder={2} visible={false} raycast={noRaycast} />
         <mesh ref={depthRef} geometry={g.large} material={m.largeDepth} position={[0.25, 1.35, -0.4]} renderOrder={3} raycast={noRaycast} />
         <mesh ref={shellRef} geometry={g.large} material={m.large} position={[0.25, 1.35, -0.4]} renderOrder={4} raycast={pick.shell} />
         <object3D ref={anchorRef("tl.ribosome")} position={[0.3, 2.5, -0.4]} />
