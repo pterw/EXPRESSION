@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react"
 import { Info, X } from "lucide-react"
 import { useXState } from "./store"
-import { getAOActive, getAOEnabled, getAOSupported, setAOEnabled, subscribeAOEnabled } from "./three/lookPreview"
+import { getAOActive, getAOMode, getAOSupported, setAOMode, subscribeAOEnabled } from "./three/lookPreview"
 import { getLightingMode, getPaletteMode, getSoftScatterEnabled, getSurfaceFinishEnabled, getSurfaceFinishExaggerated, REVIEW_TOOLS, setLightingMode, setPaletteMode, setSoftScatterEnabled, setSurfaceFinishEnabled, setSurfaceFinishExaggerated, subscribeLightingMode, subscribePaletteMode, subscribeSoftScatterEnabled, subscribeSurfaceFinishEnabled } from "./three/lookPreview"
 
 const finishLevel = () => (!getSurfaceFinishEnabled() ? "off" : getSurfaceFinishExaggerated() ? "x3" : "on")
@@ -17,7 +17,7 @@ export function Header() {
   // Task 05 experiment (temporary, default Off).
   const scatter = useSyncExternalStore(subscribeSoftScatterEnabled, getSoftScatterEnabled, getSoftScatterEnabled)
   // Task 06 experiment (temporary, default Off). Eligible only in Translation → Overview.
-  const ao = useSyncExternalStore(subscribeAOEnabled, getAOEnabled, getAOEnabled)
+  const aoMode = useSyncExternalStore(subscribeAOEnabled, getAOMode, getAOMode)
   const aoSupported = useSyncExternalStore(subscribeAOEnabled, getAOSupported, getAOSupported)
   const aoActive = useSyncExternalStore(subscribeAOEnabled, getAOActive, getAOActive)
   const aoEligible = useXState((s) => s.chapter === 4 && s.views[4] !== "b")
@@ -189,32 +189,43 @@ export function Header() {
                   <p className="font-caption text-caption text-muted-foreground" aria-live="polite">
                     {!aoSupported
                       ? "Unavailable on this device"
-                      : !ao
-                        ? "Translation · Overview only"
-                        : aoActive
-                          ? "Active"
-                          : aoEligible
-                            ? "Paused while parts are translucent"
-                            : "Inactive here · Translation Overview only"}
+                      : aoMode === "off"
+                        ? "Translation = safe scope · Global = review"
+                        : aoMode === "global"
+                          ? "Global · all chapters (review only)"
+                          : aoActive
+                            ? "Active"
+                            : aoEligible
+                              ? "Paused while parts are translucent"
+                              : "Inactive here · Translation Overview only"}
                   </p>
                 </div>
                 <div className="flex gap-ds-xs">
                   <button
                     type="button"
-                    aria-pressed={!ao}
-                    onClick={() => setAOEnabled(false)}
+                    aria-pressed={aoMode === "off"}
+                    onClick={() => setAOMode("off")}
                     className="ds-button ds-button-secondary min-h-10 px-ds-sm aria-pressed:border-primary aria-pressed:text-primary"
                   >
                     Off
                   </button>
                   <button
                     type="button"
-                    aria-pressed={ao}
+                    aria-pressed={aoMode === "translation"}
                     disabled={!aoSupported}
-                    onClick={() => setAOEnabled(true)}
+                    onClick={() => setAOMode("translation")}
                     className="ds-button ds-button-secondary min-h-10 px-ds-sm aria-pressed:border-primary aria-pressed:text-primary disabled:opacity-50"
                   >
-                    On
+                    Translation
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={aoMode === "global"}
+                    disabled={!aoSupported}
+                    onClick={() => setAOMode("global")}
+                    className="ds-button ds-button-secondary min-h-10 px-ds-sm aria-pressed:border-primary aria-pressed:text-primary disabled:opacity-50"
+                  >
+                    Global
                   </button>
                 </div>
               </div>

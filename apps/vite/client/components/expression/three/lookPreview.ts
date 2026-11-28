@@ -124,24 +124,34 @@ export function subscribeSoftScatterEnabled(listener: () => void): () => void {
  * session if the GTAO setup / render fails (the ordinary renderer is restored). "active" reports
  * whether AO is actually being applied this moment (eligible view + fully opaque frame).
  */
-let ao = (() => {
+/**
+ * "translation" = the guarded Task 06 scope (Translation Overview, opaque frames only).
+ * "global"      = review-only: every chapter / view, no translucency pause (known artefacts accepted).
+ */
+export type AOMode = "off" | "translation" | "global"
+let aoMode: AOMode = (() => {
   try {
-    return typeof window !== "undefined" && new URLSearchParams(window.location.search).get("xp-ao") === "1"
+    const v = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("xp-ao") : null
+    return v === "global" ? "global" : v === "1" ? "translation" : "off"
   } catch {
-    return false
+    return "off"
   }
 })()
 let aoSupported = true
 let aoActive = false
 const aoListeners = new Set<() => void>()
 const emitAO = () => aoListeners.forEach((l) => l())
-export const getAOEnabled = (): boolean => ao && aoSupported
+export const getAOEnabled = (): boolean => aoMode !== "off" && aoSupported
+export const getAOMode = (): AOMode => (aoSupported ? aoMode : "off")
+export function setAOMode(next: AOMode) {
+  if (next === aoMode) return
+  aoMode = next
+  emitAO()
+}
 export const getAOSupported = (): boolean => aoSupported
 export const getAOActive = (): boolean => aoActive
 export function setAOEnabled(on: boolean) {
-  if (on === ao) return
-  ao = on
-  emitAO()
+  setAOMode(on ? "translation" : "off")
 }
 export function setAOActive(on: boolean) {
   if (on === aoActive) return
@@ -151,7 +161,7 @@ export function setAOActive(on: boolean) {
 export function markAOUnsupported(reason: string) {
   console.warn(`[EXPRESSION] contact shading disabled: ${reason}`)
   aoSupported = false
-  ao = false
+  aoMode = "off"
   aoActive = false
   emitAO()
 }

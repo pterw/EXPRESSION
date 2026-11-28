@@ -6,7 +6,7 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js"
 import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js"
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js"
 import { store } from "../store"
-import { markAOUnsupported, setAOActive } from "./lookPreview"
+import { getAOMode, markAOUnsupported, setAOActive } from "./lookPreview"
 
 /**
  * Task 06 — EXPERIMENTAL contact shading (About → Contact shading; default Off).
@@ -31,7 +31,13 @@ import { markAOUnsupported, setAOActive } from "./lookPreview"
  *  - dispose() in r170 omits gtaoMaterial / blendMaterial: disposed here as well.
  */
 const TRANSLATION = 4
-/** Radius is in scene units: tuned for the translation complex (~3.5 units across) only. */
+/**
+ * Radius is in scene units, so it is set per chapter (scales differ widely). Starting guesses from
+ * each scene's main structure size; uniform-only update on chapter change (no shader recompile).
+ * 0 cell (~8.4 cutaway) · 1 transcription (Pol II ~3.8) · 2 processing (spliceosome ~2) ·
+ * 3 export (envelope ~13.6 across, pore ~2.4) · 4 translation (ribosome ~3.5).
+ */
+const AO_RADIUS = [0.45, 0.3, 0.22, 0.3, 0.3]
 const AO = { radius: 0.3, distanceExponent: 1.4, thickness: 1.0, scale: 1.0, samples: 10, distanceFallOff: 1, screenSpaceRadius: false }
 /** Conservative multiply strength (was 0.65 behind ?xp-ao=1). */
 export const AO_BLEND = 0.35
@@ -73,6 +79,14 @@ function eligibleView() {
   return s.chapter === TRANSLATION && s.views[TRANSLATION] !== "b"
 }
 
+/** Target blend for this frame under the current mode. */
+function targetBlend(scene: THREE.Scene) {
+  const mode = getAOMode()
+  if (mode === "global") return AO_BLEND // review-only: everywhere, translucent surfaces included
+  if (mode === "translation") return eligibleView() && !translucentOnStage(scene) ? AO_BLEND : 0
+  return 0
+}
+
 type Bundle = { composer: EffectComposer; gtao: GTAOPass; output: OutputPass; rt: THREE.WebGLRenderTarget }
 
 export function AOComposer() {
@@ -86,6 +100,7 @@ export function AOComposer() {
   sizeRef.current = { w: size.width, h: size.height, dpr }
   const blend = useRef(0)
   const active = useRef(false)
+  const radiusFor = useRef(-1)
 
   const applySize = (b: Bundle) => {
     const { w, h, dpr: d } = sizeRef.current
@@ -169,7 +184,12 @@ export function AOComposer() {
   // Priority 1 takes over the frame; EVERY branch renders, so the stage is never left blank.
   useFrame((_, dt) => {
     const b = ref.current
-    const want = b && eligibleView() && !translucentOnStage(scene) ? AO_BLEND : 0
+    const want = b ? targetBlend(scene) : 0
+    const ch = store.get().chapter
+    if (b && ch !== radiusFor.current) {
+      radiusFor.current = ch
+      b.gtao.updateGtaoMaterial({ radius: AO_RADIUS[ch] ?? AO.radius })
+    }
     // Short ease (~0.2 s) so fades of tRNAs / subunits never pop the shading on and off.
     blend.current += (want - blend.current) * Math.min(1, dt * 12)
     if (Math.abs(want - blend.current) < 0.003) blend.current = want
