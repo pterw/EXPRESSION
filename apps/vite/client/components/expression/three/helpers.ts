@@ -275,6 +275,7 @@ export function sweep(
   radial = 8,
   capped = true,
   color?: (t: number, out: THREE.Color) => void,
+  growthDelay?: number,
 ) {
   const L = Math.max(1e-4, curve.getLength())
   const r0 = radius(0)
@@ -296,6 +297,7 @@ export function sweep(
   const pos = new Float32Array(rings * radial * 3)
   const nor = new Float32Array(rings * radial * 3)
   const col = color ? new Float32Array(rings * radial * 3) : null
+  const gr = growthDelay !== undefined ? new Float32Array(rings * radial * 2) : null
   const P = new THREE.Vector3()
   const T = new THREE.Vector3()
   const Nn = new THREE.Vector3()
@@ -337,6 +339,11 @@ export function sweep(
         col[k + 1] = cc.g
         col[k + 2] = cc.b
       }
+      if (gr) {
+        const gi = (k / 3) * 2
+        gr[gi] = t
+        gr[gi + 1] = growthDelay!
+      }
       k += 3
     }
   }
@@ -354,14 +361,15 @@ export function sweep(
   g.setAttribute("position", new THREE.BufferAttribute(pos, 3))
   g.setAttribute("normal", new THREE.BufferAttribute(nor, 3))
   if (col) g.setAttribute("color", new THREE.BufferAttribute(col, 3))
+  if (gr) g.setAttribute("aGrowth", new THREE.BufferAttribute(gr, 2))
   g.setIndex(idx)
   g.computeBoundingSphere()
   return g
 }
 
 /** Smooth tube through points with rounded, closed ends (never an open, hollow rim). */
-export function tube(points: THREE.Vector3[], radius: number, segments = 64, radial = 6) {
-  return sweep(new THREE.CatmullRomCurve3(points), () => radius, segments, radial, true)
+export function tube(points: THREE.Vector3[], radius: number, segments = 64, radial = 6, growthDelay?: number) {
+  return sweep(new THREE.CatmullRomCurve3(points), () => radius, segments, radial, true, undefined, growthDelay)
 }
 
 /* ---------- instancing helpers ---------- */

@@ -10,45 +10,141 @@ import { applySurfaceFinish, finishFor } from "../three/surfaceFinish"
 import { applySoftScatter, SCATTER } from "../three/softScatter"
 import { isCaptureStill } from "../three/capture"
 import { cellTravel, setCellFollow } from "../message"
-import { buildCell, CENT, F, G, G_ROT, GOLGI_LIGHT, GOLGI_SCALE, MITO, MITO_K, MITO_SWAY, N, NUC_SHELL, PORE_PICK, TRAD, TSEG } from "./cellBuild"
+import { buildCell, CENT, F, G, G_ROT, GOLGI_LIGHT, GOLGI_SCALE, MEM_SHELL, MITO, MITO_K, MITO_SWAY, N, NUC_SHELL, PORE_PICK, TRAD, TSEG } from "./cellBuild"
 import { nearFade } from "./cellParts"
 
 const IDX = 0
 const bell = (p: number, a: number, b: number) => Math.sin(Math.PI * seg(p, a, b))
+const quintic = (x: number) => {
+  const t = Math.min(1, Math.max(0, x))
+  return t * t * t * (t * (t * 6 - 15) + 10)
+}
 const UP = new THREE.Vector3(0, 1, 0)
-/** Cutaway ↔ Whole crossfade length (seconds) and the whole shell's resting opacity. */
-const VIEW_FADE_S = 0.7
+/** Cutaway ↔ Whole transition length (seconds) and the whole shell's resting opacity. */
+const VIEW_FADE_S = 0.9
 const WHOLE_OPACITY = 0.34
+/** Cytoskeleton emergence (polymerization from centrosome) and retraction durations (seconds). */
+const CYTO_GROW_S = 1.35
+const CYTO_SHRINK_S = 0.75
+const GAP_START = MEM_SHELL.gapStart ?? 0.02
+const GAP_LEN = MEM_SHELL.gapLength ?? Math.PI / 2 - 0.04
+const GAP_CENTER = GAP_START + GAP_LEN * 0.5
+const GAP_HALF = GAP_LEN * 0.5
 
 /**
- * Translucent whole-cell membrane material with soft Fresnel rim weighting: stays clear across the
- * face so interior organelles read crisply without rectangular specular glare, while thickening gently
- * at grazing silhouettes like laboratory glass.
+ * Translucent whole-cell membrane material with frosted laboratory-glass Fresnel rim weighting
+ * and an azimuthal cutaway-wedge closure sweep driven by `uViewMix` (0 = Cutaway, 1 = Translucent).
+ * During the transition, the front 90° cutaway opening smoothly seals inward from both cut lips
+ * with a whisper-soft luminous leading rim, while the back 270° crossfades in complement to the
+ * cutaway shell (zero double-wall ghosting or circular clearcoat glare).
  */
-function translucentShellMaterial(color: string) {
+function translucentShellMaterial(color: string, uViewMix: { value: number }) {
   const m = mat(color, {
-    roughness: 0.38,
-    clearcoat: 0.28,
-    clearcoatRoughness: 0.34,
-    sheen: 0.14,
-    sheenRoughness: 0.65,
+    roughness: 0.54,
+    clearcoat: 0.14,
+    clearcoatRoughness: 0.52,
+    sheen: 0.18,
+    sheenRoughness: 0.72,
     transparent: true,
     opacity: WHOLE_OPACITY,
     depthWrite: false,
   })
   m.onBeforeCompile = (sh) => {
-    sh.fragmentShader = sh.fragmentShader.replace(
-      "#include <alphamap_fragment>",
-      `#include <alphamap_fragment>
+    sh.uniforms.uViewMix = uViewMix
+    sh.uniforms.uGapCenter = { value: GAP_CENTER }
+    sh.uniforms.uGapHalf = { value: GAP_HALF }
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vShellP;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvShellP = position;")
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+uniform float uViewMix;
+uniform float uGapCenter;
+uniform float uGapHalf;
+varying vec3 vShellP;`,
+      )
+      .replace(
+        "#include <alphamap_fragment>",
+        `#include <alphamap_fragment>
 {
   vec3 xpV = normalize(vViewPosition);
   float xpFres = pow(1.0 - abs(dot(normalize(vNormal), xpV)), 2.2);
-  diffuseColor.a *= mix(0.58, 1.55, xpFres);
+  float xpAng = atan(vShellP.z, vShellP.x);
+  float xpD = abs(atan(sin(xpAng - uGapCenter), cos(xpAng - uGapCenter)));
+  float xpInWedge = 1.0 - smoothstep(uGapHalf - 0.06, uGapHalf + 0.04, xpD);
+  float xpWedgePos = clamp(1.0 - xpD / uGapHalf, 0.0, 1.0);
+  float xpSweep = smoothstep(0.08, 0.95, uViewMix);
+  float xpLead = xpSweep * 1.24;
+  float xpWedgeMask = 1.0 - smoothstep(xpLead - 0.20, xpLead, xpWedgePos);
+  float xpBackMask = smoothstep(0.08, 0.92, uViewMix);
+  float xpRegion = mix(xpBackMask, xpWedgeMask, xpInWedge);
+  float xpRimBand = xpWedgeMask * (1.0 - xpWedgeMask) * 4.0 * xpInWedge * sin(3.14159265 * xpSweep);
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.16 + vec3(0.025, 0.055, 0.05), xpFres * 0.65);
+  diffuseColor.rgb += vec3(0.08, 0.16, 0.15) * xpRimBand;
+  diffuseColor.a = clamp(diffuseColor.a * xpRegion * mix(0.42, 1.50, xpFres) + 0.09 * xpRimBand, 0.0, 1.0);
 }`,
-    )
+      )
   }
-  m.customProgramCacheKey = () => "mem-whole-fresnel-v1"
+  m.customProgramCacheKey = () => "mem-whole-fresnel-sweep-v2"
   return m
+}
+
+/**
+ * GPU progressive polymerization shader for cytoskeleton filaments (microtubules emerging from the
+ * centrosome MTOC, followed by cortical actin weaving along the cell cortex). Reads per-vertex
+ * `aGrowth` = (normalized arc t in [0, 1], per-filament stagger delay in [0, 1]) and highlights the
+ * advancing growing tip before settling cleanly to base material shading at rest.
+ */
+function cytoGrowthMaterial<T extends THREE.MeshPhysicalMaterial>(
+  material: T,
+  uCytoGrow: { value: number },
+  opts: { min: number; max: number; tipColor: string; tag: string },
+): T {
+  const tip = new THREE.Color(opts.tipColor)
+  const prev = material.onBeforeCompile
+  const prevKey = material.customProgramCacheKey()
+  material.onBeforeCompile = (sh, r) => {
+    prev.call(material, sh, r)
+    sh.uniforms.uCytoGrow = uCytoGrow
+    sh.uniforms.uCytoMin = { value: opts.min }
+    sh.uniforms.uCytoMax = { value: opts.max }
+    sh.uniforms.uTipColor = { value: tip }
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nattribute vec2 aGrowth;\nvarying vec2 vCytoG;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvCytoG = aGrowth;")
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+uniform float uCytoGrow;
+uniform float uCytoMin;
+uniform float uCytoMax;
+uniform vec3 uTipColor;
+varying vec2 vCytoG;`,
+      )
+      .replace(
+        "#include <clipping_planes_fragment>",
+        `#include <clipping_planes_fragment>
+float xpCytoSpan = max(0.001, uCytoMax - uCytoMin);
+float xpCytoLin = clamp((uCytoGrow - uCytoMin - vCytoG.y * xpCytoSpan * 0.36) / (xpCytoSpan * 0.64), 0.0, 1.0);
+float xpCytoFront = 1.0 - pow(1.0 - xpCytoLin, 2.2);
+if (xpCytoFront < 0.002 || vCytoG.x > xpCytoFront) discard;
+float xpCytoTip = smoothstep(max(0.0, xpCytoFront - 0.11), xpCytoFront, vCytoG.x)
+  * (1.0 - smoothstep(0.90, 1.0, xpCytoFront))
+  * smoothstep(0.0, 0.08, xpCytoFront);`,
+      )
+      .replace(
+        "#include <opaque_fragment>",
+        `outgoingLight += uTipColor * (xpCytoTip * 0.55);
+#include <opaque_fragment>`,
+      )
+  }
+  const key = `${prevKey}|cyto-grow-${opts.tag}-v1`
+  material.customProgramCacheKey = () => key
+  material.needsUpdate = true
+  return material
 }
 
 export function CellScene() {
@@ -76,6 +172,9 @@ export function CellScene() {
   const cutRef = useRef<THREE.Group>(null)
   const wholeRef = useRef<THREE.Mesh>(null)
   const viewMix = useRef(store.get().views[IDX] === "b" ? 1 : 0)
+  const uViewMix = useMemo(() => ({ value: store.get().views[IDX] === "b" ? 1 : 0 }), [])
+  const cytoMix = useRef(store.get().cytoskeleton ? 1 : 0)
+  const uCytoGrow = useMemo(() => ({ value: store.get().cytoskeleton ? 1 : 0 }), [])
   /**
    * Surface finish measured from each geometry: the same number of features across every element,
    * same colour / roughness amplitude and bump slope (uniform relative change). ER + smooth ER share
@@ -113,7 +212,7 @@ export function CellScene() {
       memOuter: applySurfaceFinish(nearFade(roleMat("membrane", C.membrane, { roughness: 0.42, clearcoat: 0.2, clearcoatRoughness: 0.3, vertexColors: true })), FINISH_M.cellShell, { name: "cell-shell" }),
       memRim: nearFade(roleMat("membrane", "#B7D7C9", { roughness: 0.56, side: THREE.DoubleSide })),
       memInner: applySurfaceFinish(nearFade(roleMat("membrane", "#CFE2DA", { roughness: 0.72, clearcoat: 0, vertexColors: true })), FINISH_M.cellShell, { name: "cell-inner" }),
-      memWhole: translucentShellMaterial(C.membrane),
+      memWhole: translucentShellMaterial(C.membrane, uViewMix),
       // Lysosomes: deep berry with a satin finish — a hue no other organelle uses, so they read at a glance.
       lyso: g.lysosomes.map(() => roleMat("membrane", "#A03F6C", { roughness: 0.48, clearcoat: 0.22, clearcoatRoughness: 0.3, vertexColors: true })),
       // Peroxisomes: warm olive-sage translucent membrane revealing a dense crystalline urate-oxidase core.
@@ -121,12 +220,13 @@ export function CellScene() {
       peroxiCore: roleMat("protein", "#D2DF9E", { roughness: 0.55 }),
       // Centrioles: clear gold, apart from the tan mitochondria (microtubule bundles: fibre-matte).
       centriole: roleMat("fibre", "#D2AE58", { roughness: 0.6 }),
-      // Cytoskeleton (toggle): fibre-matte. Microtubules cool grey-blue radiating from centrosome,
-      // cortical actin microfilaments pale silver, pericentriolar cloud faint gold haze around centrioles.
-      microtubule: roleMat("fibre", "#8FAFC8", { roughness: 0.7 }),
-      microfilament: roleMat("fibre", "#D3DBE3", { roughness: 0.72 }),
-      microfilamentWedge: roleMat("fibre", "#D3DBE3", { roughness: 0.72, transparent: true, opacity: 0, depthWrite: false }),
-      pcm: mat("#E2C98A", { roughness: 0.6, clearcoat: 0, sheen: 0, transparent: true, opacity: 0.32, depthWrite: false }),
+      // Cytoskeleton (toggle): fibre-matte with GPU progressive polymerization from the centrosome MTOC.
+      // Microtubules cool tubulin blue-steel radiating from centrosome, cortical actin pale silver-mist,
+      // pericentriolar cloud faint gold haze around centrioles.
+      microtubule: cytoGrowthMaterial(roleMat("fibre", "#82B2CE", { roughness: 0.68 }), uCytoGrow, { min: 0.06, max: 0.84, tipColor: "#DCEEF7", tag: "mt" }),
+      microfilament: cytoGrowthMaterial(roleMat("fibre", "#C6D5E0", { roughness: 0.72 }), uCytoGrow, { min: 0.45, max: 1.0, tipColor: "#E4EEF5", tag: "af" }),
+      microfilamentWedge: cytoGrowthMaterial(roleMat("fibre", "#C6D5E0", { roughness: 0.72, transparent: true, opacity: 0, depthWrite: false }), uCytoGrow, { min: 0.45, max: 1.0, tipColor: "#E4EEF5", tag: "afw" }),
+      pcm: mat("#E2C98A", { roughness: 0.6, clearcoat: 0, sheen: 0, transparent: true, opacity: 0.34, depthWrite: false }),
       // Nuclear envelope: one continuous surface (leaflets, fusion rims, cut lip) coloured per vertex.
       nucleus: applySoftScatter(
         applySurfaceFinish(
@@ -211,7 +311,7 @@ export function CellScene() {
       // Selection halo for small instanced structures (design-system primary teal).
       sel: new THREE.MeshBasicMaterial({ color: "#78D9D0", transparent: true, opacity: 0.55, side: THREE.BackSide, depthWrite: false }),
     }),
-    [g, mitoClip],
+    [g, mitoClip, uViewMix, uCytoGrow],
   )
   useEffect(() => () => disposeResources(g), [g])
   useEffect(() => () => disposeResources(m), [m])
@@ -232,7 +332,9 @@ export function CellScene() {
   const lysoRefs = useRef<(THREE.Mesh | null)[]>([])
   const peroxiRefs = useRef<(THREE.Group | null)[]>([])
   const centRef = useRef<THREE.Group>(null)
+  const cytoGroupRef = useRef<THREE.Group>(null)
   const cytoWedgeRef = useRef<THREE.Mesh>(null)
+  const pcmRef = useRef<THREE.Mesh>(null)
   const chromatinAnchor = useRef<THREE.Object3D>(null)
   const envelopeAnchor = useRef<THREE.Object3D>(null)
   const erAnchor = useRef<THREE.Object3D>(null)
@@ -385,24 +487,26 @@ export function CellScene() {
 
   useFrame((state, dt) => {
     const s = store.get()
-    // Cutaway ↔ Whole crossfade: one eased mix (0 = cutaway, 1 = translucent whole) drives both shells'
-    // opacity, so switching views dissolves one into the other instead of popping. Snaps off-chapter
-    // and under reduced motion. During the blend the cutaway keeps writing depth (so its leaflets never
-    // re-sort against each other, which flickered) and is drawn AFTER the depth-free whole shell in a
-    // fixed order (inner leaflet, then outer + rim). The coincident whole shell therefore never
-    // z-fights, and nothing transparent is drawn behind the fading cutaway afterwards (no dark holes at
-    // the cut lip or over the nucleus). At rest render order is reset to 0, exactly as before.
+    // Cutaway ↔ Whole choreographed transition: quintic-eased mix drives the front cutaway wedge's
+    // smooth inward membrane closure on `memWhole` while dissolving inner wall, rim, and outer cutaway
+    // shell in complementary order (no double-wall ghosting, no sudden pop). Snaps off-chapter and
+    // under reduced motion.
+    let viewT = 0
     {
       const target = s.views[IDX] === "b" ? 1 : 0
       const cur = viewMix.current
       const still = s.reducedMotion || isCaptureStill()
       viewMix.current =
-        s.chapter !== IDX || still ? target : cur + Math.sign(target - cur) * Math.min(Math.abs(target - cur), dt / VIEW_FADE_S)
-      const t = smoothstep(0, 1, viewMix.current)
+        s.chapter !== IDX || still ? target : cur + Math.sign(target - cur) * Math.min(Math.abs(target - cur), Math.min(dt, 0.1) / VIEW_FADE_S)
+      const t = quintic(viewMix.current)
+      viewT = t
+      uViewMix.value = t
       if (cutRef.current) cutRef.current.visible = t < 0.999
       if (wholeRef.current) wholeRef.current.visible = t > 0.001
       const blending = t > 0.001 && t < 0.999
-      for (const mm of [m.memOuter, m.memRim, m.memInner]) mm.opacity = 1 - t
+      m.memInner.opacity = 1 - smoothstep(0.0, 0.52, t)
+      m.memRim.opacity = 1 - smoothstep(0.04, 0.62, t)
+      m.memOuter.opacity = 1 - smoothstep(0.0, 0.85, t)
       cutRef.current?.children.forEach((o) => {
         const mesh = o as THREE.Mesh
         o.renderOrder = blending ? (mesh.material === m.memInner ? 3 : 4) : 0
@@ -410,9 +514,29 @@ export function CellScene() {
         o.userData.aoMaskWeight = 1 - t * t
       })
       if (wholeRef.current) wholeRef.current.userData.aoMaskWeight = 1 - (1 - t) * (1 - t)
-      m.memWhole.opacity = WHOLE_OPACITY * t
-      m.microfilamentWedge.opacity = t
-      if (cytoWedgeRef.current) cytoWedgeRef.current.visible = s.cytoskeleton && t > 0.01
+      m.memWhole.opacity = WHOLE_OPACITY
+    }
+    // Cytoskeleton progressive emergence from centrosome (PCM bloom → microtubule polymerization →
+    // cortical actin weaving), reversing smoothly back into the centrosome on toggle-off.
+    {
+      const target = s.cytoskeleton ? 1 : 0
+      const cur = cytoMix.current
+      const still = s.reducedMotion || isCaptureStill()
+      const dur = target > cur ? CYTO_GROW_S : CYTO_SHRINK_S
+      cytoMix.current =
+        s.chapter !== IDX || still ? target : cur + Math.sign(target - cur) * Math.min(Math.abs(target - cur), Math.min(dt, 0.1) / dur)
+      const c = cytoMix.current
+      uCytoGrow.value = c
+      if (cytoGroupRef.current) cytoGroupRef.current.visible = c > 0.002
+      const pcmIn = smoothstep(0.0, 0.28, c)
+      if (pcmRef.current) {
+        pcmRef.current.visible = pcmIn > 0.005
+        pcmRef.current.scale.setScalar(0.35 + 0.65 * pcmIn)
+      }
+      m.pcm.opacity = 0.34 * pcmIn
+      m.pcm.emissiveIntensity = 0.48 * bell(c, 0.02, 0.58)
+      m.microfilamentWedge.opacity = viewT
+      if (cytoWedgeRef.current) cytoWedgeRef.current.visible = c > 0.44 && viewT > 0.01
     }
     if (s.chapter !== IDX) return
     const p = store.getProgress()
@@ -540,23 +664,23 @@ export function CellScene() {
   }
   const nucHandlers = visible
     ? {
-        onPointerMove: (e: ThreeEvent<PointerEvent>) => {
-          e.stopPropagation()
-          const [id, inst] = nucPart(e)
-          actions.hover(id, inst)
-          document.body.style.cursor = "pointer"
-        },
-        onPointerOut: () => {
-          actions.hover(null)
-          document.body.style.cursor = ""
-        },
-        onClick: (e: ThreeEvent<MouseEvent>) => {
-          e.stopPropagation()
-          if (e.delta > 5) return
-          const [id, inst] = nucPart(e)
-          actions.toggleSelect(id, inst)
-        },
-      }
+      onPointerMove: (e: ThreeEvent<PointerEvent>) => {
+        e.stopPropagation()
+        const [id, inst] = nucPart(e)
+        actions.hover(id, inst)
+        document.body.style.cursor = "pointer"
+      },
+      onPointerOut: () => {
+        actions.hover(null)
+        document.body.style.cursor = ""
+      },
+      onClick: (e: ThreeEvent<MouseEvent>) => {
+        e.stopPropagation()
+        if (e.delta > 5) return
+        const [id, inst] = nucPart(e)
+        actions.toggleSelect(id, inst)
+      },
+    }
     : {}
   const cut = visible && !whole
 
@@ -581,13 +705,13 @@ export function CellScene() {
         <mesh geometry={g.sphere} material={m.hit} scale={0.26} />
       </group>
 
-      {/* Cytoskeleton (toggle, off by default, built lazily on first activation) */}
+      {/* Cytoskeleton (toggle, built lazily on first activation; emerges smoothly from the centrosome) */}
       {cytoGeo && (
-        <group visible={cytoOn}>
-          <mesh geometry={cytoGeo.microtubules} material={m.microtubule} raycast={noRaycast} />
-          <mesh geometry={cytoGeo.microfilaments} material={m.microfilament} raycast={noRaycast} />
-          <mesh ref={cytoWedgeRef} geometry={cytoGeo.microfilamentsWedge} material={m.microfilamentWedge} visible={false} renderOrder={1} raycast={noRaycast} />
-          <mesh geometry={cytoGeo.pcm} material={m.pcm} position={CENT} renderOrder={2} raycast={noRaycast} />
+        <group ref={cytoGroupRef} visible={false}>
+          <mesh userData={{ noAO: true }} geometry={cytoGeo.microtubules} material={m.microtubule} raycast={noRaycast} />
+          <mesh userData={{ noAO: true }} geometry={cytoGeo.microfilaments} material={m.microfilament} raycast={noRaycast} />
+          <mesh ref={cytoWedgeRef} userData={{ noAO: true }} geometry={cytoGeo.microfilamentsWedge} material={m.microfilamentWedge} visible={false} renderOrder={1} raycast={noRaycast} />
+          <mesh ref={pcmRef} userData={{ noAO: true }} geometry={cytoGeo.pcm} material={m.pcm} position={CENT} renderOrder={2} raycast={noRaycast} />
         </group>
       )}
 

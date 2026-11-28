@@ -1142,19 +1142,26 @@ export function buildCell() {
       return pts
     }
     const mts: THREE.BufferGeometry[] = []
-    const NDIR = 84
+    const NDIR = 96
     const ga = Math.PI * (3 - Math.sqrt(5))
     const jit = rx() * Math.PI * 2
-    for (let i = 0; i < NDIR && mts.length < 22; i++) {
+    for (let i = 0; i < NDIR && mts.length < 26; i++) {
       const y = 1 - (2 * (i + 0.5)) / NDIR
       const rr = Math.sqrt(1 - y * y)
       const d = V(Math.cos(i * ga + jit) * rr, y, Math.sin(i * ga + jit) * rr)
       if (d.dot(toN) > 0.2) continue
       const pts = growMt(d, MT_ROOM, 9)
       if (!pts) continue
-      mts.push(sweep(new THREE.CatmullRomCurve3(pts), (t) => 0.0075 * (0.45 + 0.55 * smoothstep(0, 0.07, t)), pts.length * 10, 6, true))
+      // Golden-ratio stagger so microtubules burst organically outward from the centrosome MTOC.
+      const delay = ((mts.length * 0.6180339) % 1) * 0.85
+      mts.push(sweep(new THREE.CatmullRomCurve3(pts), (t) => 0.0075 * (0.45 + 0.55 * smoothstep(0, 0.07, t)), pts.length * 10, 6, true, undefined, delay))
     }
     // Cortical actin microfilaments: fine mesh of smooth arcs hugging immediately beneath the plasma membrane.
+    // Oriented from the centrosome-facing end outward so cortical actin weaves into place behind arriving microtubules.
+    const actinDelay = (pts: V3[]) => {
+      if (pts[0].distanceToSquared(CENT) > pts[pts.length - 1].distanceToSquared(CENT)) pts.reverse()
+      return THREE.MathUtils.clamp((pts[0].distanceTo(CENT) - 1.1) / 5.4, 0, 1)
+    }
     const afs: THREE.BufferGeometry[] = []
     for (let tries = 0; tries < 280 && afs.length < 26; tries++) {
       const a = V(rx() - 0.5, rx() - 0.5, rx() - 0.5).normalize()
@@ -1168,7 +1175,7 @@ export function buildCell() {
         pts.push(q)
       }
       if (pts.length < 6) continue
-      afs.push(tube(pts, 0.0045, pts.length * 6, 4))
+      afs.push(tube(pts, 0.0045, pts.length * 6, 4, actinDelay(pts)))
     }
     // Translucent-only front-wedge cortical actin patch: completes the 360° sub-membrane mesh without entering Cutaway.
     const afsWedge: THREE.BufferGeometry[] = []
@@ -1186,7 +1193,7 @@ export function buildCell() {
         pts.push(q)
       }
       if (pts.length < 5) continue
-      afsWedge.push(tube(pts, 0.0045, pts.length * 6, 4))
+      afsWedge.push(tube(pts, 0.0045, pts.length * 6, 4, actinDelay(pts)))
     }
     return {
       microtubules: mts.length ? mergeAndDispose(mts) : new THREE.BufferGeometry(),
