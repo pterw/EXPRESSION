@@ -318,15 +318,17 @@ export function ProcessingScene() {
     REC_BEADS.forEach((b, n) => rp[n].copy(b < E1 ? ePos[b] : ePos[b - NI]))
     ePos.forEach((q, k) => ex.setMatrixAt(k, sphereMatrix(q, 0.1, M)))
     ex.instanceMatrix.needsUpdate = true
+    ex.boundingSphere = null
 
     // Intron: geometry from the UNshifted junctions, so the lariat keeps its own shape while the exons
     // close up after cut 2 (it is frozen, then leaves; it is never shrunk in place).
     const xa = base(E1 - 1)
     const xb = base(E1 + NI)
     A0.set(xa, wave(xa), 0)
-    B0.set(xb, wave(xb), 0)
+    // Lift the freed 3′ intron tail up-and-back out of the exon plane as Cut 2 ligates the exons (zero exon-tail overlap).
+    B0.set(xb, wave(xb) + 0.3 * ph.join, -0.24 * ph.join)
     const Rl = (LOOP_FRAC * (NI + 1) * SPC) / (2 * Math.PI)
-    Cc.addVectors(A0, B0).multiplyScalar(0.5).add(L.set(0, Rl + 0.08, 0.2))
+    Cc.addVectors(A0, B0).multiplyScalar(0.5).add(L.set(0, Rl + 0.16, 0.24 - 0.12 * ph.join))
     K.copy(Cc).add(L.set(0, -Rl, 0))
     const gone = ph.depart >= 0.999
     for (let j = 0; j < NI; j++) {
@@ -346,6 +348,7 @@ export function ProcessingScene() {
     }
     it.instanceMatrix.needsUpdate = true
     it2.instanceMatrix.needsUpdate = true
+    it.boundingSphere = it2.boundingSphere = null
     const fadeI = 1 - ph.depart * 0.75
     m.intron.opacity = m.intronAlt.opacity = fadeI
     m.intron.depthWrite = m.intronAlt.depthWrite = fadeI > 0.9
@@ -364,6 +367,7 @@ export function ProcessingScene() {
     if (ph.ligated) linkE(A, B)
     while (e < el.count) el.setMatrixAt(e++, Z)
     el.instanceMatrix.needsUpdate = true
+    el.boundingSphere = null
     let q = 0
     const linkI = (a: THREE.Vector3, b: THREE.Vector3) => il.setMatrixAt(q++, cylinderMatrix(a, b, LINK_R * 0.9, M))
     if (!gone) {
@@ -374,6 +378,7 @@ export function ProcessingScene() {
     }
     while (q < il.count) il.setMatrixAt(q++, Z)
     il.instanceMatrix.needsUpdate = true
+    il.boundingSphere = null
 
     // Spliceosome: U1 on the 5′ site, U2 on the branch point, the assembled machine behind the loop.
     // Activation: U1 leaves and the machine rearranges BEFORE catalysis; U1 is never part of the active state.
@@ -453,11 +458,13 @@ export function ProcessingScene() {
       if (gr > 0.5) newest = j
     }
     tl.instanceMatrix.needsUpdate = true
+    tl.boundingSphere = null
     for (let j = 0; j < NT; j++) {
       const a = j === 0 ? last : tPos[j - 1]
       tll.setMatrixAt(j, ph.tail(j) > 0.5 ? cylinderMatrix(a, tPos[j], LINK_R * 0.85, M) : Z)
     }
     tll.instanceMatrix.needsUpdate = true
+    tll.boundingSphere = null
     const pap = papRef.current
     if (pap) {
       pap.visible = ph.pap > 0.01
