@@ -55,6 +55,36 @@ const PHI_LEN = CUT_LEN
 
 const curv = (r: number) => (-r * r) / (2 * RC)
 
+/**
+ * Radial fade of the envelope: fully opaque out to FADE_R0 around the pore, then dissolving smoothly to
+ * transparent at the rim (R_MAX), so the cut-away patch reads as part of a larger envelope instead of a
+ * hard-edged disc. mode "lathe": radius = length(position.xz); "cap": the cut faces are flat shapes
+ * in their own (r, y) plane, so radius = position.x. Hooked first; finish / scattering chain after it.
+ */
+const FADE_R0 = 3.6
+const FADE_R1 = R_MAX - 0.05
+function radialFade<T extends THREE.Material>(material: T, mode: "lathe" | "cap"): T {
+  material.transparent = true
+  const prev = material.onBeforeCompile
+  material.onBeforeCompile = (sh, r) => {
+    prev.call(material, sh, r)
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying float vEnvFadeR;")
+      .replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>\nvEnvFadeR = ${mode === "lathe" ? "length(position.xz)" : "abs(position.x)"};`,
+      )
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", `#include <common>\nvarying float vEnvFadeR;`)
+      .replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>\ndiffuseColor.a *= 1.0 - smoothstep(${FADE_R0.toFixed(3)}, ${FADE_R1.toFixed(3)}, vEnvFadeR);`,
+      )
+  }
+  material.customProgramCacheKey = () => `env-fade-${mode}-v1`
+  return material
+}
+
 /** Mid-line (r, y) of the envelope: outer membrane → fused lip around the pore → inner membrane. */
 function envelopeMid() {
   const mid: THREE.Vector2[] = []
@@ -279,13 +309,13 @@ export function ExportScene() {
   const m = useMemo(
     () => ({
       membrane: applySoftScatter(
-        applySurfaceFinish(roleMat("membrane", C.nucleus, { roughness: 0.55, side: THREE.DoubleSide }), finishFor("export: nuclear envelope", g.envelope), {
+        applySurfaceFinish(radialFade(roleMat("membrane", C.nucleus, { roughness: 0.55, side: THREE.DoubleSide }), "lathe"), finishFor("export: nuclear envelope", g.envelope), {
           name: "export-envelope",
         }),
         SCATTER,
       ),
       // Cut face: a plain deeper membrane tone (no phospholipid rendition).
-      cut: roleMat("lipid", "#56788A", { roughness: 0.75, side: THREE.DoubleSide }),
+      cut: radialFade(roleMat("lipid", "#56788A", { roughness: 0.75, side: THREE.DoubleSide }), "cap"),
       ring: applySoftScatter(
         applySurfaceFinish(roleMat("protein", C.machineryAlt, { roughness: 0.6 }), finishFor("export: pore rings + spokes", [g.cytoRing, g.nucRing, g.spoke]), {
           name: "export-pore-ring",
@@ -492,7 +522,7 @@ export function ExportScene() {
         ))}
       </group>
 
-      <object3D ref={anchorRef("ex.envelope")} position={[-3.6, -0.05, -2.0]} />
+      <object3D ref={anchorRef("ex.envelope")} position={[-2.6, 0.05, -1.45]} />
       <object3D ref={anchorRef("ex.pore")} position={[-0.8, 0.8, -0.75]} />
       <object3D ref={(o: THREE.Object3D | null) => { rnaAnchor.current = o; anchorRef("ex.mrna")(o) }} />
       <object3D ref={(o: THREE.Object3D | null) => { recAnchor.current = o; anchorRef("ex.receptor")(o) }} />
