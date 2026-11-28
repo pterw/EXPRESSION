@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react"
+import { useEffect, useMemo, useRef } from "react"
 import { useFrame } from "@react-three/fiber"
 import * as THREE from "three"
 import { anchorRef } from "../labels"
@@ -6,8 +6,8 @@ import { store, useXState } from "../store"
 import { clamp01, lerp } from "../timeline"
 import { EXPORT, exportHead, exportRelease, MESSAGE, setExportFinal } from "../message"
 import { PRESETS } from "../SceneDirector"
-import { blobGeometry, cylinderMatrix, disposeResources, hotspotHandlers, mergeAndDispose, rng, roleMat, smoothstep, sphereMatrix, sweep, tube, useHighlight } from "../three/helpers"
-import { capsulePrim, meshImplicit, spherePrim, type Prim } from "../three/implicit"
+import { blobGeometry, cylinderMatrix, disposeResources, hotspotHandlers, mergeAndDispose, rng, roleMat, smoothstep, sphereMatrix, tube, useHighlight } from "../three/helpers"
+import { capsulePrim, curvePrims, meshImplicit, spherePrim, type Prim } from "../three/implicit"
 import { MOLECULAR_COLORS as C } from "../three/visuals"
 import { applySurfaceFinish, finishFor } from "../three/surfaceFinish"
 import { applySoftScatter, SCATTER } from "../three/softScatter"
@@ -188,10 +188,11 @@ export function lipidMatrices(mid: THREE.Vector2[], angles: number[]) {
 }
 
 /**
- * Continuous sculpted 8-fold Nuclear Pore Complex scaffold (cytoplasmic ring, inner spoke columns,
- * nuclear ring, inter-subunit bridges, and flared filament/basket root collars) melded into one
- * organic implicit surface (`smin`), replacing 24 disconnected pebbles while preserving the wide
- * central transport channel (inner spoke radius >= 0.72).
+ * Continuous sculpted 8-fold Nuclear Pore Complex: cytoplasmic ring, inner spoke columns,
+ * transmembrane envelope-anchoring flanges (seating cleanly into the nuclear envelope pore lip),
+ * nuclear ring, 8 curved cytoplasmic filaments, 8 nuclear basket struts, and the distal basket ring
+ * all melded into ONE organic implicit surface (`smin`) with zero seam creases while preserving the
+ * wide central transport channel (inner spoke radius >= 0.72).
  */
 function buildNpcScaffold() {
   const prims: Prim[] = []
@@ -199,42 +200,87 @@ function buildNpcScaffold() {
     const a = -((k * Math.PI) / 4) - 0.2 + dAng
     return new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r)
   }
+  const rotY = (v: THREE.Vector3, ang: number) => {
+    const c = Math.cos(ang)
+    const s = Math.sin(ang)
+    return new THREE.Vector3(v.x * c + v.z * s, v.y, -v.x * s + v.z * c)
+  }
+  const filBase = [
+    new THREE.Vector3(1.12, 0.44, 0),
+    new THREE.Vector3(1.28, 0.96, 0.12),
+    new THREE.Vector3(1.38, 1.46, 0.24),
+    new THREE.Vector3(1.58, 1.9, 0.18),
+    new THREE.Vector3(1.86, 2.25, 0.06),
+  ]
+  const baskBase = [
+    new THREE.Vector3(1.08, -0.49, 0),
+    new THREE.Vector3(1.0, -1.05, 0.04),
+    new THREE.Vector3(0.8, -1.5, 0),
+    new THREE.Vector3(0.58, -1.9, 0),
+  ]
   for (let k = 0; k < 8; k++) {
+    const aK = -((k * Math.PI) / 4) - 0.2
     // Cytoplasmic ring lobe + continuous arc linker to neighbour octant
     const cL = ringPt(k, 1.13, 0.41, -0.14)
     const cR = ringPt(k, 1.13, 0.41, 0.14)
     const cNext = ringPt((k + 1) % 8, 1.13, 0.41, -0.14)
     prims.push(capsulePrim(cL, cR, 0.155, 0.155))
-    prims.push(capsulePrim(cR, cNext, 0.105, 0.105))
-    // Flared collar where the cytoplasmic filament emerges
-    prims.push(capsulePrim(ringPt(k, 1.11, 0.44), ringPt(k, 1.11, 0.56), 0.105, 0.056))
+    prims.push(capsulePrim(cR, cNext, 0.108, 0.108))
 
     // Nuclear ring lobe + continuous arc linker to neighbour octant
     const nL = ringPt(k, 1.11, -0.47, -0.14)
     const nR = ringPt(k, 1.11, -0.47, 0.14)
     const nNext = ringPt((k + 1) % 8, 1.11, -0.47, -0.14)
     prims.push(capsulePrim(nL, nR, 0.145, 0.145))
-    prims.push(capsulePrim(nR, nNext, 0.1, 0.1))
-    // Flared collar where the nuclear basket strut emerges
-    prims.push(capsulePrim(ringPt(k, 1.08, -0.49), ringPt(k, 1.06, -0.6), 0.098, 0.054))
+    prims.push(capsulePrim(nR, nNext, 0.104, 0.104))
 
-    // Central inner spoke column (channel face stays at r >= 0.72) smoothly bridged to both rings
+    // Central inner spoke column (channel face stays at r >= 0.72) + outer transmembrane anchor flange
+    // seated cleanly into the fused nuclear envelope lip (r ≈ 1.015..1.16) so zero gap shows at macro zoom.
     const spTop = ringPt(k, 0.87, 0.13)
     const spBot = ringPt(k, 0.87, -0.2)
     prims.push(capsulePrim(spTop, spBot, 0.145, 0.145))
-    prims.push(capsulePrim(spTop, ringPt(k, 1.1, 0.39), 0.115, 0.125))
+    prims.push(capsulePrim(spTop, ringPt(k, 1.11, 0.39), 0.115, 0.125))
     prims.push(capsulePrim(spBot, ringPt(k, 1.09, -0.45), 0.115, 0.12))
     prims.push(spherePrim(ringPt(k, 0.9, -0.03), 0.155))
+    prims.push(capsulePrim(ringPt(k, 0.92, -0.03), ringPt(k, 1.16, -0.03), 0.145, 0.115))
+    prims.push(capsulePrim(ringPt(k, 1.1, -0.03, -0.18), ringPt(k, 1.1, -0.03, 0.18), 0.095, 0.095))
+
+    // Cytoplasmic filament: fused directly out of the cytoplasmic ring lobe with organic flared base.
+    const filCurve = new THREE.CatmullRomCurve3(filBase.map((p) => rotY(p, aK)))
+    prims.push(...curvePrims(filCurve, (t) => 0.044 + 0.034 * (1 - smoothstep(0, 0.16, t)), 0.09))
+
+    // Nuclear basket strut: fused directly into both the nuclear ring lobe and the distal basket ring.
+    const baskCurve = new THREE.CatmullRomCurve3(baskBase.map((p) => rotY(p, aK)))
+    prims.push(...curvePrims(baskCurve, (t) => 0.042 + 0.028 * (1 - smoothstep(0, 0.16, t)) + 0.018 * smoothstep(0.84, 1, t), 0.08))
+  }
+  // Distal basket ring (r = 0.58, y = -1.9): smoothly fused with all 8 basket struts.
+  const DISTAL_SEGS = 24
+  for (let i = 0; i < DISTAL_SEGS; i++) {
+    const a0 = (i / DISTAL_SEGS) * Math.PI * 2
+    const a1 = ((i + 1) / DISTAL_SEGS) * Math.PI * 2
+    prims.push(
+      capsulePrim(
+        new THREE.Vector3(Math.cos(a0) * 0.58, -1.9, Math.sin(a0) * 0.58),
+        new THREE.Vector3(Math.cos(a1) * 0.58, -1.9, Math.sin(a1) * 0.58),
+        0.048,
+        0.048,
+      ),
+    )
   }
   const cOuter = new THREE.Color(C.machineryAlt)
   const cInner = new THREE.Color("#7B7EA4")
+  const cStrand = new THREE.Color(C.machinery)
+  const tmp = new THREE.Color()
   return meshImplicit(prims, {
-    voxel: 0.052,
-    k: 0.12,
+    voxel: 0.048,
+    k: 0.095,
     color: (p, out) => {
       const r = Math.hypot(p.x, p.z)
-      // Subtle deeper cavity tint along the inner transport wall and between ring lobes.
-      out.copy(cInner).lerp(cOuter, smoothstep(0.76, 1.16, r))
+      // Subtle deeper cavity tint along the inner transport wall, transitioning smoothly into the
+      // slightly deeper filament & nuclear basket tone away from the main ring plane.
+      tmp.copy(cInner).lerp(cOuter, smoothstep(0.76, 1.16, r))
+      const strandW = Math.max(smoothstep(0.52, 0.92, p.y), smoothstep(-0.56, -0.96, p.y))
+      out.copy(tmp).lerp(cStrand, strandW)
     },
   })
 }
@@ -380,35 +426,6 @@ export function ExportScene() {
       // 5′ cap: a smooth dome leading the message (flattened where it meets the RNA).
       capDome: blobGeometry({ detail: 5, scale: [0.13, 0.14, 0.14], amp: 0.04, freq: 2, seed: 44, shape: (n) => (n.x < 0 ? 1 - 0.45 * -n.x : 1) }),
       npcScaffold: buildNpcScaffold(),
-      // Flared cytoplasmic filaments emerge seamlessly from the sculpted NPC ring collars, opening the vestibule.
-      filament: sweep(
-        new THREE.CatmullRomCurve3([
-          new THREE.Vector3(1.11, 0.48, 0),
-          new THREE.Vector3(1.28, 0.96, 0.12),
-          new THREE.Vector3(1.38, 1.46, 0.24),
-          new THREE.Vector3(1.58, 1.9, 0.18),
-          new THREE.Vector3(1.86, 2.25, 0.06),
-        ]),
-        (t) => 0.04 + 0.022 * (1 - smoothstep(0, 0.14, t)),
-        36,
-        8,
-        true,
-      ),
-      // Nuclear basket struts flare smoothly at both the nuclear ring collar (t=0) and the distal basket ring (t=1).
-      basket: sweep(
-        new THREE.CatmullRomCurve3([
-          new THREE.Vector3(1.07, -0.52, 0),
-          new THREE.Vector3(1.0, -1.05, 0.04),
-          new THREE.Vector3(0.8, -1.5, 0),
-          new THREE.Vector3(0.58, -1.9, 0),
-        ]),
-        (t) => 0.038 + 0.02 * (1 - smoothstep(0, 0.14, t)) + 0.018 * smoothstep(0.86, 1, t),
-        32,
-        8,
-        true,
-      ),
-      // Distal ring wide enough for the mRNA and its bound receptors to pass through the middle.
-      basketRing: new THREE.TorusGeometry(0.58, 0.05, 12, 64),
       bead: new THREE.SphereGeometry(1, 22, 16),
       link: new THREE.CylinderGeometry(1, 1, 1, 10, 1),
       carrier: blobGeometry({ detail: 8, scale: [0.25, 0.19, 0.22], amp: 0.16, freq: 2.6, seed: 41 }),
@@ -443,7 +460,6 @@ export function ExportScene() {
         ),
         SCATTER,
       ),
-      strand: roleMat("fibre", C.machinery, { roughness: 0.66 }),
       fg: roleMat("fibre", C.machinery, { roughness: 0.7, transparent: true, opacity: 0.45, depthWrite: false }),
       rna: roleMat("nucleic", C.rna, { roughness: 0.44, emissiveIntensity: 0.06 }),
       tail: roleMat("nucleic", MESSAGE.colors.tail, { roughness: 0.46, emissiveIntensity: 0.04 }),
@@ -456,7 +472,7 @@ export function ExportScene() {
   useEffect(() => () => disposeResources(m), [m])
 
   useHighlight("ex.envelope", [m.membraneCore, m.membrane, m.cutCore, m.cut], 0.35)
-  useHighlight("ex.pore", [m.ring, m.strand, m.fg], 0.4)
+  useHighlight("ex.pore", [m.ring, m.fg], 0.4)
   useHighlight("ex.mrna", [m.rna, m.tail, m.capM], 0.5, 0.06)
   useHighlight("ex.receptor", [m.carrier], 0.5)
 
@@ -472,8 +488,6 @@ export function ExportScene() {
   const capRef = useRef<THREE.Group>(null)
   const capLinkRef = useRef<THREE.Mesh>(null)
   const carrierRefs = useRef<(THREE.Mesh | null)[]>([])
-  const basketRef = useRef<THREE.InstancedMesh>(null)
-  const filamentInstRef = useRef<THREE.InstancedMesh>(null)
   const rnaAnchor = useRef<THREE.Object3D | null>(null)
   const recAnchor = useRef<THREE.Object3D | null>(null)
   const capAnchor = useRef<THREE.Object3D | null>(null)
@@ -485,27 +499,10 @@ export function ExportScene() {
       P: new THREE.Vector3(),
       Q: new THREE.Vector3(),
       M: new THREE.Matrix4(),
-      M2: new THREE.Matrix4(),
-      M3: new THREE.Matrix4(),
       positions: Array.from({ length: NB }, () => new THREE.Vector3()),
     }),
     [],
   )
-
-  // Populate static eightfold basket and rest filament instance matrices once.
-  useLayoutEffect(() => {
-    const bk = basketRef.current
-    const fl = filamentInstRef.current
-    if (!bk || !fl) return
-    const modM = new THREE.Matrix4()
-    for (let k = 0; k < 8; k++) {
-      modM.makeRotationY(-(k * Math.PI) / 4 - 0.2)
-      bk.setMatrixAt(k, modM)
-      fl.setMatrixAt(k, modM)
-    }
-    bk.instanceMatrix.needsUpdate = true
-    fl.instanceMatrix.needsUpdate = true
-  }, [])
 
   useFrame((state) => {
     const s = store.get()
@@ -598,17 +595,6 @@ export function ExportScene() {
       c.rotation.set(k * 1.3 + amb * 0.2, k * 0.7 + d * 1.2, 0)
     })
 
-    // Cytoplasmic filaments sway very slightly (ambient only, single instanced draw call).
-    const fl = filamentInstRef.current
-    if (fl) {
-      for (let k = 0; k < 8; k++) {
-        t.M2.makeRotationY(-(k * Math.PI) / 4 - 0.2)
-        t.M3.makeRotationZ(Math.sin(amb * 0.6 + k * 0.8) * 0.03)
-        fl.setMatrixAt(k, M.multiplyMatrices(t.M2, t.M3))
-      }
-      fl.instanceMatrix.needsUpdate = true
-    }
-
     const ra = rnaAnchor.current
     if (ra) {
       const q = positions[9]
@@ -644,12 +630,9 @@ export function ExportScene() {
         <mesh geometry={g.capBand} material={m.cut} rotation={[0, capAngle1, 0]} />
       </group>
 
-      {/* Nuclear pore complex: one sculpted SDF-melded eightfold ring+spoke scaffold + flared filaments/basket + FG mesh */}
+      {/* Nuclear pore complex: one unified SDF-melded eightfold scaffold, filaments, basket, distal ring + FG mesh */}
       <group {...h("ex.pore")}>
         <mesh geometry={g.npcScaffold} material={m.ring} />
-        <instancedMesh ref={filamentInstRef} args={[g.filament, m.strand, 8]} frustumCulled={false} />
-        <instancedMesh ref={basketRef} args={[g.basket, m.strand, 8]} frustumCulled={false} />
-        <mesh geometry={g.basketRing} material={m.strand} position={[0, -1.9, 0]} rotation={[Math.PI / 2, 0, 0]} />
         <mesh geometry={g.fg} material={m.fg} renderOrder={2} />
       </group>
       {/* Side labels sit on the geometry, so they stay truthful from any orbit angle. */}

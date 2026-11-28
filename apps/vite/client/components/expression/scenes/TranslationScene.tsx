@@ -155,11 +155,13 @@ function revealInnerMaterial(
  * UV-driven axial fade at both ends so it blends organically into the interior wall.
  */
 function tunnelBoreGeometry() {
+  // Align bore centerline tightly with TUNNEL ([0.45, 1.95, -0.3] → [0.30, 2.45, -0.5] → [0.05, 2.95, -0.6])
+  // and widen mid-bore radius to 0.295 so every nascent amino-acid bead (r = 0.17) clears the wall cleanly.
   const curve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0.43, 1.68, -0.24),
-    new THREE.Vector3(0.37, 1.92, -0.35),
-    new THREE.Vector3(0.31, 2.12, -0.44),
-    new THREE.Vector3(0.26, 2.24, -0.49),
+    new THREE.Vector3(0.45, 1.66, -0.24),
+    new THREE.Vector3(0.42, 1.95, -0.32),
+    new THREE.Vector3(0.35, 2.18, -0.43),
+    new THREE.Vector3(0.27, 2.34, -0.51),
   ])
   const steps = 20
   const radSegs = 20
@@ -180,9 +182,9 @@ function tunnelBoreGeometry() {
     curve.getPointAt(t, p)
     const N = frames.normals[i]
     const B = frames.binormals[i]
-    // Gentle hourglass flare at the PTC vestibule (t=0) and dorsal exit mouth (t=1); 0.255 mid-bore clears r=0.17 beads.
-    const flare = 0.08 * Math.pow(1 - t, 3) + 0.055 * Math.pow(t, 3)
-    const r = 0.255 + flare
+    // Gentle hourglass flare at the PTC vestibule (t=0) and dorsal exit mouth (t=1); 0.295 mid-bore clears r=0.17 beads.
+    const flare = 0.08 * Math.pow(1 - t, 3) + 0.065 * Math.pow(t, 3)
+    const r = 0.295 + flare
     const edgeShade = Math.max(Math.pow(1 - t, 2), Math.pow(t, 2))
     c.copy(deepCol).lerp(rimCol, edgeShade)
     for (let j = 0; j <= radSegs; j++) {
