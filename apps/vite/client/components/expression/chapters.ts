@@ -345,9 +345,15 @@ export const CHAPTERS: Chapter[] = [
         defaultLabel: true,
       },
       {
+        id: "ex.adaptor",
+        name: "Export adaptor",
+        description: "Adaptor proteins (such as the TREX complex) loaded during RNA processing stay bound to the message and link it to the rose export receptors as the mRNP travels through the pore, then release on the cytoplasmic side during remodelling.",
+        defaultLabel: false,
+      },
+      {
         id: "ex.receptor",
         name: "Export receptor",
-        description: "A carrier protein (rose) that bound the mRNA at the end of processing and now slides it through the pore's mesh. On the cytoplasmic side the RNA is remodelled and the receptor releases it, then returns to the nucleus to be used again.",
+        description: "A carrier protein (rose) docked onto its export adaptor at the end of processing that now slides the mRNP through the pore's mesh. On the cytoplasmic side the RNA is remodelled and both receptor and adaptor release to return to the nucleus.",
         defaultLabel: true,
       },
     ],

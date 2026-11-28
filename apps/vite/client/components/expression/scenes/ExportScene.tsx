@@ -6,8 +6,8 @@ import { store, useXState } from "../store"
 import { clamp01, lerp } from "../timeline"
 import { EXPORT, exportHead, exportRelease, MESSAGE, setExportFinal } from "../message"
 import { PRESETS } from "../SceneDirector"
-import { blobGeometry, cylinderMatrix, disposeResources, hotspotHandlers, mergeAndDispose, rng, roleMat, smoothstep, sphereMatrix, tube, useHighlight } from "../three/helpers"
-import { capsulePrim, curvePrims, meshImplicit, spherePrim, type Prim } from "../three/implicit"
+import { blobGeometry, cylinderMatrix, disposeResources, hotspotHandlers, mergeAndDispose, noise3, rng, roleMat, smoothstep, sphereMatrix, tube, useHighlight } from "../three/helpers"
+import { capsulePrim, curvePrims, meshImplicit, smax, spherePrim, type Prim } from "../three/implicit"
 import { MOLECULAR_COLORS as C } from "../three/visuals"
 import { applySurfaceFinish, finishFor } from "../three/surfaceFinish"
 import { applySoftScatter, SCATTER } from "../three/softScatter"
@@ -36,19 +36,94 @@ function boundPoseOn(g: Path & { sPore: number }, i: number, sArc: number, a: nu
   out.z += Math.cos(i * 0.6 + a) * 0.06 * away
   return out
 }
+const _radHint = new THREE.Vector3(0.86, 0.0, 0.51).normalize()
+const _tan = new THREE.Vector3()
+/** Unit radial direction perpendicular to the mRNA curve at arc position `sArc` (faces viewer-right). */
+function radialDirAt(g: Path, sArc: number, out: THREE.Vector3) {
+  g.curve.getTangentAt(clamp01(sArc / g.L), _tan)
+  out.copy(_radHint).addScaledVector(_tan, -_radHint.dot(_tan))
+  if (out.lengthSq() < 1e-4) out.set(1, 0, 0)
+  return out.normalize()
+}
+
 /**
- * Receptor k pose: riding beside its bead while bound (d = 0); once released it drifts a short way
- * clear of the message and stays visible (slightly smaller) so the escort remains recognisable.
+ * Export adaptor k pose: cradles its mRNA bead in a sculpted underside saddle (r = 0.21 radial
+ * offset → zero mRNA collision) and bridges the mRNA to its export receptor. Releases slightly
+ * after the receptor on the cytoplasmic side (Dbp5/Gle1 mRNP remodeling).
  */
-function carrierPoseOn(g: Path & { sPore: number }, k: number, head: number, d: number, a: number, out: THREE.Vector3) {
+function adaptorPoseOn(
+  g: Path & { sPore: number },
+  k: number,
+  head: number,
+  dRec: number,
+  a: number,
+  outPos: THREE.Vector3,
+  outRad: THREE.Vector3,
+) {
   const bi = CARRIERS[k]
-  boundPoseOn(g, bi, d <= 0 ? head - bi * BSP : g.sPore + RELEASE_AFTER, a, out)
-  out.x += 0.17 + d * (0.38 + 0.14 * k)
-  out.y += 0.04 + d * (0.72 - 0.06 * k)
-  out.z += 0.1 + d * (k - 1) * 0.24
+  const dAd = clamp01((dRec - 0.16) / 0.84)
+  const sArc = dAd <= 0 ? head - bi * BSP : g.sPore + RELEASE_AFTER + 0.25
+  boundPoseOn(g, bi, sArc, a, outPos)
+  radialDirAt(g, sArc, outRad)
+  outPos.addScaledVector(outRad, 0.21 + dAd * (0.28 + 0.1 * k))
+  outPos.y += dAd * (0.52 - 0.05 * k)
+  outPos.z += dAd * (k - 1) * 0.18
+  return dAd
+}
+
+/**
+ * Receptor k pose: docked flush into its export adaptor's sculpted outer socket (radial offset 0.48
+ * from mRNA centerline → zero mRNA or adaptor collision, while clearing the r = 0.74 distal basket
+ * ring and r = 0.75 NPC inner channel). Detaches cleanly into the cytoplasm when d > 0.
+ */
+function carrierPoseOn(
+  g: Path & { sPore: number },
+  k: number,
+  head: number,
+  d: number,
+  a: number,
+  out: THREE.Vector3,
+  outRad?: THREE.Vector3,
+) {
+  const bi = CARRIERS[k]
+  const sArc = d <= 0 ? head - bi * BSP : g.sPore + RELEASE_AFTER
+  boundPoseOn(g, bi, sArc, a, out)
+  const rad = outRad ?? _radTmp
+  radialDirAt(g, sArc, rad)
+  out.addScaledVector(rad, 0.48 + d * (0.42 + 0.14 * k))
+  out.y += d * (0.76 - 0.06 * k)
+  out.z += d * (k - 1) * 0.24
   return out
 }
+const _radTmp = new THREE.Vector3()
+const _posX = new THREE.Vector3(1, 0, 0)
 const carrierScale = (d: number) => 1 - 0.22 * d
+
+/**
+ * Sculpted SDF export adaptor (local +X points radially away from mRNA): concave -X cradle hugs
+ * the r = 0.10 mRNA bead with +0.018 clearance; concave +X socket seats the rose export receptor
+ * flush at +0.27 along +X with zero interpenetration.
+ */
+function buildExportAdaptor() {
+  const sx = 0.155
+  const sy = 0.175
+  const sz = 0.175
+  const ms = Math.min(sx, sy, sz)
+  const prim: Prim = {
+    min: [-sx * 1.25, -sy * 1.25, -sz * 1.25],
+    max: [sx * 1.25, sy * 1.25, sz * 1.25],
+    f: (x, y, z) => {
+      const L = Math.hypot(x / sx, y / sy, z / sz)
+      const n = L > 1e-6 ? noise3((x / sx / L) * 2.4, (y / sy / L) * 2.4, (z / sz / L) * 2.4, 47) : 0
+      let d = (L - (1 + 0.08 * n)) * ms
+      const dRna = Math.hypot(x + 0.21, y, z) - 0.118
+      d = smax(d, -dRna, 0.035)
+      const dRec = (Math.hypot((x - 0.27) / 0.208, y / 0.215, z / 0.215) - 1) * 0.208
+      return smax(d, -dRec, 0.045)
+    },
+  }
+  return meshImplicit([prim], { voxel: 0.015 })
+}
 // Cut-away sector (same as before, expressed as lathe angles).
 const CUT_START = 1.85
 const CUT_LEN = Math.PI * 2 - 1.6
@@ -214,9 +289,9 @@ function buildNpcScaffold() {
   ]
   const baskBase = [
     new THREE.Vector3(1.08, -0.49, 0),
-    new THREE.Vector3(1.0, -1.05, 0.04),
-    new THREE.Vector3(0.8, -1.5, 0),
-    new THREE.Vector3(0.58, -1.9, 0),
+    new THREE.Vector3(1.04, -1.05, 0.04),
+    new THREE.Vector3(0.9, -1.5, 0),
+    new THREE.Vector3(0.74, -1.9, 0),
   ]
   for (let k = 0; k < 8; k++) {
     const aK = -((k * Math.PI) / 4) - 0.2
@@ -234,15 +309,15 @@ function buildNpcScaffold() {
     prims.push(capsulePrim(nL, nR, 0.145, 0.145))
     prims.push(capsulePrim(nR, nNext, 0.104, 0.104))
 
-    // Central inner spoke column (channel face stays at r >= 0.72) + outer transmembrane anchor flange
-    // seated cleanly into the fused nuclear envelope lip (r ≈ 1.015..1.16) so zero gap shows at macro zoom.
-    const spTop = ringPt(k, 0.87, 0.13)
-    const spBot = ringPt(k, 0.87, -0.2)
+    // Central inner spoke column (channel face stays at r >= 0.755 so mRNA + adaptor + receptor clear cleanly)
+    // + outer transmembrane anchor flange seated cleanly into the fused nuclear envelope lip (r ≈ 1.015..1.16).
+    const spTop = ringPt(k, 0.9, 0.13)
+    const spBot = ringPt(k, 0.9, -0.2)
     prims.push(capsulePrim(spTop, spBot, 0.145, 0.145))
     prims.push(capsulePrim(spTop, ringPt(k, 1.11, 0.39), 0.115, 0.125))
     prims.push(capsulePrim(spBot, ringPt(k, 1.09, -0.45), 0.115, 0.12))
-    prims.push(spherePrim(ringPt(k, 0.9, -0.03), 0.155))
-    prims.push(capsulePrim(ringPt(k, 0.92, -0.03), ringPt(k, 1.16, -0.03), 0.145, 0.115))
+    prims.push(spherePrim(ringPt(k, 0.93, -0.03), 0.155))
+    prims.push(capsulePrim(ringPt(k, 0.94, -0.03), ringPt(k, 1.16, -0.03), 0.145, 0.115))
     prims.push(capsulePrim(ringPt(k, 1.1, -0.03, -0.18), ringPt(k, 1.1, -0.03, 0.18), 0.095, 0.095))
 
     // Cytoplasmic filament: fused directly out of the cytoplasmic ring lobe with organic flared base.
@@ -253,15 +328,15 @@ function buildNpcScaffold() {
     const baskCurve = new THREE.CatmullRomCurve3(baskBase.map((p) => rotY(p, aK)))
     prims.push(...curvePrims(baskCurve, (t) => 0.042 + 0.028 * (1 - smoothstep(0, 0.16, t)) + 0.018 * smoothstep(0.84, 1, t), 0.08))
   }
-  // Distal basket ring (r = 0.58, y = -1.9): smoothly fused with all 8 basket struts.
+  // Distal basket ring (r = 0.74, y = -1.9): smoothly fused with all 8 basket struts, clearing mRNA + adaptors + receptors.
   const DISTAL_SEGS = 24
   for (let i = 0; i < DISTAL_SEGS; i++) {
     const a0 = (i / DISTAL_SEGS) * Math.PI * 2
     const a1 = ((i + 1) / DISTAL_SEGS) * Math.PI * 2
     prims.push(
       capsulePrim(
-        new THREE.Vector3(Math.cos(a0) * 0.58, -1.9, Math.sin(a0) * 0.58),
-        new THREE.Vector3(Math.cos(a1) * 0.58, -1.9, Math.sin(a1) * 0.58),
+        new THREE.Vector3(Math.cos(a0) * 0.74, -1.9, Math.sin(a0) * 0.74),
+        new THREE.Vector3(Math.cos(a1) * 0.74, -1.9, Math.sin(a1) * 0.74),
         0.048,
         0.048,
       ),
@@ -428,7 +503,8 @@ export function ExportScene() {
       npcScaffold: buildNpcScaffold(),
       bead: new THREE.SphereGeometry(1, 22, 16),
       link: new THREE.CylinderGeometry(1, 1, 1, 10, 1),
-      carrier: blobGeometry({ detail: 8, scale: [0.25, 0.19, 0.22], amp: 0.16, freq: 2.6, seed: 41 }),
+      adaptor: buildExportAdaptor(),
+      carrier: blobGeometry({ detail: 8, scale: [0.19, 0.2, 0.2], amp: 0.11, freq: 2.5, seed: 41 }),
     }
   }, [])
 
@@ -464,6 +540,7 @@ export function ExportScene() {
       rna: roleMat("nucleic", C.rna, { roughness: 0.44, emissiveIntensity: 0.06 }),
       tail: roleMat("nucleic", MESSAGE.colors.tail, { roughness: 0.46, emissiveIntensity: 0.04 }),
       capM: roleMat("nucleic", MESSAGE.colors.cap, { roughness: 0.42 }),
+      adaptor: applySoftScatter(applySurfaceFinish(roleMat("protein", MESSAGE.colors.adaptor, { roughness: 0.6 }), finishFor("export: export adaptor", g.adaptor), { name: "export-adaptor" }), SCATTER),
       carrier: applySoftScatter(applySurfaceFinish(roleMat("protein", C.receptor, { roughness: 0.56 }), finishFor("export: export receptor", g.carrier), { name: "export-receptor" }), SCATTER),
     }),
     [g],
@@ -474,6 +551,7 @@ export function ExportScene() {
   useHighlight("ex.envelope", [m.membraneCore, m.membrane, m.cutCore, m.cut], 0.35)
   useHighlight("ex.pore", [m.ring, m.fg], 0.4)
   useHighlight("ex.mrna", [m.rna, m.tail, m.capM], 0.5, 0.06)
+  useHighlight("ex.adaptor", [m.adaptor], 0.5)
   useHighlight("ex.receptor", [m.carrier], 0.5)
 
   useEffect(() => {
@@ -487,8 +565,10 @@ export function ExportScene() {
   const tailLinkRef = useRef<THREE.InstancedMesh>(null)
   const capRef = useRef<THREE.Group>(null)
   const capLinkRef = useRef<THREE.Mesh>(null)
+  const adaptorRefs = useRef<(THREE.Mesh | null)[]>([])
   const carrierRefs = useRef<(THREE.Mesh | null)[]>([])
   const rnaAnchor = useRef<THREE.Object3D | null>(null)
+  const adAnchor = useRef<THREE.Object3D | null>(null)
   const recAnchor = useRef<THREE.Object3D | null>(null)
   const capAnchor = useRef<THREE.Object3D | null>(null)
   const envUpperRef = useRef<THREE.Mesh>(null)
@@ -582,17 +662,25 @@ export function ExportScene() {
       }
     }
 
-    // Export receptors ride with the mRNA through the channel and let go on the cytoplasmic side.
+    // Export adaptors (TREX/AlyRef) cradle the mRNA and bridge it to the rose export receptors (NXF1:NXT1)
+    // through the pore channel; on the cytoplasmic side, receptors release first and adaptors remodel right behind them.
     CARRIERS.forEach((bi, k) => {
-      const c = carrierRefs.current[k]
-      if (!c) return
-      // Release is read from the shared model (same value the captions use). Departure starts from the
-      // exact last bound pose (same bead, same ambient offset): no jump. Released receptors stay in view.
       const d = exportRelease(p, k)
-      carrierPoseOn(g, k, head, d, amb, c.position)
-      c.visible = d > 0 || positions[bi].y > -40
-      c.scale.setScalar(carrierScale(d))
-      c.rotation.set(k * 1.3 + amb * 0.2, k * 0.7 + d * 1.2, 0)
+      const ad = adaptorRefs.current[k]
+      if (ad) {
+        const dAd = adaptorPoseOn(g, k, head, d, amb, ad.position, Q)
+        ad.visible = dAd > 0 || positions[bi].y > -40
+        ad.scale.setScalar(carrierScale(dAd))
+        ad.quaternion.setFromUnitVectors(_posX, Q)
+      }
+      const c = carrierRefs.current[k]
+      if (c) {
+        carrierPoseOn(g, k, head, d, amb, c.position, Q)
+        c.visible = d > 0 || positions[bi].y > -40
+        c.scale.setScalar(carrierScale(d))
+        c.quaternion.setFromUnitVectors(_posX, Q)
+        if (d > 0) c.rotateY(d * 1.1)
+      }
     })
 
     const ra = rnaAnchor.current
@@ -600,6 +688,12 @@ export function ExportScene() {
       const q = positions[9]
       ra.visible = q.y > -40
       ra.position.set(q.x, q.y + 0.24, q.z)
+    }
+    const aa = adAnchor.current
+    const a0 = adaptorRefs.current[1]
+    if (aa && a0) {
+      aa.visible = a0.visible
+      aa.position.copy(a0.position).add(P.set(0, 0.24, 0))
     }
     const rc = recAnchor.current
     const c0 = carrierRefs.current[1]
@@ -649,6 +743,18 @@ export function ExportScene() {
         </group>
         <mesh ref={capLinkRef} geometry={g.link} material={m.capM} visible={false} />
       </group>
+      <group {...h("ex.adaptor")}>
+        {CARRIERS.map((_, k) => (
+          <mesh
+            key={k}
+            ref={(el) => {
+              adaptorRefs.current[k] = el
+            }}
+            geometry={g.adaptor}
+            material={m.adaptor}
+          />
+        ))}
+      </group>
       <group {...h("ex.receptor")}>
         {CARRIERS.map((_, k) => (
           <mesh
@@ -665,6 +771,7 @@ export function ExportScene() {
       <object3D ref={anchorRef("ex.envelope")} position={[-2.6, 0.05, -1.45]} />
       <object3D ref={anchorRef("ex.pore")} position={[-0.8, 0.8, -0.75]} />
       <object3D ref={(o: THREE.Object3D | null) => { rnaAnchor.current = o; anchorRef("ex.mrna")(o) }} />
+      <object3D ref={(o: THREE.Object3D | null) => { adAnchor.current = o; anchorRef("ex.adaptor")(o) }} />
       <object3D ref={(o: THREE.Object3D | null) => { recAnchor.current = o; anchorRef("ex.receptor")(o) }} />
       <object3D ref={(o: THREE.Object3D | null) => { capAnchor.current = o; anchorRef("ex.cap")(o) }} />
     </group>
