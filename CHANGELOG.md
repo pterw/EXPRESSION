@@ -1,0 +1,16 @@
+# Changelog
+
+This file tracks changes to EXPRESSION.
+
+## [Unreleased]
+
+### Added
+
+- An interactive five-chapter journey from gene to protein, with procedural 3D scenes, guided playback, and an illustrated fallback.
+- Contributor guidance, a review agent, issue forms, and pull request checks for the workspace.
+- A repository wordmark and MIT license.
+
+### Changed
+
+- Static builds can run from a clean checkout.
+- The README explains the lesson, its visual design, and how to run and verify the app.

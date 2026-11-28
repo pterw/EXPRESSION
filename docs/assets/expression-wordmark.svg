@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="672" height="152" viewBox="0 0 672 152">
+  <title>EXPRESSION</title>
+  <defs>
+    <linearGradient id="matte" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#14232C"/>
+      <stop offset="1" stop-color="#0B1219"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#43616B"/>
+      <stop offset="1" stop-color="#222F38"/>
+    </linearGradient>
+    <mask id="strand-gap" maskUnits="userSpaceOnUse" x="106" y="31" width="70" height="92">
+      <rect x="106" y="31" width="70" height="92" fill="white"/>
+      <path d="M150 63C145 68 143 72 139 77S133 86 129 91" fill="none" stroke="black" stroke-width="15" stroke-linecap="round"/>
+    </mask>
+  </defs>
+  <rect x="1" y="1" width="670" height="150" rx="16" fill="url(#matte)" stroke="url(#edge)"/>
+  <g fill="none" stroke="#ECF2EE" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M101 48H66V104H101M66 75H94"/>
+    <path d="M179 104V48H198C210 48 217 54 217 64S210 81 198 81H179"/>
+    <path d="M236 104V48H254C267 48 274 54 274 64S267 80 254 80H236M253 80L275 104"/>
+    <path d="M331 48H296V104H331M296 75H324"/>
+    <path id="letter-s" d="M387 53C381 48 373 46 366 47C355 48 349 54 350 62C351 69 357 72 369 75C382 78 390 82 388 92C386 101 379 105 367 105C359 105 351 102 347 97"/>
+    <use href="#letter-s" transform="translate(57)"/>
+    <path d="M465 48H482M473.5 48V104M465 104H482"/>
+    <path d="M522 47C509 47 501 55 501 69V83C501 97 509 105 522 105S543 97 543 83V69C543 55 535 47 522 47Z"/>
+    <path d="M563 104V48L605 104V48"/>
+  </g>
+  <g fill="none" stroke-width="7.5" stroke-linecap="round">
+    <path d="M120 48C130 56 133 67 141 76S151 95 162 104" stroke="#91CBD5" mask="url(#strand-gap)"/>
+    <path d="M162 48C152 56 148 66 141 75S130 95 120 104" stroke="#E2A955"/>
+  </g>
+</svg>

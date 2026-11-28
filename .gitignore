@@ -4,6 +4,7 @@ dist
 .next
 .turbo
 .vite
+.vercel/
 .env
 .env.*
 !.env.example

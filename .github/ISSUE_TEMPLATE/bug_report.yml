@@ -1,0 +1,22 @@
+name: Bug report
+description: Report incorrect behavior in EXPRESSION or a problem running the app.
+body:
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Include the chapter, view, and playhead position when they affect the result.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected and actual behavior
+      description: Describe what should happen and what you observed.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment and evidence
+      description: Include relevant browser and device details, build commands, or screenshots.
