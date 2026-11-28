@@ -488,7 +488,7 @@ export function CellScene() {
         <object3D ref={serAnchorRef} position={g.serAnchor} />
       </group>
 
-      {/* Golgi apparatus: curved cis → trans stack, fenestrated trans network and budding vesicles; end slice shows the lumen */}
+      {/* Golgi apparatus: curved cis → trans stack, fenestrated trans network and budding vesicles; shown complete (no end slice) */}
       <group ref={golgiRef} position={G} rotation={G_ROT} scale={GOLGI_SCALE} {...h("cell.golgi")}>
         <mesh geometry={g.golgi} material={m.golgi} />
       </group>

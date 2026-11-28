@@ -18,7 +18,7 @@ import {
 } from "../three/helpers"
 import { MOLECULAR_COLORS as C } from "../three/visuals"
 import { PRESETS } from "../SceneDirector"
-import { buildEnvelope, buildGolgi, GOLGI_CUT_X, mitoInnerMembrane, poreScaffoldGeometry, serNetwork } from "./cellParts"
+import { buildEnvelope, buildGolgi, mitoInnerMembrane, poreScaffoldGeometry, serNetwork } from "./cellParts"
 import { firstHit, geoStats, isDev, logAudit } from "../three/geometryAudit"
 
 type V3 = THREE.Vector3
@@ -26,8 +26,12 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
 
 export const N = V(-0.75, 0.1, -0.55) // nucleus (off-centre)
 export const F = V(1.85, -0.65, 1.15) // featured free ribosome (enlarged for visibility)
-// Golgi: juxtanuclear, on the right-hand side of the nucleus (opposite the ER stack), beside the centrosome.
-export const G = V(1.37, 0.35, -2.05)
+// Golgi: juxtanuclear, on the right-hand side of the nucleus just past the rough-ER wrap, beside the
+// centrosome. Same bearing from the nucleus as before (so the stack's orientation is unchanged) but pulled
+// in to ≈ 2.3 from the nuclear centre: the cis face now sits ≈ 0.4 off the envelope (was ≈ 0.8), the
+// tight juxtanuclear position seen in cells, with ER → Golgi carriers in the gap.
+// Previous position (rollback): V(1.37, 0.35, -2.05).
+export const G = V(1.12, 0.32, -1.87)
 export const CENT = V(0.55, 1.35, -1.45) // centrosome (between nucleus and Golgi, as in cells)
 export const MEM: [number, number, number] = [4.1, 3.0, 3.7]
 export const TSEG = 120
@@ -1030,11 +1034,9 @@ export function buildCell() {
     blobGeometry({ detail: 2, scale: [0.8, 0.44, 0.66], amp: 0.16, freq: 2.6, seed: 72, cavity: 1.6 }).translate(0.05, -0.5, 0.04),
   ])!
 
-  // Per-pixel Golgi end slice (world space) exposes the lumen; the ER reveal is a scooped window (erCutMaterial).
-  const gx = V(1, 0, 0).applyQuaternion(G_QUAT)
-  const golgiClip = [
-    new THREE.Plane().setFromNormalAndCoplanarPoint(gx.clone().negate(), G.clone().addScaledVector(gx, GOLGI_CUT_X * GOLGI_SCALE)),
-  ]
+  // The Golgi stack is shown complete (no end slice); the ER reveal is a scooped window (erCutMaterial).
+  // Rollback: restore the plane at local x = GOLGI_CUT_X (cellParts.ts) to bring back the lumen end cut.
+  const golgiClip: THREE.Plane[] = []
 
   // ---- diagnostics (dev only)
   if (isDev()) {
