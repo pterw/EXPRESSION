@@ -22,11 +22,12 @@ const X0 = (-(BP - 1) * SP) / 2
 const EX0 = -2.6
 const EX1 = 2.6
 const MAXR = 36
+// Incoming NTPs approach cleanly through the open front-right downstream funnel (never penetrating the lower jaw).
 const NUC_OFFSETS = [
-  new THREE.Vector3(0.9, -1.3, 1.1),
-  new THREE.Vector3(1.4, -0.6, 1.3),
-  new THREE.Vector3(0.5, -1.6, 0.6),
-  new THREE.Vector3(1.2, -1.1, -0.4),
+  new THREE.Vector3(1.25, -0.32, 0.96),
+  new THREE.Vector3(1.62, 0.08, 1.12),
+  new THREE.Vector3(0.98, -0.44, 1.24),
+  new THREE.Vector3(1.48, -0.14, 0.68),
 ]
 const D2 = new THREE.Vector3(-0.82, 0.36, 0.22).normalize()
 
@@ -53,7 +54,7 @@ const DOMAINS: { pos: [number, number, number]; from: [number, number, number] }
   { pos: [-0.1, -1.3, 0.12], from: [0, -2.8, 0.6] }, // jaw
   { pos: [1.2, 1.3, -0.9], from: [2.4, 2.4, -0.6] }, // stalk
   { pos: [-1.1, 1.15, -0.55], from: [-2.6, 2.2, -0.2] }, // upper lobe
-  { pos: [0.15, 0.4, 1.2], from: [0.2, 1.4, 3.2] }, // clamp (closes last)
+  { pos: [0.15, 0.24, 0.94], from: [0.2, 1.4, 3.2] }, // clamp (closes last, anchored into jaw & upper core)
 ]
 const domainIn = (k: number, p: number) => easeOut(seg(p, k * 0.018, 0.05 + k * 0.018))
 
@@ -407,12 +408,20 @@ const DOMAIN_BLOBS: BlobOptions[] = [
   { detail: 8, scale: [0.55, 0.5, 0.55], amp: 0.16, freq: 2.5, seed: 15, cavity: 1.6 },
   {
     detail: 12,
-    scale: [1.3, 1.0, 0.48],
-    amp: 0.13,
+    scale: [1.32, 1.06, 0.56],
+    amp: 0.12,
     freq: 2.1,
     seed: 13,
     cavity: 1.7,
-    shape: (n) => (1 - 0.12 * smoothstep(0.3, 0.9, -n.z)) * crease(n),
+    // Sculpt posterior-bottom jaw hinge and upper-back arch so the front clamp physically embraces
+    // Pol II's core and jaw from top-down and underside views while leaving the DNA/RNA channel open.
+    shape: (n) => {
+      const back = smoothstep(0.05, 0.8, -n.z)
+      const jawBridge = back * smoothstep(0.25, 0.85, -n.y) * (1 - smoothstep(0.45, 0.92, Math.abs(n.x)))
+      const topArch = back * smoothstep(0.35, 0.88, n.y) * (1 - smoothstep(0.5, 0.92, Math.abs(n.x)))
+      const cleftHollow = back * (1 - smoothstep(0.18, 0.55, Math.abs(n.y)))
+      return (1 - 0.16 * cleftHollow + 0.48 * jawBridge + 0.42 * topArch) * crease(n)
+    },
   },
 ]
 
@@ -747,9 +756,10 @@ export function TranscriptionScene() {
     }
     // Reveal fades only the front clamp domain; the core and jaw stay solid.
     fadeMaterial(m.clamp, s.views[IDX] === "b" ? 0.08 : 1, dt, s.reducedMotion || isCaptureStill())
-    // Weight AO mask by the clamp's opacity so the 8%-opaque Reveal clamp keeps cleft contact shading.
+    // Weight AO mask by the clamp's opacity (1.0 in Overview so behind-clamp DNA AO never bleeds onto the solid clamp;
+    // 0.08 in Reveal so the open cleft retains full contact shading).
     const clampEl = domainRefs.current[4]
-    if (clampEl) clampEl.userData.aoMaskWeight = m.clamp.opacity < 0.99 ? m.clamp.opacity : 0
+    if (clampEl) clampEl.userData.aoMaskWeight = m.clamp.opacity
 
     // RNA: grows at its 3′ end in the active site; the earlier product exits. From cleavage on, the
     // product is a pure function of the release fraction: the frozen cleavage pose eases to a free pose

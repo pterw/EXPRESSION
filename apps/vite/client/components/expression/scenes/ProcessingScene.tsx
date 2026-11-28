@@ -5,7 +5,7 @@ import { anchorRef } from "../labels"
 import { store, useXState } from "../store"
 import { seg } from "../timeline"
 import { MESSAGE, PR, processingPhase } from "../message"
-import { blobGeometry, cylinderMatrix, disposeResources, hotspotHandlers, mat, noRaycast, roleMat, sphereMatrix, useHighlight } from "../three/helpers"
+import { blobGeometry, cylinderMatrix, disposeResources, hotspotHandlers, mat, noRaycast, roleMat, smoothstep, sphereMatrix, useHighlight } from "../three/helpers"
 import { MOLECULAR_COLORS as C } from "../three/visuals"
 import { applySurfaceFinish, finishFor } from "../three/surfaceFinish"
 import { applySoftScatter, SCATTER } from "../three/softScatter"
@@ -89,7 +89,16 @@ export function ProcessingScene() {
       pap: blobGeometry({ detail: 7, scale: [0.3, 0.24, 0.26], amp: 0.14, freq: 2.4, seed: 49 }),
       u1: blobGeometry({ detail: 8, scale: [0.3, 0.26, 0.28], amp: 0.14, freq: 2.4, seed: 51 }),
       u2: blobGeometry({ detail: 8, scale: [0.34, 0.28, 0.3], amp: 0.14, freq: 2.4, seed: 52 }),
-      body: blobGeometry({ detail: 10, scale: [1.0, 0.74, 0.4], amp: 0.13, freq: 2, seed: 53 }),
+      // Spliceosome body: sculpted concave front pocket that cradles U2 snRNP and the catalytic intron lariat.
+      body: blobGeometry({
+        detail: 10,
+        scale: [1.04, 0.78, 0.48],
+        amp: 0.13,
+        freq: 2,
+        seed: 53,
+        cavity: 1.4,
+        shape: (n) => 1 - 0.22 * smoothstep(0.15, 0.85, n.z) * (1 - smoothstep(0.28, 0.82, Math.abs(n.y))),
+      }),
     }),
     [],
   )
@@ -109,8 +118,8 @@ export function ProcessingScene() {
       // U1 (5′ site) and U2 (branch point) in their own colours, distinct from the body and the intron.
       u1: applySoftScatter(applySurfaceFinish(roleMat("protein", C.u1, { roughness: 0.56, transparent: true, opacity: 0 }), finishFor("processing: U1 snRNP", g.u1), { name: "pr-u1" }), SCATTER),
       u2: applySoftScatter(applySurfaceFinish(roleMat("protein", C.u2, { roughness: 0.56, transparent: true, opacity: 0 }), finishFor("processing: U2 snRNP", g.u2), { name: "pr-u2" }), SCATTER),
-      // Task 04: spliceosome body takes the machinery finish (alpha / depth policy untouched).
-      splBody: applySoftScatter(applySurfaceFinish(roleMat("protein", C.machineryAlt, { roughness: 0.62, transparent: true, opacity: 0, depthWrite: false }), finishFor("spliceosome body", g.body), { name: "spliceosome-body" }), SCATTER),
+      // Task 04: spliceosome body takes the machinery finish + cavity shading on its front pocket (alpha / depth policy untouched).
+      splBody: applySoftScatter(applySurfaceFinish(roleMat("protein", C.machineryAlt, { roughness: 0.62, vertexColors: true, transparent: true, opacity: 0, depthWrite: false }), finishFor("spliceosome body", g.body), { name: "spliceosome-body" }), SCATTER),
       flash: catalyticGlowMaterial(),
     }),
     [g],
@@ -244,7 +253,7 @@ export function ProcessingScene() {
       lift(P, ph.depart)
       beads[j].copy(P)
       const sc = isMarker(j) || gone ? 0 : j % 2 === 0 ? 0.088 : 0.07
-      ;(j % 2 === 0 ? it : it2).setMatrixAt(j >> 1, sc > 0 ? sphereMatrix(P, sc, M) : Z)
+        ; (j % 2 === 0 ? it : it2).setMatrixAt(j >> 1, sc > 0 ? sphereMatrix(P, sc, M) : Z)
     }
     it.instanceMatrix.needsUpdate = true
     it2.instanceMatrix.needsUpdate = true
@@ -299,8 +308,8 @@ export function ProcessingScene() {
     }
     const body = bodyRef.current
     if (body) {
-      // Keep the assembled spliceosome cradle behind U1/U2 and the RNA plane (tracking actual loop Z).
-      body.position.set(Cc.x, Cc.y - 0.05 - Rl * 0.4 * (1 - ph.swing), 0.2 * ph.swing - 1.16)
+      // Cradle U2 snugly inside the spliceosome's front pocket while keeping clean clearance behind the RNA plane.
+      body.position.set(Cc.x, Cc.y - 0.05 - Rl * 0.4 * (1 - ph.swing), 0.2 * ph.swing - 0.84)
       lift(body.position, ph.depart)
       body.scale.setScalar(Math.max(0.001, ph.body * (1 + 0.08 * ph.activate)))
       body.rotation.set(0, 0, 0.22 * seg(p, 0.24, 0.31))
@@ -352,20 +361,20 @@ export function ProcessingScene() {
       pap.scale.setScalar(Math.max(0.001, 0.5 + 0.5 * ph.pap))
     }
 
-    // Export: adaptors load first, then the rose export receptors dock beside them.
+    // Export: adaptors dock cleanly tangent onto mRNA exon beads; rose export receptors dock directly onto their adaptors.
     REC_BEADS.forEach((_, n) => {
       const ad = adRefs.current[n]
       if (ad) {
         const a = ph.adaptor(n)
         ad.visible = a > 0.01
-        ad.position.copy(rp[n]).add(L.set(-0.15, 0.12, 0.16)).add(P.set(-0.3 * (1 - a), 1.0 * (1 - a), 0.7 * (1 - a)))
+        ad.position.copy(rp[n]).add(L.set(-0.04, 0.14, 0.18)).add(P.set(-0.3 * (1 - a), 1.0 * (1 - a), 0.7 * (1 - a)))
         ad.scale.setScalar(Math.max(0.001, 0.5 + 0.5 * a))
       }
       const rm = recRefs.current[n]
       if (rm) {
         const b = ph.receptor(n)
         rm.visible = b > 0.01
-        rm.position.copy(rp[n]).add(L.set(0.16, 0.09, 0.24)).add(P.set((n - 1) * 0.5 * (1 - b), 1.3 * (1 - b), 0.9 * (1 - b)))
+        rm.position.copy(rp[n]).add(L.set(0.09, 0.2, 0.38)).add(P.set((n - 1) * 0.5 * (1 - b), 1.3 * (1 - b), 0.9 * (1 - b)))
         rm.scale.setScalar(Math.max(0.001, 0.45 + 0.55 * b))
         rm.rotation.set(n * 1.3 + amb * 0.15, n * 0.7, 0)
       }
