@@ -296,8 +296,11 @@ export function CellScene() {
     const s = store.get()
     // Cutaway ↔ Whole crossfade: one eased mix (0 = cutaway, 1 = translucent whole) drives both shells'
     // opacity, so switching views dissolves one into the other instead of popping. Snaps off-chapter
-    // and under reduced motion. During the blend the cutaway stops writing depth (no z-fight with the
-    // coincident whole shell); at rest both are exactly as before.
+    // and under reduced motion. During the blend the cutaway keeps writing depth (so its leaflets never
+    // re-sort against each other, which flickered) and is drawn AFTER the depth-free whole shell in a
+    // fixed order (inner leaflet, then outer + rim). The coincident whole shell therefore never
+    // z-fights, and nothing transparent is drawn behind the fading cutaway afterwards (no dark holes at
+    // the cut lip or over the nucleus). At rest render order is reset to 0, exactly as before.
     {
       const target = s.views[IDX] === "b" ? 1 : 0
       const cur = viewMix.current
@@ -307,10 +310,11 @@ export function CellScene() {
       if (cutRef.current) cutRef.current.visible = t < 0.999
       if (wholeRef.current) wholeRef.current.visible = t > 0.001
       const blending = t > 0.001 && t < 0.999
-      for (const mm of [m.memOuter, m.memRim, m.memInner]) {
-        mm.opacity = 1 - t
-        mm.depthWrite = !blending
-      }
+      for (const mm of [m.memOuter, m.memRim, m.memInner]) mm.opacity = 1 - t
+      cutRef.current?.children.forEach((o) => {
+        const mesh = o as THREE.Mesh
+        o.renderOrder = blending ? (mesh.material === m.memInner ? 3 : 4) : 0
+      })
       m.memWhole.opacity = WHOLE_OPACITY * t
     }
     if (s.chapter !== IDX) return
