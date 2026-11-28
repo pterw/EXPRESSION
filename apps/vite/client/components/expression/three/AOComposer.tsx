@@ -62,6 +62,56 @@ function excludedFromGBuffer(o: THREE.Object3D) {
   )
 }
 
+/**
+ * Surfaces that must never receive AO (Global and Translation): every visible colour-writing
+ * translucent mesh — cell shell (nearFade), Whole-view shell, vesicles, Reveal front, fading tRNAs /
+ * subunits / release factor, clamp and intron fades, halos. Opt in more with userData.aoSkip.
+ */
+function skipsAO(o: THREE.Object3D) {
+  if ((o.userData as { aoSkip?: boolean }).aoSkip) return true
+  const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined
+  if (!m) return false
+  const list = Array.isArray(m) ? m : [m]
+  return list.some((x) => x.transparent && hasColour(x) && x.opacity > 0.01)
+}
+
+/** GTAO blend with a protection mask: final = mix(1, ao, intensity · (1 − mask)). Same blend state as r170. */
+function maskedBlendMaterial() {
+  return new THREE.ShaderMaterial({
+    uniforms: { tAO: { value: null }, tMask: { value: null }, intensity: { value: 0 } },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D tAO;
+      uniform sampler2D tMask;
+      uniform float intensity;
+      varying vec2 vUv;
+      void main() {
+        vec4 texel = texture2D(tAO, vUv);
+        float keep = 1.0 - clamp(texture2D(tMask, vUv).r, 0.0, 1.0);
+        gl_FragColor = vec4(mix(vec3(1.0), texel.rgb, intensity * keep), texel.a);
+      }`,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.DstColorFactor,
+    blendDst: THREE.ZeroFactor,
+    blendEquation: THREE.AddEquation,
+    blendSrcAlpha: THREE.DstAlphaFactor,
+    blendDstAlpha: THREE.ZeroFactor,
+    blendEquationAlpha: THREE.AddEquation,
+  })
+}
+
+type GtaoInternals = {
+  depthTexture: THREE.DepthTexture
+  pdRenderTarget: THREE.WebGLRenderTarget
+  copyMaterial: THREE.ShaderMaterial
+  renderPass: (r: THREE.WebGLRenderer, m: THREE.Material, t: THREE.WebGLRenderTarget | null, c?: number, a?: number) => void
+}
+
 /** True when a visible, colour-writing translucent surface is on stage (AO would darken it). */
 function translucentOnStage(scene: THREE.Scene) {
   let found = false
@@ -87,7 +137,24 @@ function targetBlend(scene: THREE.Scene) {
   return 0
 }
 
-type Bundle = { composer: EffectComposer; gtao: GTAOPass; output: OutputPass; rt: THREE.WebGLRenderTarget }
+type Bundle = {
+  composer: EffectComposer
+  gtao: GTAOPass
+  output: OutputPass
+  rt: THREE.WebGLRenderTarget
+  maskRT: THREE.WebGLRenderTarget
+  maskMat: THREE.MeshBasicMaterial
+  blendMat: THREE.ShaderMaterial
+}
+
+/** maskRT shares the G-buffer depth; detach before any resize / dispose so the shared texture survives. */
+function sizeMask(b: Bundle, w: number, h: number) {
+  const depth = (b.gtao as unknown as GtaoInternals).depthTexture
+  b.maskRT.depthTexture = null
+  b.maskRT.dispose() // the G-buffer depth is reallocated on resize: rebuild this framebuffer lazily
+  b.maskRT.setSize(w, h)
+  b.maskRT.depthTexture = depth
+}
 
 export function AOComposer() {
   const gl = useThree((s) => s.gl)
@@ -107,7 +174,10 @@ export function AOComposer() {
     b.composer.setPixelRatio(d)
     b.composer.setSize(w, h) // also resizes every pass to the full buffer…
     // …then bound the AO cost: G-buffer + AO at half the drawing-buffer resolution. DPR untouched.
-    b.gtao.setSize(Math.max(1, Math.round(w * d * AO_RES)), Math.max(1, Math.round(h * d * AO_RES)))
+    const aw = Math.max(1, Math.round(w * d * AO_RES))
+    const ah = Math.max(1, Math.round(h * d * AO_RES))
+    b.gtao.setSize(aw, ah)
+    sizeMask(b, aw, ah)
   }
 
   useEffect(() => {
@@ -140,20 +210,66 @@ export function AOComposer() {
           if ((o as THREE.Points).isPoints || (o as THREE.Line).isLine || excludedFromGBuffer(o)) o.visible = false
         })
       }
-      const baseRender = gtao.render.bind(gtao)
-      gtao.render = ((...args: Parameters<GTAOPass["render"]>) => {
+      const P = gtao as unknown as GtaoInternals
+      // Compute AO + denoise only; output (copy + masked blend) is done below.
+      gtao.output = (GTAOPass as unknown as { OUTPUT?: { Off?: number } }).OUTPUT?.Off ?? -1
+      // Protection mask at AO resolution, depth-tested against the opaque G-buffer depth (shared), so
+      // translucent surfaces hidden behind opaque parts do not cancel the AO on those parts.
+      const maskRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.UnsignedByteType, depthBuffer: true })
+      const maskMat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, toneMapped: false, depthTest: true, depthWrite: false, side: THREE.DoubleSide })
+      const blendMat = maskedBlendMaterial()
+      const maskVis = new Map<THREE.Object3D, boolean>()
+      const clear = new THREE.Color()
+      const renderMask = (renderer: THREE.WebGLRenderer) => {
+        const clearAlpha = renderer.getClearAlpha()
+        const autoClear = renderer.autoClear
+        renderer.getClearColor(clear)
+        // Hide only drawables that are not protected (groups untouched, so hierarchy visibility holds).
+        scene.traverse((o) => {
+          const drawable = (o as THREE.Mesh).isMesh || (o as THREE.Points).isPoints || (o as THREE.Line).isLine || (o as THREE.Sprite).isSprite
+          if (!drawable) return
+          maskVis.set(o, o.visible)
+          if (!(o as THREE.Mesh).isMesh || !skipsAO(o)) o.visible = false
+        })
         try {
-          baseRender(...args)
+          renderer.setRenderTarget(maskRT)
+          renderer.autoClear = false
+          renderer.setClearColor(0x000000, 0)
+          renderer.clear(true, false, false) // colour only: keep the shared opaque depth
+          scene.overrideMaterial = maskMat
+          renderer.render(scene, camera)
+        } finally {
+          scene.overrideMaterial = null
+          maskVis.forEach((v, o) => {
+            o.visible = v
+          })
+          maskVis.clear()
+          renderer.autoClear = autoClear
+          renderer.setClearColor(clear, clearAlpha)
+        }
+      }
+      const baseRender = gtao.render.bind(gtao)
+      gtao.render = ((renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget, dt?: number, maskActive?: boolean) => {
+        try {
+          ;(baseRender as (...a: unknown[]) => void)(renderer, writeBuffer, readBuffer, dt, maskActive)
         } finally {
           // Only non-empty if the G-buffer render threw before restoreVisibility ran.
           if (cache.size) gtao.restoreVisibility()
           scene.overrideMaterial = null
         }
-      }) as GTAOPass["render"]
+        renderMask(renderer)
+        P.copyMaterial.uniforms.tDiffuse.value = readBuffer.texture
+        P.copyMaterial.blending = THREE.NoBlending
+        P.renderPass(renderer, P.copyMaterial, writeBuffer)
+        blendMat.uniforms.tAO.value = P.pdRenderTarget.texture
+        blendMat.uniforms.tMask.value = maskRT.texture
+        blendMat.uniforms.intensity.value = gtao.blendIntensity
+        P.renderPass(renderer, blendMat, writeBuffer)
+      }) as unknown as GTAOPass["render"]
       composer.addPass(gtao)
       const output = new OutputPass()
       composer.addPass(output)
-      b = { composer, gtao, output, rt }
+      b = { composer, gtao, output, rt, maskRT, maskMat, blendMat }
       applySize(b)
       ref.current = b
     } catch (e) {
@@ -170,6 +286,10 @@ export function AOComposer() {
       extra.gtaoMaterial?.dispose()
       extra.blendMaterial?.dispose()
       b.output.dispose()
+      b.maskRT.depthTexture = null // shared with the G-buffer: GTAOPass disposes it
+      b.maskRT.dispose()
+      b.maskMat.dispose()
+      b.blendMat.dispose()
       b.composer.dispose()
       b.rt.dispose()
     }
