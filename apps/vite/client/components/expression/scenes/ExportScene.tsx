@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react"
 import { useFrame } from "@react-three/fiber"
 import * as THREE from "three"
 import { anchorRef } from "../labels"
@@ -42,9 +42,9 @@ function boundPoseOn(g: Path & { sPore: number }, i: number, sArc: number, a: nu
 function carrierPoseOn(g: Path & { sPore: number }, k: number, head: number, d: number, a: number, out: THREE.Vector3) {
   const bi = CARRIERS[k]
   boundPoseOn(g, bi, d <= 0 ? head - bi * BSP : g.sPore + RELEASE_AFTER, a, out)
-  out.x += 0.17 + d * (0.32 + 0.1 * k)
-  out.y += 0.04 + d * (0.42 - 0.08 * k)
-  out.z += 0.1 + d * (k - 1) * 0.3
+  out.x += 0.17 + d * (0.38 + 0.14 * k)
+  out.y += 0.04 + d * (0.72 - 0.06 * k)
+  out.z += 0.1 + d * (k - 1) * 0.24
   return out
 }
 const carrierScale = (d: number) => 1 - 0.22 * d
@@ -91,26 +91,26 @@ function radialFade<T extends THREE.Material>(material: T, mode: "lathe" | "cap"
 function envelopeMidParts() {
   const rc = PORE_R + MEM_Y
   const upperBand: THREE.Vector2[] = []
-  for (let i = 0; i <= 20; i++) {
-    const r = lerp(R_MAX, FADE_R0, i / 20)
+  for (let i = 0; i <= 14; i++) {
+    const r = lerp(R_MAX, FADE_R0, i / 14)
     upperBand.push(new THREE.Vector2(r, MEM_Y + curv(r)))
   }
   const core: THREE.Vector2[] = []
-  for (let i = 0; i <= 24; i++) {
-    const r = lerp(FADE_R0, rc, i / 24)
+  for (let i = 0; i <= 16; i++) {
+    const r = lerp(FADE_R0, rc, i / 16)
     core.push(new THREE.Vector2(r, MEM_Y + curv(r)))
   }
-  for (let i = 1; i < 24; i++) {
-    const a = Math.PI / 2 + (Math.PI * i) / 24
+  for (let i = 1; i < 16; i++) {
+    const a = Math.PI / 2 + (Math.PI * i) / 16
     core.push(new THREE.Vector2(rc + MEM_Y * Math.cos(a), curv(rc) + MEM_Y * Math.sin(a)))
   }
-  for (let i = 0; i <= 24; i++) {
-    const r = lerp(rc, FADE_R0, i / 24)
+  for (let i = 0; i <= 16; i++) {
+    const r = lerp(rc, FADE_R0, i / 16)
     core.push(new THREE.Vector2(r, -MEM_Y + curv(r)))
   }
   const lowerBand: THREE.Vector2[] = []
-  for (let i = 0; i <= 20; i++) {
-    const r = lerp(FADE_R0, R_MAX, i / 20)
+  for (let i = 0; i <= 14; i++) {
+    const r = lerp(FADE_R0, R_MAX, i / 14)
     lowerBand.push(new THREE.Vector2(r, -MEM_Y + curv(r)))
   }
   const full = [...upperBand, ...core.slice(1), ...lowerBand.slice(1)]
@@ -258,7 +258,7 @@ export function ExportScene() {
 
     const midParts = envelopeMidParts()
     const profile = envelopeProfile(midParts.full)
-    const envelope = new THREE.LatheGeometry(profile, 160, PHI_START, PHI_LEN)
+    const envelope = new THREE.LatheGeometry(profile, 96, PHI_START, PHI_LEN)
     envelope.computeVertexNormals()
     // Geometrically partition the lathe at the exact FADE_R0 vertex ring into 3 disjoint index sets
     // sharing the same vertex/normal buffer: opaque core (r <= FADE_R0), plus upper and lower fading
@@ -295,20 +295,22 @@ export function ExportScene() {
       new THREE.ShapeGeometry(new THREE.Shape(envelopeProfile(midParts.lowerBand)), 4),
     ])
 
-    // Central transport barrier: a loose mesh of thin, disordered fibres filling the channel.
+    // Central transport barrier: a loose mesh of thin, disordered fibres filling the channel (merged into 1 draw call).
     const r = rng(404)
-    const fg = Array.from({ length: 20 }, () => {
-      const a0 = r() * Math.PI * 2
-      const a1 = a0 + Math.PI * (0.6 + r() * 0.8)
-      const y0 = (r() - 0.5) * 0.6
-      const y1 = (r() - 0.5) * 0.6
-      const pts = [
-        new THREE.Vector3(Math.cos(a0) * 0.72, y0, Math.sin(a0) * 0.72),
-        new THREE.Vector3((r() - 0.5) * 0.5, (y0 + y1) / 2 + (r() - 0.5) * 0.2, (r() - 0.5) * 0.5),
-        new THREE.Vector3(Math.cos(a1) * 0.72, y1, Math.sin(a1) * 0.72),
-      ]
-      return tube(pts, 0.014, 20, 5)
-    })
+    const fg = mergeAndDispose(
+      Array.from({ length: 20 }, () => {
+        const a0 = r() * Math.PI * 2
+        const a1 = a0 + Math.PI * (0.6 + r() * 0.8)
+        const y0 = (r() - 0.5) * 0.6
+        const y1 = (r() - 0.5) * 0.6
+        const pts = [
+          new THREE.Vector3(Math.cos(a0) * 0.72, y0, Math.sin(a0) * 0.72),
+          new THREE.Vector3((r() - 0.5) * 0.5, (y0 + y1) / 2 + (r() - 0.5) * 0.2, (r() - 0.5) * 0.5),
+          new THREE.Vector3(Math.cos(a1) * 0.72, y1, Math.sin(a1) * 0.72),
+        ]
+        return tube(pts, 0.014, 18, 5)
+      }),
+    )
 
     return {
       curve,
@@ -327,22 +329,23 @@ export function ExportScene() {
       cytoRing: blobGeometry({ detail: 8, scale: [0.3, 0.16, 0.36], amp: 0.14, freq: 2.4, seed: 31 }),
       nucRing: blobGeometry({ detail: 8, scale: [0.28, 0.15, 0.34], amp: 0.14, freq: 2.4, seed: 32 }),
       spoke: blobGeometry({ detail: 8, scale: [0.15, 0.34, 0.3], amp: 0.12, freq: 2.6, seed: 33 }),
+      // Flared cytoplasmic filaments open the vestibule so emerging mRNA and released receptors stay well clear.
       filament: tube(
         [
-          new THREE.Vector3(1.08, 0.5, 0),
-          new THREE.Vector3(1.2, 0.95, 0.12),
-          new THREE.Vector3(1.1, 1.45, 0.3),
-          new THREE.Vector3(1.32, 1.9, 0.24),
-          new THREE.Vector3(1.62, 2.25, 0.08),
+          new THREE.Vector3(1.1, 0.5, 0),
+          new THREE.Vector3(1.28, 0.96, 0.12),
+          new THREE.Vector3(1.38, 1.46, 0.24),
+          new THREE.Vector3(1.58, 1.9, 0.18),
+          new THREE.Vector3(1.86, 2.25, 0.06),
         ],
         0.04,
-        48,
+        36,
         8,
       ),
       basket: tube(
         [new THREE.Vector3(1.06, -0.55, 0), new THREE.Vector3(1.0, -1.05, 0.04), new THREE.Vector3(0.8, -1.5, 0), new THREE.Vector3(0.58, -1.88, 0)],
         0.038,
-        40,
+        32,
         8,
       ),
       // Distal ring wide enough for the mRNA and its bound receptors to pass through the middle.
@@ -407,7 +410,11 @@ export function ExportScene() {
   const tailLinkRef = useRef<THREE.InstancedMesh>(null)
   const capRef = useRef<THREE.Group>(null)
   const carrierRefs = useRef<(THREE.Mesh | null)[]>([])
-  const filamentRefs = useRef<(THREE.Mesh | null)[]>([])
+  const cytoRingRef = useRef<THREE.InstancedMesh>(null)
+  const nucRingRef = useRef<THREE.InstancedMesh>(null)
+  const spokeRef = useRef<THREE.InstancedMesh>(null)
+  const basketRef = useRef<THREE.InstancedMesh>(null)
+  const filamentInstRef = useRef<THREE.InstancedMesh>(null)
   const rnaAnchor = useRef<THREE.Object3D | null>(null)
   const recAnchor = useRef<THREE.Object3D | null>(null)
   const capAnchor = useRef<THREE.Object3D | null>(null)
@@ -419,10 +426,50 @@ export function ExportScene() {
       P: new THREE.Vector3(),
       Q: new THREE.Vector3(),
       M: new THREE.Matrix4(),
+      M2: new THREE.Matrix4(),
+      M3: new THREE.Matrix4(),
       positions: Array.from({ length: NB }, () => new THREE.Vector3()),
     }),
     [],
   )
+
+  // Populate static eightfold NPC ring, spoke, basket, and rest filament instance matrices once.
+  useLayoutEffect(() => {
+    const cy = cytoRingRef.current
+    const nu = nucRingRef.current
+    const sp = spokeRef.current
+    const bk = basketRef.current
+    const fl = filamentInstRef.current
+    if (!cy || !nu || !sp || !bk || !fl) return
+    const modM = new THREE.Matrix4()
+    const locM = new THREE.Matrix4()
+    const outM = new THREE.Matrix4()
+    const pos = new THREE.Vector3()
+    const quat = new THREE.Quaternion()
+    const scl = new THREE.Vector3(1, 1, 1)
+    const eul = new THREE.Euler()
+    for (let k = 0; k < 8; k++) {
+      modM.makeRotationY(-(k * Math.PI) / 4 - 0.2)
+      eul.set(0.15, 0.3, 0)
+      locM.compose(pos.set(1.12, 0.42, 0.05), quat.setFromEuler(eul), scl)
+      cy.setMatrixAt(k, outM.multiplyMatrices(modM, locM))
+
+      eul.set(-0.15, 0.4, 0)
+      locM.compose(pos.set(1.12, -0.5, -0.04), quat.setFromEuler(eul), scl)
+      nu.setMatrixAt(k, outM.multiplyMatrices(modM, locM))
+
+      locM.makeTranslation(0.8, -0.04, 0)
+      sp.setMatrixAt(k, outM.multiplyMatrices(modM, locM))
+
+      bk.setMatrixAt(k, modM)
+      fl.setMatrixAt(k, modM)
+    }
+    cy.instanceMatrix.needsUpdate = true
+    nu.instanceMatrix.needsUpdate = true
+    sp.instanceMatrix.needsUpdate = true
+    bk.instanceMatrix.needsUpdate = true
+    fl.instanceMatrix.needsUpdate = true
+  }, [])
 
   useFrame((state) => {
     const s = store.get()
@@ -507,10 +554,16 @@ export function ExportScene() {
       c.rotation.set(k * 1.3 + amb * 0.2, k * 0.7 + d * 1.2, 0)
     })
 
-    // Cytoplasmic filaments sway very slightly (ambient only).
-    filamentRefs.current.forEach((f, k) => {
-      if (f) f.rotation.z = Math.sin(amb * 0.6 + k * 0.8) * 0.03
-    })
+    // Cytoplasmic filaments sway very slightly (ambient only, single instanced draw call).
+    const fl = filamentInstRef.current
+    if (fl) {
+      for (let k = 0; k < 8; k++) {
+        t.M2.makeRotationY(-(k * Math.PI) / 4 - 0.2)
+        t.M3.makeRotationZ(Math.sin(amb * 0.6 + k * 0.8) * 0.03)
+        fl.setMatrixAt(k, M.multiplyMatrices(t.M2, t.M3))
+      }
+      fl.instanceMatrix.needsUpdate = true
+    }
 
     const ra = rnaAnchor.current
     if (ra) {
@@ -527,15 +580,14 @@ export function ExportScene() {
   })
 
   const h = (id: string) => (visible ? hotspotHandlers(id) : {})
-  const modules = [0, 1, 2, 3, 4, 5, 6, 7]
   const capAngle0 = PHI_START - Math.PI / 2
   const capAngle1 = PHI_START + PHI_LEN - Math.PI / 2
 
   return (
     <group visible={visible}>
-      {/* Slightly warmer cytoplasmic side, cooler nuclear side (both bounded and local). */}
-      <pointLight color="#ffcf8a" intensity={1.3} distance={5} decay={2} position={[0.6, 1.4, 1.2]} />
-      <pointLight color="#9cc7e0" intensity={0.9} distance={5} decay={2} position={[-0.4, -1.6, 1.0]} />
+      {/* Slightly warmer cytoplasmic side, cooler nuclear side — positioned outside the filament ring so no single filament blows out. */}
+      <pointLight color="#ffcf8a" intensity={1.5} distance={7.5} decay={2} position={[1.5, 2.9, 2.6]} />
+      <pointLight color="#9cc7e0" intensity={1.1} distance={6.5} decay={2} position={[-0.6, -2.0, 1.8]} />
 
       {/* Nuclear envelope: two bilayers joined in one continuous lip around the pore; cut faces show the cross-section */}
       <group {...h("ex.envelope")}>
@@ -548,27 +600,15 @@ export function ExportScene() {
         <mesh geometry={g.capBand} material={m.cut} rotation={[0, capAngle1, 0]} />
       </group>
 
-      {/* Nuclear pore complex: eightfold rings on both faces, spoke ring lining the channel, filaments and basket */}
+      {/* Nuclear pore complex: instanced eightfold rings/spokes/filaments/basket + merged FG mesh */}
       <group {...h("ex.pore")}>
-        {modules.map((k) => (
-          <group key={k} rotation={[0, -(k * Math.PI) / 4 - 0.2, 0]}>
-            <mesh geometry={g.cytoRing} material={m.ring} position={[1.12, 0.42, 0.05]} rotation={[0.15, 0.3, 0]} />
-            <mesh geometry={g.nucRing} material={m.ring} position={[1.12, -0.5, -0.04]} rotation={[-0.15, 0.4, 0]} />
-            <mesh geometry={g.spoke} material={m.ring} position={[0.8, -0.04, 0]} />
-            <mesh
-              ref={(el) => {
-                filamentRefs.current[k] = el
-              }}
-              geometry={g.filament}
-              material={m.strand}
-            />
-            <mesh geometry={g.basket} material={m.strand} />
-          </group>
-        ))}
+        <instancedMesh ref={cytoRingRef} args={[g.cytoRing, m.ring, 8]} frustumCulled={false} />
+        <instancedMesh ref={nucRingRef} args={[g.nucRing, m.ring, 8]} frustumCulled={false} />
+        <instancedMesh ref={spokeRef} args={[g.spoke, m.ring, 8]} frustumCulled={false} />
+        <instancedMesh ref={filamentInstRef} args={[g.filament, m.strand, 8]} frustumCulled={false} />
+        <instancedMesh ref={basketRef} args={[g.basket, m.strand, 8]} frustumCulled={false} />
         <mesh geometry={g.basketRing} material={m.strand} position={[0, -1.9, 0]} rotation={[Math.PI / 2, 0, 0]} />
-        {g.fg.map((geo, i) => (
-          <mesh key={i} geometry={geo} material={m.fg} renderOrder={2} />
-        ))}
+        <mesh geometry={g.fg} material={m.fg} renderOrder={2} />
       </group>
       {/* Side labels sit on the geometry, so they stay truthful from any orbit angle. */}
       <object3D ref={anchorRef("ex.nuc")} position={[0.45, -2.1, 0.3]} />
