@@ -635,7 +635,10 @@ export function TranslationScene() {
         B.copy(P)
       }
     }
-    if (lk) lk.instanceMatrix.needsUpdate = true
+    if (lk) {
+      lk.instanceMatrix.needsUpdate = true
+      lk.boundingSphere = null
+    }
     // Poly(A) tail trailing the 3′ end, continuous with the last bead.
     const tb = tailRef.current
     const tlk = tailLinkRef.current
@@ -649,6 +652,7 @@ export function TranslationScene() {
       }
       tb.instanceMatrix.needsUpdate = true
       tlk.instanceMatrix.needsUpdate = true
+      tb.boundingSphere = tlk.boundingSphere = null
     }
     const ca = capAnchor.current
     if (ca && capRef.current) ca.position.copy(capRef.current.position).add(P.set(0, 0.28, 0))
@@ -679,6 +683,7 @@ export function TranslationScene() {
     }
     cod.instanceMatrix.needsUpdate = true
     utr.instanceMatrix.needsUpdate = true
+    cod.boundingSphere = utr.boundingSphere = null
 
     // tRNAs: arrive at A, shift to P and E, then leave.
     let newest = -1
