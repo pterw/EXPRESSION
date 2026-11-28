@@ -200,7 +200,7 @@ export function SceneDirector() {
 
     if (cameraKind === "focus") {
       const t = selected ? resolveTarget(selected, selectedInstance) : undefined
-      if (!t || !t.isVisible()) return
+      if (!t || !(t.canFocus ? t.canFocus() : t.isVisible())) return
       const centre = t.getWorldPosition(new THREE.Vector3())
       const dir = camera.position.clone().sub(c.target).normalize()
       const tanH = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)
