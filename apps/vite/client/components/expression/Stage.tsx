@@ -125,7 +125,7 @@ function CellBackdrop() {
 function EventCaption({ chapter }: { chapter: number }) {
   const caption = useProgress((p) => eventCaption(chapter, p))
   return (
-    <p className="line-clamp-2 max-w-full rounded-md border border-border bg-background px-ds-sm py-ds-xs font-caption text-caption text-foreground sm:line-clamp-none sm:truncate">
+    <p className="w-fit max-w-[min(100%,68ch)] rounded-lg border border-border/60 bg-background/90 px-ds-md py-ds-sm font-body text-[length:clamp(0.875rem,0.83rem+0.2vw,1rem)] font-normal leading-[1.4] text-foreground shadow-md">
       {caption}
     </p>
   )
@@ -206,7 +206,7 @@ export function Stage() {
 
       {/* Top chrome: location + legend (left), view + labels (right). Measured as a reserved band. */}
       <div className="pointer-events-none absolute inset-x-ds-sm top-ds-sm flex flex-wrap items-start justify-between gap-ds-sm sm:inset-x-ds-md sm:top-ds-md" data-reserve="top">
-        <div className="flex min-w-0 max-w-full flex-col gap-ds-xs rounded-lg border border-border bg-background px-ds-sm py-ds-xs">
+        <div className="flex min-w-0 max-w-full flex-col gap-ds-xs rounded-lg border border-border/60 bg-background/90 px-ds-sm py-ds-xs">
           <p className="font-caption text-caption tracking-[0.08em] text-foreground">
             {ch.location.toUpperCase()} <span className="text-muted-foreground">/ {ch.stageViews && live ? ch.stageViews[view === "b" ? 1 : 0] : ch.stageView}</span>
           </p>
@@ -222,7 +222,7 @@ export function Stage() {
         </div>
 
         {live && (
-          <div className="flex flex-wrap justify-end gap-ds-sm">
+          <div className="ml-auto flex flex-wrap justify-end gap-ds-sm">
             {ch.views && (
               <div role="group" aria-label="View" className="pointer-events-auto flex rounded-lg border border-border bg-background p-0.5">
                 <button
@@ -269,13 +269,13 @@ export function Stage() {
       </div>
 
       {/* Bottom chrome: event caption (left), hint + reset (right). */}
-      <div className="pointer-events-none absolute inset-x-ds-sm bottom-ds-sm flex items-end justify-between gap-ds-sm sm:inset-x-ds-md sm:bottom-ds-md" data-reserve="bottom">
-        <div className="min-w-0 flex-1">
+      <div className="pointer-events-none absolute inset-x-ds-sm bottom-ds-sm flex flex-wrap items-end justify-between gap-ds-sm sm:inset-x-ds-md sm:bottom-ds-md" data-reserve="bottom">
+        <div className="min-w-0 flex-1 basis-64">
           <EventCaption chapter={chapter} />
         </div>
         {live && (
-          <div className="flex shrink-0 items-center gap-ds-sm">
-            <p className="hidden rounded-md bg-background px-ds-sm py-ds-xs font-caption text-caption text-muted-foreground xl:block">
+          <div className="ml-auto flex shrink-0 items-center gap-ds-sm">
+            <p className="hidden whitespace-nowrap rounded-md bg-background/80 px-ds-sm py-ds-xs font-caption text-caption text-muted-foreground xl:block">
               Drag to orbit · Scroll or pinch to zoom
             </p>
             <button

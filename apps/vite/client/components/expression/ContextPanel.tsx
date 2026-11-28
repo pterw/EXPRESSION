@@ -9,7 +9,7 @@ function CodonStrip() {
   const aIdx = useProgress(readingCodon)
   const pIdx = useProgress(pSiteCodon)
   return (
-    <details className="rounded-lg border border-border bg-background/40 p-ds-md">
+    <details className="rounded-lg border border-border/50 bg-background/30 p-ds-md">
       <summary className="cursor-pointer font-label text-label font-medium text-foreground">Show codons</summary>
       <p className="mt-ds-sm font-body text-sm text-muted-foreground">
         Illustrative fragment, read 5′→3′ three letters at a time. P holds the growing chain; A receives the next tRNA.
@@ -49,7 +49,7 @@ function SelectedCard({ sel, instance }: { sel: Hotspot; instance: string | null
   const note = instanceNote(sel.id, instance)
 
   return (
-    <div className="flex flex-col gap-ds-sm rounded-lg border border-primary/50 bg-background/50 p-ds-md">
+    <div className="flex flex-col gap-ds-sm rounded-md border-l-2 border-primary/70 bg-background/40 py-ds-sm pl-ds-md pr-ds-xs">
       <div className="flex items-center justify-between gap-ds-sm">
         <h4 className="font-heading text-label font-semibold text-foreground">{sel.name}</h4>
         <button
@@ -111,12 +111,12 @@ export function ContextPanel() {
   useEffect(() => setExpanded(false), [chapter])
 
   return (
-    <aside className="xp-context flex flex-col gap-ds-lg rounded-xl border border-border bg-card/80 p-ds-lg" aria-labelledby="xp-question">
+    <aside className="xp-context flex flex-col gap-ds-lg rounded-xl border border-border/50 bg-card/60 p-ds-lg" aria-labelledby="xp-question">
       <p className="sr-only" aria-live="polite">
         Chapter {chapter + 1} of {CHAPTERS.length}: {ch.name}
       </p>
 
-      <div className="flex items-center justify-between gap-ds-sm border-b border-border pb-ds-sm">
+      <div className="flex items-center justify-between gap-ds-sm border-b border-border/50 pb-ds-sm">
         <p className="font-caption text-caption text-primary">{ch.number} / 05</p>
         <nav aria-label="Location" className="flex min-w-0 items-center gap-ds-xs">
           {chapter > 0 && (
@@ -153,7 +153,7 @@ export function ContextPanel() {
 
       <ol className="flex items-center gap-ds-sm font-caption text-caption" aria-label="From gene to protein">
         <li>
-          <span data-active={dna} className="rounded-md border border-border px-ds-sm py-ds-xs text-muted-foreground data-[active=true]:border-primary data-[active=true]:bg-accent data-[active=true]:text-foreground">
+          <span data-active={dna} className="rounded-md border border-border/50 px-ds-sm py-ds-xs text-muted-foreground data-[active=true]:border-primary data-[active=true]:bg-accent data-[active=true]:text-foreground">
             DNA
           </span>
         </li>
@@ -161,7 +161,7 @@ export function ContextPanel() {
           <ArrowRight className="size-3" />
         </li>
         <li>
-          <span data-active={rna} className="rounded-md border border-border px-ds-sm py-ds-xs text-muted-foreground data-[active=true]:border-primary data-[active=true]:bg-accent data-[active=true]:text-foreground">
+          <span data-active={rna} className="rounded-md border border-border/50 px-ds-sm py-ds-xs text-muted-foreground data-[active=true]:border-primary data-[active=true]:bg-accent data-[active=true]:text-foreground">
             RNA
           </span>
         </li>
@@ -169,7 +169,7 @@ export function ContextPanel() {
           <ArrowRight className="size-3" />
         </li>
         <li>
-          <span data-active={protein} className="rounded-md border border-border px-ds-sm py-ds-xs text-muted-foreground data-[active=true]:border-primary data-[active=true]:bg-accent data-[active=true]:text-foreground">
+          <span data-active={protein} className="rounded-md border border-border/50 px-ds-sm py-ds-xs text-muted-foreground data-[active=true]:border-primary data-[active=true]:bg-accent data-[active=true]:text-foreground">
             Protein
           </span>
         </li>
@@ -236,7 +236,7 @@ export function ContextPanel() {
 
       {chapter === CHAPTERS.length - 1 && <CodonStrip />}
 
-      <p className="mt-auto border-t border-border pt-ds-md font-heading text-label font-semibold leading-snug text-foreground">{ch.takeaway}</p>
+      <p className="mt-auto border-t border-border/50 pt-ds-md font-heading text-label font-semibold leading-snug text-foreground">{ch.takeaway}</p>
     </aside>
   )
 }

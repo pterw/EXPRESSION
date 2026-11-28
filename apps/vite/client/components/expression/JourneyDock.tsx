@@ -26,7 +26,7 @@ export function JourneyDock() {
   const last = CHAPTERS.length - 1
 
   return (
-    <div className="xp-dock flex flex-col gap-ds-sm rounded-lg border border-border bg-card/80 p-ds-sm">
+    <div className="xp-dock flex flex-col gap-ds-sm rounded-lg border border-border/50 bg-card/60 p-ds-sm">
       <nav aria-label="Journey chapters" className="xp-rail">
         <ol className="grid grid-cols-5 gap-ds-xs">
           {CHAPTERS.map((c, i) => (
@@ -35,10 +35,10 @@ export function JourneyDock() {
                 type="button"
                 onClick={() => actions.goTo(i)}
                 aria-current={i === chapter ? "step" : undefined}
-                className="group relative flex min-h-11 w-full min-w-0 items-center gap-ds-sm rounded-lg border border-transparent px-ds-sm py-ds-xs text-left text-muted-foreground transition-colors duration-150 ease-out hover:border-border hover:bg-secondary hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-[current=step]:border-border aria-[current=step]:bg-secondary aria-[current=step]:text-foreground"
+                className="group relative flex h-full min-h-12 w-full min-w-0 flex-col items-start gap-0.5 rounded-lg border border-transparent px-ds-sm pb-ds-sm pt-ds-xs text-left text-muted-foreground transition-colors duration-150 ease-out hover:border-border/70 hover:bg-secondary/70 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-[current=step]:border-primary/40 aria-[current=step]:bg-secondary aria-[current=step]:text-foreground lg:flex-row lg:items-center lg:gap-ds-sm"
               >
-                <span className="font-caption text-caption text-muted-foreground group-aria-[current=step]:text-primary">{c.number}</span>
-                <span className="truncate font-label text-label font-medium">{c.name}</span>
+                <span className="font-caption text-caption text-muted-foreground/80 group-aria-[current=step]:text-primary">{c.number}</span>
+                <span className="min-w-0 break-words font-label text-label font-medium leading-tight xl:text-base">{c.name}</span>
                 {i === chapter && (
                   <span className="pointer-events-none absolute inset-x-ds-sm bottom-1 h-0.5 overflow-hidden rounded-full bg-border">
                     <span ref={barRef} className="block h-full origin-left bg-primary" />
