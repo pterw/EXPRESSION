@@ -4,7 +4,7 @@ import * as THREE from "three"
 import { anchorRef, occluderRef, registerResolver, worldVisible, type Target } from "../labels"
 import { actions, store, useXState } from "../store"
 import { seg } from "../timeline"
-import { hotspotHandlers, instancedTarget, lumenMaterial, mat, noRaycast, objectTarget, rng, roleMat, roleParams, smoothstep, type PickEvent } from "../three/helpers"
+import { disposeResources, hotspotHandlers, instancedTarget, lumenMaterial, mat, noRaycast, objectTarget, rng, roleMat, roleParams, smoothstep, type PickEvent } from "../three/helpers"
 import { MOLECULAR_COLORS as C, ORGANELLE_COLORS as O, PALETTE_FINISH } from "../three/visuals"
 import { applySurfaceFinish, finishFor } from "../three/surfaceFinish"
 import { applySoftScatter, SCATTER } from "../three/softScatter"
@@ -150,6 +150,8 @@ export function CellScene() {
     }),
     [g, mitoClip],
   )
+  useEffect(() => () => disposeResources(g), [g])
+  useEffect(() => () => disposeResources(m), [m])
 
   const riboRef = useRef<THREE.InstancedMesh>(null)
   const erRef = useRef<THREE.Mesh>(null)

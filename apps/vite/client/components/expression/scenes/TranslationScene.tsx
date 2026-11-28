@@ -1,11 +1,11 @@
-import { useMemo, useRef } from "react"
+import { useEffect, useMemo, useRef } from "react"
 import { useFrame } from "@react-three/fiber"
 import * as THREE from "three"
 import { anchorRef } from "../labels"
 import { store, useXState } from "../store"
 import { clamp01, smooth, tlArrive, tlFactorIn, tlFactorOut, tlInitArrive, tlJoin, tlMove, tlPresent, tlRelease, tlScan, tlShift, tlSplit, tlTerminalExit, tlTransfer } from "../timeline"
 import { MESSAGE } from "../message"
-import { blobGeometry, cylinderMatrix, hotspotHandlers, mat, noRaycast, roleMat, roleParams, smoothstep, sphereMatrix, useHighlight } from "../three/helpers"
+import { blobGeometry, cylinderMatrix, disposeResources, hotspotHandlers, mat, noRaycast, roleMat, roleParams, smoothstep, sphereMatrix, useHighlight } from "../three/helpers"
 import { capsulePrim, curvePrims, meshImplicit, spherePrim, type Prim } from "../three/implicit"
 import { geoStats, isDev, logAudit } from "../three/geometryAudit"
 import { MOLECULAR_COLORS as C, ORGANELLE_COLORS as O, PALETTE_FINISH } from "../three/visuals"
@@ -383,9 +383,6 @@ export function TranslationScene() {
       // stack on top of each other in arbitrary triangle order. A small polygon offset pushes the
       // pre-pass depth fractionally back so the colour pass (LessEqual) always passes on that layer.
       largeDepth: new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: true, transparent: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
-      // Side / back lobes stay opaque in both modes: they never cover the A/P/E sites, and keeping them
-      // out of the transparent pass removes the lobe-vs-body sorting and self-occlusion artefacts.
-      lobe: roleMat("protein", C.machineryAlt, { roughness: 0.56, vertexColors: true }),
       bond: roleMat("protein", C.peptide, { roughness: 0.55, emissiveIntensity: 0.03 }),
       coding: roleMat("nucleic", C.rna, { roughness: 0.44, emissiveIntensity: 0.06 }),
       // Same message as in export: the non-coding regions keep the RNA amber and the same bead size
@@ -404,8 +401,10 @@ export function TranslationScene() {
     }),
     [reveal],
   )
+  useEffect(() => () => disposeResources(g), [g])
+  useEffect(() => () => disposeResources(m), [m])
 
-  useHighlight("tl.ribosome", [m.small, m.large, m.largeInner, m.lobe], 0.3)
+  useHighlight("tl.ribosome", [m.small, m.large, m.largeInner], 0.3)
   useHighlight("tl.trna", m.trnas, 0.45)
   useHighlight("tl.mrna", [m.coding, m.utr, m.capM, m.tail], 0.5, 0.05)
 

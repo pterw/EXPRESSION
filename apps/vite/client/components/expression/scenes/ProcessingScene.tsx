@@ -1,11 +1,11 @@
-import { useMemo, useRef } from "react"
+import { useEffect, useMemo, useRef } from "react"
 import { useFrame } from "@react-three/fiber"
 import * as THREE from "three"
 import { anchorRef } from "../labels"
 import { store, useXState } from "../store"
 import { seg } from "../timeline"
 import { MESSAGE, PR, processingPhase } from "../message"
-import { blobGeometry, cylinderMatrix, hotspotHandlers, mat, noRaycast, roleMat, sphereMatrix, useHighlight } from "../three/helpers"
+import { blobGeometry, cylinderMatrix, disposeResources, hotspotHandlers, mat, noRaycast, roleMat, sphereMatrix, useHighlight } from "../three/helpers"
 import { MOLECULAR_COLORS as C } from "../three/visuals"
 import { applySurfaceFinish, finishFor } from "../three/surfaceFinish"
 import { applySoftScatter, SCATTER } from "../three/softScatter"
@@ -76,8 +76,10 @@ export function ProcessingScene() {
       splBody: applySoftScatter(applySurfaceFinish(roleMat("protein", C.machineryAlt, { roughness: 0.62, transparent: true, opacity: 0, depthWrite: false }), finishFor("spliceosome body", g.body), { name: "spliceosome-body" }), SCATTER),
       flash: new THREE.MeshBasicMaterial({ color: "#FFF1C9", transparent: true, opacity: 0, depthWrite: false }),
     }),
-    [],
+    [g],
   )
+  useEffect(() => () => disposeResources(g), [g])
+  useEffect(() => () => disposeResources(m), [m])
 
   useHighlight("pr.exon", [m.exon], 0.42, 0.06)
   useHighlight("pr.intron", [m.intron, m.intronAlt], 0.5)

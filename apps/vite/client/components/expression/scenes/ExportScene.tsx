@@ -6,7 +6,7 @@ import { store, useXState } from "../store"
 import { clamp01, lerp } from "../timeline"
 import { EXPORT, exportHead, exportRelease, MESSAGE, setExportFinal } from "../message"
 import { PRESETS } from "../SceneDirector"
-import { blobGeometry, cylinderMatrix, hotspotHandlers, rng, roleMat, sphereMatrix, tube, useHighlight } from "../three/helpers"
+import { blobGeometry, cylinderMatrix, disposeResources, hotspotHandlers, rng, roleMat, sphereMatrix, tube, useHighlight } from "../three/helpers"
 import { MOLECULAR_COLORS as C } from "../three/visuals"
 import { applySurfaceFinish, finishFor } from "../three/surfaceFinish"
 import { applySoftScatter, SCATTER } from "../three/softScatter"
@@ -375,6 +375,8 @@ export function ExportScene() {
     }),
     [g],
   )
+  useEffect(() => () => disposeResources(g), [g])
+  useEffect(() => () => disposeResources(m), [m])
 
   useHighlight("ex.envelope", [m.membraneCore, m.membrane, m.cutCore, m.cut], 0.35)
   useHighlight("ex.pore", [m.ring, m.strand, m.fg], 0.4)

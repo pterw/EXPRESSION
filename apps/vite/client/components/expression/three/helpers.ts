@@ -1,6 +1,6 @@
 import * as THREE from "three"
 import { useFrame, type ThreeEvent } from "@react-three/fiber"
-import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js"
+import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js"
 import { actions, store } from "../store"
 import { worldVisible, type Target } from "../labels"
 import { RENDER_FLAGS } from "./visuals"
@@ -504,6 +504,42 @@ export function hotspotHandlers(id: string, instanceOf?: InstanceOf | string | n
 }
 
 export const noRaycast = () => null
+
+/** Merge geometries and immediately dispose every source BufferGeometry. */
+export function mergeAndDispose(geos: THREE.BufferGeometry[]) {
+  const merged = mergeGeometries(geos)!
+  for (const g of geos) g.dispose()
+  return merged
+}
+
+/** Dispose every BufferGeometry, Material (and any owned Texture) nested in plain objects / arrays. */
+export function disposeResources(...roots: unknown[]) {
+  const seen = new Set<unknown>()
+  const walk = (x: unknown) => {
+    if (!x || typeof x !== "object" || seen.has(x)) return
+    seen.add(x)
+    if ((x as THREE.BufferGeometry).isBufferGeometry) {
+      ;(x as THREE.BufferGeometry).dispose()
+      return
+    }
+    if ((x as THREE.Material).isMaterial) {
+      const m = x as THREE.Material
+      for (const v of Object.values(m)) {
+        if (v && typeof v === "object" && (v as THREE.Texture).isTexture) (v as THREE.Texture).dispose()
+      }
+      m.dispose()
+      return
+    }
+    if (Array.isArray(x)) {
+      for (const item of x) walk(item)
+      return
+    }
+    if (Object.getPrototypeOf(x) === Object.prototype) {
+      for (const v of Object.values(x)) walk(v)
+    }
+  }
+  for (const r of roots) walk(r)
+}
 
 /* ---------- live-transform targets for labels and focus ---------- */
 const _m4 = new THREE.Matrix4()

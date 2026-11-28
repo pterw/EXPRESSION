@@ -1,11 +1,11 @@
-import { useLayoutEffect, useMemo, useRef } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react"
 import { useFrame } from "@react-three/fiber"
 import * as THREE from "three"
 import { anchorRef } from "../labels"
 import { store, useXState } from "../store"
 import { clamp01, easeOut, lerp, seg } from "../timeline"
 import { MESSAGE, regionOfBead, TX, txPhase } from "../message"
-import { blobGeometry, cavityShade, cylinderMatrix, fadeMaterial, hotspotHandlers, mat, noise3, noRaycast, rng, roleMat, smoothstep, sphereMatrix, useHighlight, type BlobOptions } from "../three/helpers"
+import { blobGeometry, cavityShade, cylinderMatrix, disposeResources, fadeMaterial, hotspotHandlers, mat, noise3, noRaycast, rng, roleMat, smoothstep, sphereMatrix, useHighlight, type BlobOptions } from "../three/helpers"
 import { meshImplicit, type Prim } from "../three/implicit"
 import { MOLECULAR_COLORS as C, ORGANELLE_COLORS as O, PALETTE_FINISH } from "../three/visuals"
 import { applySurfaceFinish, finishFor } from "../three/surfaceFinish"
@@ -362,8 +362,10 @@ export function TranscriptionScene() {
       histone: roleMat("protein", "#6E7090", { roughness: 0.8 }),
       wrap: roleMat("nucleic", C.dna, { roughness: 0.6 }),
     }),
-    [],
+    [polFinish],
   )
+  useEffect(() => () => disposeResources(g), [g])
+  useEffect(() => () => disposeResources(m), [m])
 
   useHighlight("tx.pol", [m.core, m.jaw, m.clamp, m.stalk, m.knob, m.fused], 0.32)
   useHighlight("tx.dna", [m.strandA, m.strandB, m.rungA, m.rungB], 0.38)

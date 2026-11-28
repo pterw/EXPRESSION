@@ -1,9 +1,8 @@
 // Continuous-membrane builders for the cell scene: nuclear envelope with genuine pores, the Golgi
 // stack, the mitochondrial inner membrane and the smooth ER network. Pure geometry (no React).
 import * as THREE from "three"
-import { mat, noise3, shellPoint, shellRimGeometry, smoothstep, type ShellOptions } from "../three/helpers"
+import { mat, mergeAndDispose, noise3, shellPoint, shellRimGeometry, smoothstep, type ShellOptions } from "../three/helpers"
 import { capsulePrim, curvePrims, meshImplicit, smax, smin, spherePrim, type Prim } from "../three/implicit"
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js"
 import { rng } from "../three/helpers"
 
 type V3 = THREE.Vector3
@@ -266,6 +265,7 @@ export function buildEnvelope(
   }
   const li = lip.index!
   for (let i = 0; i < li.count; i++) tris.push(li.getX(i) + lb)
+  lip.dispose()
 
   const geo = new THREE.BufferGeometry()
   geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3))
@@ -313,13 +313,13 @@ function lobedRing(R0: number, rT: number, rA: number, z: number, lobes: number,
  * the channel wall. The centre stays open.
  */
 export function poreScaffoldGeometry(H0: number, channelR: number) {
-  return mergeGeometries([
+  return mergeAndDispose([
     // Slightly smaller and seated lower than before: each face ring sinks ~1/3 of its height into the
     // leaflet / fusion rim, so the complex reads as embedded in the envelope rather than placed on it.
     lobedRing(channelR + 0.023, 0.0098, 0.0078, H0 + 0.0015, 8, 0.3, 32, 6),
     lobedRing(channelR + 0.022, 0.009, 0.0074, -H0 - 0.0015, 8, 0.3, 32, 6),
     lobedRing(channelR + 0.004, 0.0064, 0.012, 0, 8, 0.26, 32, 6),
-  ])!
+  ])
 }
 
 /* =====================================================================================
@@ -483,7 +483,7 @@ export function buildGolgi() {
   }
 
   const geos = groups.map((prims) => meshImplicit(prims, { voxel: 0.02, k: 0.026 }))
-  const geo = mergeGeometries(geos)!
+  const geo = mergeAndDispose(geos)
   geo.computeBoundingSphere()
 
   // Free carriers near each face (cis: arriving from the ER; trans: leaving for the surface).

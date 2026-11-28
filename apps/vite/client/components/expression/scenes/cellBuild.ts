@@ -2,9 +2,9 @@
 // Continuous membranes (nuclear envelope with real pores, Golgi, smooth ER, mitochondrial inner
 // membrane) come from cellParts.ts; this file places everything and validates clearances.
 import * as THREE from "three"
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js"
 import {
   blobGeometry,
+  mergeAndDispose,
   noise3,
   pillowGeometry,
   rng,
@@ -1084,7 +1084,7 @@ export function buildCell() {
     cyto.push(tube(pts, 0.0045, pts.length * 8, 4))
     actinCount++
   }
-  const cytoskeleton = cyto.length ? mergeGeometries(cyto)! : new THREE.BufferGeometry()
+  const cytoskeleton = cyto.length ? mergeAndDispose(cyto) : new THREE.BufferGeometry()
 
   // Centrioles: a pair of short cylinders of nine microtubule triplets, at right angles.
   const triplets: THREE.BufferGeometry[] = []
@@ -1096,13 +1096,13 @@ export function buildCell() {
       triplets.push(new THREE.CylinderGeometry(0.011, 0.011, 0.3, 8).translate(rr * Math.cos(a), 0, rr * Math.sin(a)))
     }
   }
-  const centriole = mergeGeometries(triplets)!
+  const centriole = mergeAndDispose(triplets)
 
   // Ribosome: two subunits (large over small) with cavity shading. +y (large subunit) faces the ER.
-  const riboGeo = mergeGeometries([
+  const riboGeo = mergeAndDispose([
     blobGeometry({ detail: 2, scale: [1, 0.7, 0.9], amp: 0.16, freq: 2.6, seed: 71, cavity: 1.6 }).translate(0, 0.24, 0),
     blobGeometry({ detail: 2, scale: [0.8, 0.44, 0.66], amp: 0.16, freq: 2.6, seed: 72, cavity: 1.6 }).translate(0.05, -0.5, 0.04),
-  ])!
+  ])
 
   // The Golgi stack is shown complete (no end slice); the ER reveal is a scooped window (erCutMaterial).
   // Rollback: restore the plane at local x = GOLGI_CUT_X (cellParts.ts) to bring back the lumen end cut.
@@ -1110,8 +1110,11 @@ export function buildCell() {
 
   // ---- diagnostics (dev only)
   if (isDev()) {
+    const memMerged = mergeAndDispose([memOuter.clone().deleteAttribute("color"), memInner.clone().deleteAttribute("color"), memRim.clone()])
+    const memStats = geoStats("membrane (cutaway, 3 parts)", memMerged)
+    memMerged.dispose()
     const rows = [
-      geoStats("membrane (cutaway, 3 parts)", mergeGeometries([memOuter.clone().deleteAttribute("color"), memInner.clone().deleteAttribute("color"), memRim])!),
+      memStats,
       geoStats("nuclear envelope + pores", nucleus),
       { ...geoStats(`pore scaffold ×${pores.length}`, poreScaffold) },
       geoStats("rough ER sheet", er),
