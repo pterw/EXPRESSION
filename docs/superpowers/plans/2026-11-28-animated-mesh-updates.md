@@ -166,11 +166,11 @@ Modify `apps/vite/client/components/expression/scenes/TranslationScene.tsx` arou
 
 Consume `publishInstanceMatrices(mesh: InstancedMesh): void` from `../three/instanceMatrices`. Scene exports and props retain their existing contracts.
 
-- [ ] Record the translation browser baseline in both views using the table above. Run the focused test before editing and confirm it passes.
-- [ ] Replace the 5 publications for `lk`, `tb`, `tlk`, `cod`, and `utr`. Keep `lk` under `if (lk)` and `tb` and `tlk` under `if (tb && tlk)`. Keep the upload-only `bonds` site and existing geometry bounds unchanged.
-- [ ] Repeat both translation browser comparisons. Expect the same selected mRNA card at matched poses, including the backward seek, and no new console errors.
-- [ ] Run the focused test and all workspace gates. Expect exit 0. Review `git --no-pager diff d682398 -- apps/vite .github/workflows/ci.yml pnpm-lock.yaml`. Confirm the implementation and test are confined to the file map above, the lockfile matches the baseline, and the four scenes contain exactly 4, 11, 7, and 5 helper calls. The direct upload-only sites and Cell scene's eager initialization remain in their original form.
-- [ ] Record browser results and gate evidence, update this task's checkboxes, and commit only its files and this plan.
+- [x] Record the translation browser baseline in both views using the table above. Run the focused test before editing and confirm it passes.
+- [x] Replace the 5 publications for `lk`, `tb`, `tlk`, `cod`, and `utr`. Keep `lk` under `if (lk)` and `tb` and `tlk` under `if (tb && tlk)`. Keep the upload-only `bonds` site and existing geometry bounds unchanged.
+- [x] Repeat both translation browser comparisons. Expect the same selected mRNA card at matched poses, including the backward seek, and no new console errors.
+- [x] Run the focused test and all workspace gates. Expect exit 0. Review `git --no-pager diff d682398 -- apps/vite .github/workflows/ci.yml pnpm-lock.yaml`. Confirm the implementation and test are confined to the file map above, the lockfile matches the baseline, and the four scenes contain exactly 4, 11, 7, and 5 helper calls. The direct upload-only sites and Cell scene's eager initialization remain in their original form.
+- [x] Record browser results and gate evidence, update this task's checkboxes, and commit only its files and this plan.
 
 ~~~sh
 git --no-pager add -- apps/vite/client/components/expression/scenes/TranslationScene.tsx docs/superpowers/plans/2026-11-28-animated-mesh-updates.md
