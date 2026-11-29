@@ -398,7 +398,7 @@ function buildFlankingChromatin() {
 
     const aPts: THREE.Vector3[] = []
     const bPts: THREE.Vector3[] = []
-    let prevT = startTan.clone()
+    const prevT = startTan.clone()
     const curN = new THREE.Vector3(0, 1, 0)
     const curB = new THREE.Vector3(0, 0, 1)
     const qStep = new THREE.Quaternion()
