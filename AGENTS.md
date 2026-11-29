@@ -9,6 +9,7 @@ EXPRESSION is an interactive, browser-based guide to gene expression. Each chapt
 - Keep scratch files under one directory you create and remove it when finished. Include that instruction in every dispatch, workspace `constraints.md`, and prompt for an outside model. List scratch you did not create and ask before deleting it.
 - Never use `sed -i`. Specify `git --no-pager` for every Git command allowed in an outside prompt. An agent stopped by the owner is paused unless the owner explicitly cancels it.
 - Before proposing an irreversible action, ask whether the rule or requirement calling for it has the right scope. Offer the option that preserves data first. Report what you observed, in which context, and what you infer, in that order.
+- For skills that track issues or consult domain docs, see [issue tracker](docs/agents/issue-tracker.md), [triage labels](docs/agents/triage-labels.md), and [domain docs](docs/agents/domain.md).
 
 ### Code discovery
 
