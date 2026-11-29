@@ -436,6 +436,7 @@ export function ProcessingScene() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [t])
 
+  // eslint-disable-next-line complexity -- per-frame processing animation; split each phase into a helper before adding one
   useFrame((state) => {
     const s = store.get()
     if (s.chapter !== IDX) return

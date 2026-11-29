@@ -435,6 +435,7 @@ function contained(p: V3, r: number) {
   return true
 }
 
+// eslint-disable-next-line complexity -- one-time build of every cell part; move the next part into its own builder first
 export function buildCell() {
   const t0 = typeof performance !== "undefined" ? performance.now() : 0
   const obstacles: Obstacle[] = []

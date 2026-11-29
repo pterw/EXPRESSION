@@ -1046,6 +1046,7 @@ export function TranscriptionScene() {
     []
   )
 
+  // eslint-disable-next-line complexity -- per-frame transcription animation; split each phase into a helper before adding one
   useFrame((_, dt) => {
     const s = store.get()
     if (s.chapter !== IDX) return

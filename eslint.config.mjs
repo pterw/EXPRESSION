@@ -6,7 +6,7 @@ import reactHooks from "eslint-plugin-react-hooks"
 export default tseslint.config(
   // Build output, and the git-ignored local mercury-* files.
   {
-    ignores: ["**/dist/**", "**/node_modules/**", "**/.turbo/**", "**/mercury-*"],
+    ignores: ["**/dist/**", "**/mercury-*"],
   },
   ...tseslint.configs.recommended,
   {
@@ -16,20 +16,9 @@ export default tseslint.config(
     plugins: { "react-hooks": reactHooks },
     rules: {
       ...reactHooks.configs.recommended.rules,
-      // Measured max outside the outliers below is 40.
+      // Outliers above 40 carry an eslint-disable-next-line with a
+      // reason at the function.
       complexity: ["error", 40],
     },
-  },
-  {
-    // Named outliers above 40 (scene build and per-frame functions):
-    // still reported, as warnings, until they are split up.
-    files: [
-      "apps/vite/client/components/expression/scenes/cellBuild.ts",
-      "apps/vite/client/components/expression/scenes/TranscriptionScene.tsx",
-      "apps/vite/client/components/expression/scenes/TranslationScene.tsx",
-      "apps/vite/client/components/expression/scenes/ProcessingScene.tsx",
-      "apps/vite/client/components/expression/LabelProjector.tsx",
-    ],
-    rules: { complexity: ["warn", 40] },
   }
 )

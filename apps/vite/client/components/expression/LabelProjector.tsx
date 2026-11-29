@@ -55,6 +55,7 @@ export function LabelProjector() {
   const lastSize = useRef({ w: 0, h: 0 })
   const reserve = useRef({ top: 76, bottom: 60, frame: 0 })
 
+  // eslint-disable-next-line complexity -- per-frame label layout; move each placement step into a helper before adding one
   useFrame(({ camera, size }) => {
     const s = store.get()
     const r = reserve.current
