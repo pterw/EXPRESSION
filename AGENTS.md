@@ -64,19 +64,17 @@ These rules define the instructional model and are the contract: a behavior they
 
 These principles bind every contributor and coding agent; they keep the code readable, its branching shallow, and its cost of change low.
 
-- **KISS.** Keep each change focused, and write the plainest code that meets the rule. When a function would need another flag, mode or nested branch, look for a simpler shape first. Use no algorithm worse than linear in a growing input (instances, beads, frames) unless a comment says why.
-- **YAGNI.** Add no option, prop, flag, parameter, config key, mode or abstraction that no current caller uses.
-- **Separation of concerns.** In new or changed code, a function that decides takes facts and returns a result: it does not read the DOM, the renderer, the store or the clock. Effects (rendering, store writes, timers, listeners) stay with the component or hook that owns them.
+- **KISS.** Keep each change focused, and write the plainest code that meets the rule. When a function would need another flag, mode or nested branch, reshape it first: split it, or turn the branch into data (a table or lookup), before adding the branch. Use no algorithm worse than linear in a growing input (instances, beads, frames) unless a comment says why.
+- **YAGNI.** Add no option, prop, flag, parameter, config key, mode or abstraction that no current caller uses, and add an abstraction only when it simplifies a current use.
+- **Separation of concerns.** In new or changed code, a function that decides, such as a phase calculation, takes facts and returns a result: it does not read the DOM, the renderer, the store or the clock. Effects (rendering, store writes, timers, listeners) stay with the component or hook that owns them.
 - **DRY.** Each decision is made in one place, and every consumer calls that place; never copy a threshold or a check into a second module. Never merge two things only because they look alike.
-- **When these conflict,** the plainest reading of the decision wins, and the commit body says which principle gave way.
-- **Fix by subtraction first.** A fix that deletes or merges code, or adds a case to an existing test, beats one that adds a branch, a module or a test.
+- **When these principles conflict,** the plainest reading of the decision wins, and the commit body says which principle gave way.
+- **Fix by subtraction first.** A fix that deletes or merges code that serves the same purpose, or extends the closest existing test instead of creating a new one, beats one that adds a branch, a module or a test.
 - Keep decisions in their owning modules. [chapters.ts](apps/vite/client/components/expression/chapters.ts) owns chapter copy, hotspots, and legends. [message.ts](apps/vite/client/components/expression/message.ts) and [timeline.ts](apps/vite/client/components/expression/timeline.ts) own deterministic phases and timing. [sceneEvents.ts](apps/vite/client/components/expression/sceneEvents.ts) derives captions from those phases. Review the scene, caption, codon strip, and camera cue together when timing changes.
-- Keep phase calculations independent of the DOM, renderer, and wall clock.
-- **Intended behavior.** A test asserts what a rule in this file intends, with expectations derived independently of the code under test, never the code as written. A false green is worse than a true red.
+- **Intended behavior.** A test asserts what a rule in this file, or the documented contract of the code, intends, with expectations derived independently of the code under test, never the code as written. A false green is worse than a true red.
 - **Boundaries.** Check just before, at, and after changed phase boundaries, including backward seeks.
 - **Distinct inputs.** Use distinguishable cases, such as two instances of the same structure type, so a swapped input or collapsed identity causes a failure, and assert inside the test that the cases differ.
-- **One test per behavior.** Cases that exercise the same rule with different data are one table-driven test. A rule with edge cases is not tested by its happy path alone. Remove a test that only pins wording or a constant, repeats another test, or cannot fail.
-- **Fixes.** Extend the closest existing check before creating a new one.
+- **One test per behavior.** Cases that exercise the same rule with different data are one table-driven test. A rule with edge cases is not tested by its happy path alone. Remove a test that only pins wording or a constant, repeats another test, or is vacuous (cannot fail).
 - For timing changes, use `runPhaseAudit()` in `message.ts` alongside checks of the actual scene and caption. Use deterministic captures for visual comparisons at the same chapter, view, and progress.
 - When working from a task brief, change only the files it names.
 - When a brief and a rule here disagree, stop and ask; do not pick one.
