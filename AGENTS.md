@@ -19,10 +19,11 @@ EXPRESSION is an interactive, browser-based guide to gene expression. Each chapt
 
 ## Stack and repository map
 
-Use Node.js 22 or later and the pnpm version pinned in the root [package.json](package.json). The workspace uses pnpm and Turborepo. The Vite app uses React 18, strict TypeScript, React Router, Tailwind CSS 4, Three.js, React Three Fiber 8, and drei 9. Check the manifests before changing dependency versions.
+Use Node.js 24 LTS to match CI. Node.js 22 is the minimum for local development. Use the pnpm version pinned in the root [package.json](package.json). The workspace uses pnpm and Turborepo. The Vite app uses React 18, strict TypeScript, React Router, Tailwind CSS 4, Three.js, React Three Fiber 8, and drei 9. Check the manifests before changing dependency versions.
 
 - [apps/vite](apps/vite) contains the app. [App.tsx](apps/vite/client/App.tsx) owns routing and [Index.tsx](apps/vite/client/pages/Index.tsx) composes the journey.
 - [components/expression](apps/vite/client/components/expression) contains chapter data, playback, scene controls, and the context panel. Its [scenes](apps/vite/client/components/expression/scenes) directory owns chapter-specific geometry and animation. Its [three](apps/vite/client/components/expression/three) directory holds shared rendering and inspection utilities.
+- [apps/vite/tests](apps/vite/tests) holds the app’s Node tests. Run them with `pnpm --filter @vibe/app-vite test`.
 - [packages/ui](packages/ui) exports React UI primitives as `@vibe/ui`. [packages/config](packages/config) holds shared TypeScript settings. Declare imported packages in the consuming workspace package and update `pnpm-lock.yaml` with pnpm.
 
 ## Application and design rules
@@ -69,7 +70,7 @@ These rules define the instructional model. Update the rule, implementation, and
 ## Rendering and resource ownership
 
 - [Stage.tsx](apps/vite/client/components/expression/Stage.tsx) handles the fallback for WebGL errors and context loss. [StageCanvas.tsx](apps/vite/client/components/expression/StageCanvas.tsx) mounts chapters on first visit and manages the pixel budget. Keep the canvas container measurable on desktop and mobile.
-- Coordinate changes to cameras, labels, and picking through [SceneDirector.tsx](apps/vite/client/components/expression/SceneDirector.tsx), [labels.ts](apps/vite/client/components/expression/labels.ts), and [LabelProjector.tsx](apps/vite/client/components/expression/LabelProjector.tsx). When moving instances, update the matrices and bounds that picking or culling depends on.
+- Coordinate changes to cameras, labels, and picking through [SceneDirector.tsx](apps/vite/client/components/expression/SceneDirector.tsx), [labels.ts](apps/vite/client/components/expression/labels.ts), and [LabelProjector.tsx](apps/vite/client/components/expression/LabelProjector.tsx). When moving instances, update the matrices and bounds that picking or culling depends on. Use `publishInstanceMatrices` after a matrix batch that needs both a GPU upload and lazy sphere recomputation. [Instance matrix helper](apps/vite/client/components/expression/three/instanceMatrices.ts)
 - Reuse frame-loop scratch objects and keep expensive geometry or material creation outside the frame loop. Dispose owned GPU resources and clean up listeners, animation frames, and registrations when their owner unmounts.
 
 ## Browser and clean-checkout verification
@@ -85,15 +86,16 @@ Run the verification commands from the workspace root.
 
 - `git diff --check` exits 0.
 - `pnpm install --frozen-lockfile` exits 0.
+- `pnpm --filter @vibe/app-vite test` exits 0.
 - `pnpm --filter @vibe/app-vite typecheck` exits 0.
 - `pnpm --filter @vibe/ui exec tsc --noEmit` exits 0.
 - `pnpm --filter @vibe/app-vite build:client` exits 0.
 
-## Never merges without a human
+## Pull requests and merging
 
-A person has to have **read this diff** before it lands. Obtain approval for the specific diff for any item listed here. Standing approval covers other changes.
+Work on a topic branch and open a pull request into `main`. Before merging, verify that the `build-and-typecheck` job passed on the PR and address any review feedback. Keep that job name stable when editing CI because the branch ruleset uses it. [CI workflow](.github/workflows/ci.yml)
 
-The current path list is empty. Reassess it if the repository starts shipping through CI or gains a shared deployment or permission boundary.
+For changes that affect responsiveness, design, or accessibility, include the desktop and mobile viewports and the relevant keyboard, focus, or reduced-motion checks in the PR. [Pull request template](.github/PULL_REQUEST_TEMPLATE.md)
 
 ## Maintenance matrix
 
@@ -111,7 +113,7 @@ For the registration and verification procedure, see [Shipping a change](.github
 
 ## Git and hosting
 
-- When committing, keep one logical change per commit. Use the existing `type(scope): imperative summary` pattern and omit attribution trailers. Keep generated build output, local tooling files, Vercel state, and secrets out of Git.
-- See [README.md](README.md) for setup and hosting. The root [vercel.json](vercel.json) builds the workspace from the repository root and serves `apps/vite/dist`. Preserve its single-page app fallback when changing routing.
+- Keep one logical change per commit. Use a Conventional Commit subject in the imperative mood, such as `ci(workflow): verify pull requests`. Leave a blank line before the body, explain why the change is needed and how you verified it, and wrap body lines at 72 characters. Omit attribution trailers. Keep generated build output, local tooling files, Vercel state, and secrets out of Git.
+- Keep Vercel disconnected until responsive desktop and mobile layouts, accessibility checks and compliance review, and the final UI and design pass are complete. The root [vercel.json](vercel.json) defines a static build to `apps/vite/dist`. Preserve its single-page app fallback when changing routing. [Setup and hosting](README.md)
 - Get explicit authorization before pushing to a remote, creating or linking a Vercel project, or deploying. Local preparation and verification are sufficient for work scoped to repository readiness.
 - Keep contributor instructions in the README and design tokens in [DESIGN.md](apps/vite/design/DESIGN.md). Record user-visible changes under Unreleased in [CHANGELOG.md](CHANGELOG.md). These repository-local Markdown files cover the app's documentation.
