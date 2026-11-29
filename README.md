@@ -74,7 +74,7 @@ To host the build elsewhere, publish `apps/vite/dist/` and configure the host to
 
 ## Contributing
 
-Branch from `main` and open a pull request back to `main`. Wait for `build-and-typecheck` and address review feedback before merging. Use Conventional Commits with imperative subjects and bodies wrapped at 72 characters. [Contributor instructions](AGENTS.md)
+Branch from `main` and open a pull request back to `main`. Wait for `build-and-typecheck` and address review feedback before merging. Use Conventional Commits with an imperative subject, a required body, and every line at most 72 characters. [Contributor instructions](AGENTS.md)
 
 For interaction or scene changes, include the chapter, view, and playhead position in the PR so a reviewer can reproduce your checks. Record user-visible changes under Unreleased. [Changelog](CHANGELOG.md)
 
