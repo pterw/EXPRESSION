@@ -26,10 +26,7 @@ Run the verification commands from the workspace root.
 
 - `git diff --check` exits 0.
 - `pnpm install --frozen-lockfile` exits 0.
-- `pnpm --filter @vibe/app-vite test` exits 0.
-- `pnpm --filter @vibe/app-vite typecheck` exits 0.
-- `pnpm --filter @vibe/ui exec tsc --noEmit` exits 0.
-- `pnpm --filter @vibe/app-vite build:client` exits 0.
+- `pnpm verify` exits 0. It runs the format check, lint, both typechecks, the app tests, the build, and the `dist` check.
 
 ## Rules about the code
 

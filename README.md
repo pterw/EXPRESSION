@@ -53,9 +53,10 @@ Open the URL printed by Vite. The app runs in the browser and requires no API ke
 
 ## Build and verify
 
-After the frozen install, run the app tests, both typechecks, and the production build.
+After the frozen install, run `pnpm verify`. It runs the format check, lint, the app typecheck, the UI typecheck, the app tests, the production build, and the `dist` check, and stops at the first failure. Run one step alone with the commands below it.
 
 ```sh
+pnpm verify
 pnpm --filter @vibe/app-vite test
 pnpm --filter @vibe/app-vite typecheck
 pnpm --filter @vibe/ui exec tsc --noEmit

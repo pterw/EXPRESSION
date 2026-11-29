@@ -8,6 +8,7 @@
     "format": "node scripts/prettier-tracked.mjs --write",
     "format:check": "node scripts/prettier-tracked.mjs --check",
     "lint": "eslint apps packages",
+    "verify": "pnpm format:check && pnpm lint && pnpm --filter @vibe/app-vite typecheck && pnpm --filter @vibe/ui exec tsc --noEmit && pnpm --filter @vibe/app-vite test && pnpm --filter @vibe/app-vite build:client && node scripts/check-dist.mjs",
     "add:three-r18": "pnpm --filter @vibe/app-vite run add:three-r18",
     "add:p5": "pnpm --filter @vibe/app-vite run add:p5"
   },
