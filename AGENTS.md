@@ -43,7 +43,7 @@ Run the verification commands from the workspace root.
 
 ### Core business logic
 
-These rules define the instructional model and are the contract: a behaviour they state is intended. Change the rule, the implementation, and the verification together.
+These rules define the instructional model and are the contract: a behavior they state is intended. Change the rule, the implementation, and the verification together.
 
 1. **Journey order.** The cell chapter gives an overview and previews a finished message reaching a ribosome. The detailed journey then follows transcription, RNA processing, nuclear export, and translation, in that order.
 2. **Message continuity.** Use the single illustrative message defined in `message.ts`. Preserve polarity, feature colors, and the order of the regions that remain at each stage. The first copy starts with two exons separated by an intron. Export and translation use the joined, capped, tailed message. Bead counts represent different sampling at different scene scales.
@@ -62,7 +62,7 @@ These rules define the instructional model and are the contract: a behaviour the
 
 ## Design and test rules
 
-- Keep each change focused and simple, and add only what a current use needs. Fix by removing or consolidating code that serves the same purpose before adding branches or abstractions. When these pull against keeping decisions in their owning modules or sharing one calculation, the plainest reading wins and the commit body says which gave way.
+- Keep each change focused and simple. Fix by removing or consolidating code that serves the same purpose before adding branches or abstractions. When these pull against keeping decisions in their owning modules or sharing one calculation, the plainest reading wins and the commit body says which gave way.
 - Keep decisions in their owning modules. [chapters.ts](apps/vite/client/components/expression/chapters.ts) owns chapter copy, hotspots, and legends. [message.ts](apps/vite/client/components/expression/message.ts) and [timeline.ts](apps/vite/client/components/expression/timeline.ts) own deterministic phases and timing. [sceneEvents.ts](apps/vite/client/components/expression/sceneEvents.ts) derives captions from those phases. Review the scene, caption, codon strip, and camera cue together when timing changes.
 - Keep phase calculations independent of the DOM, renderer, and wall clock. Reuse a shared calculation when several consumers need the same decision. Add an abstraction only when it simplifies a current use.
 - Assert the intended result using expectations derived independently of the code under test. Check just before, at, and after changed phase boundaries, including backward seeks. Use distinguishable cases, such as two instances of the same structure type, so a swapped input or collapsed identity causes a failure.
