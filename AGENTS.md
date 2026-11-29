@@ -14,6 +14,7 @@ EXPRESSION is an interactive, browser-based guide to gene expression. Each chapt
 
 - Prefer codebase-memory-mcp for structural discovery. Confirm the project and index generation with `list_projects` or `index_status`. Index the current checkout if needed. Use Scout for provisional lookups, Verify by default, and Auditor for exhaustive claims.
 - Use `search_graph` for symbols, `trace_path` for relationships, and `get_code_snippet` for exact definitions. Check every evidence path with `check_index_coverage`, including related scopes for negative or exhaustive claims. Read current source for stale or incomplete results and inspect the reported missed ranges. Use `rg` for literals, configs, documentation, and source fallback.
+
 ## Stack and repository map
 
 Use Node.js 24 LTS to match CI. Node.js 22 is the minimum for local development. Use the pnpm version pinned in the root [package.json](package.json). The workspace uses pnpm and Turborepo. The Vite app uses React 18, strict TypeScript, React Router, Tailwind CSS 4, Three.js, React Three Fiber 8, and drei 9. Check the manifests before changing dependency versions.
