@@ -96,9 +96,9 @@ Before changing a scene, record the progress, view, selected card, and canvas cl
 
 Export `publishInstanceMatrices(mesh: InstancedMesh): void` from `three/instanceMatrices.ts`. The caller passes a non-null mesh after finishing its current matrix writes. The function sets `mesh.instanceMatrix.needsUpdate = true` and `mesh.boundingSphere = null`. Later tasks import this same function.
 
-- [ ] Record the nuclear export browser baseline using the table above before modifying the scene.
-- [ ] Create `tests/instanceMatrices.test.mjs` in the app. Use `node:test` and `node:assert/strict`. Load `/client/components/expression/three/instanceMatrices.ts` with Vite's `createServer` and `ssrLoadModule`. Use `configFile: false`, `server: { middlewareMode: true, hmr: false, watch: null, ws: false }`, and `optimizeDeps: { noDiscovery: true, include: [] }`. Close the server in test cleanup, including when the import or assertions fail.
-- [ ] Add the test `publishes moved instance matrices and invalidates stale raycast bounds`. Use `new InstancedMesh(new BoxGeometry(1, 1, 1), material, 2)` and a `MeshBasicMaterial` with `side: DoubleSide`. Set instance 0 at X=0 and instance 1 at X=3 and update the world matrix once. Set an instance color once before measuring its version. Move only instance 0. Cast a fresh ray from `(x + 0.11, 0.17, 5)` toward `(0, 0, -1)` and deduplicate its hit instance IDs. Dispose the mesh, material, and geometry after the test. Assert these outcomes with the production helper and real raycaster:
+- [x] Record the nuclear export browser baseline using the table above before modifying the scene.
+- [x] Create `tests/instanceMatrices.test.mjs` in the app. Use `node:test` and `node:assert/strict`. Load `/client/components/expression/three/instanceMatrices.ts` with Vite's `createServer` and `ssrLoadModule`. Use `configFile: false`, `server: { middlewareMode: true, hmr: false, watch: null, ws: false }`, and `optimizeDeps: { noDiscovery: true, include: [] }`. Close the server in test cleanup, including when the import or assertions fail.
+- [x] Add the test `publishes moved instance matrices and invalidates stale raycast bounds`. Use `new InstancedMesh(new BoxGeometry(1, 1, 1), material, 2)` and a `MeshBasicMaterial` with `side: DoubleSide`. Set instance 0 at X=0 and instance 1 at X=3 and update the world matrix once. Set an instance color once before measuring its version. Move only instance 0. Cast a fresh ray from `(x + 0.11, 0.17, 5)` toward `(0, 0, -1)` and deduplicate its hit instance IDs. Dispose the mesh, material, and geometry after the test. Assert these outcomes with the production helper and real raycaster:
 
 ~~~js
 assert.deepEqual(hitIdsAt(0), [0])
@@ -119,13 +119,13 @@ for (const [from, to] of [[0, 10], [10, 0], [0, -10]]) {
 }
 ~~~
 
-- [ ] Run the focused test while the helper is absent. Expect failure because Vite cannot load `three/instanceMatrices.ts`. Fix unrelated runner or fixture errors before proceeding.
-- [ ] Implement `publishInstanceMatrices` in the specified module. Use a type-only `InstancedMesh` import and the two assignments in the interface. Use no array, callback, loop, iteration, or eager `computeBoundingSphere()` in this operation.
-- [ ] Run the focused test. Expect one passing test and exit 0. A test that fails before publication because the new position already hits has failed to reproduce the intended cached-bounds setup.
-- [ ] Migrate `rn` and `tl` at the main mRNA write group. Migrate `lk` and `tk` inside the existing `if (lk && tk)` branch. Import the helper from `../three/instanceMatrices`. Keep one call per mesh and preserve the enclosing guards and matrix loops. Leave `geo.computeBoundingSphere()` alone.
-- [ ] Add a CI step named **Test animated instance picking** after **Install workspace dependencies**, using the focused command exactly. Run the focused test and app typecheck locally. Expect exit 0 for both.
-- [ ] Repeat nuclear export browser checks and inspect the diff. Expect 4 calls, no remaining direct `boundingSphere = null` in this scene, and no changes to matrix calculations, guards, or the selected-card outcome.
-- [ ] Record browser results, update this task's checkboxes, and commit only its files and this plan.
+- [x] Run the focused test while the helper is absent. Expect failure because Vite cannot load `three/instanceMatrices.ts`. Fix unrelated runner or fixture errors before proceeding.
+- [x] Implement `publishInstanceMatrices` in the specified module. Use a type-only `InstancedMesh` import and the two assignments in the interface. Use no array, callback, loop, iteration, or eager `computeBoundingSphere()` in this operation.
+- [x] Run the focused test. Expect one passing test and exit 0. A test that fails before publication because the new position already hits has failed to reproduce the intended cached-bounds setup.
+- [x] Migrate `rn` and `tl` at the main mRNA write group. Migrate `lk` and `tk` inside the existing `if (lk && tk)` branch. Import the helper from `../three/instanceMatrices`. Keep one call per mesh and preserve the enclosing guards and matrix loops. Leave `geo.computeBoundingSphere()` alone.
+- [x] Add a CI step named **Test animated instance picking** after **Install workspace dependencies**, using the focused command exactly. Run the focused test and app typecheck locally. Expect exit 0 for both.
+- [x] Repeat nuclear export browser checks and inspect the diff. Expect 4 calls, no remaining direct `boundingSphere = null` in this scene, and no changes to matrix calculations, guards, or the selected-card outcome.
+- [x] Record browser results, update this task's checkboxes, and commit only its files and this plan.
 
 ~~~sh
 git --no-pager add -- apps/vite/client/components/expression/three/instanceMatrices.ts apps/vite/tests/instanceMatrices.test.mjs apps/vite/client/components/expression/scenes/ExportScene.tsx .github/workflows/ci.yml docs/superpowers/plans/2026-11-28-animated-mesh-updates.md

@@ -12,6 +12,7 @@ import { MOLECULAR_COLORS as C } from "../three/visuals"
 import { applySurfaceFinish, finishFor } from "../three/surfaceFinish"
 import { applySoftScatter, SCATTER } from "../three/softScatter"
 import { isCaptureStill } from "../three/capture"
+import { publishInstanceMatrices } from "../three/instanceMatrices"
 
 const IDX = 3
 const RC = 16 // envelope curvature radius (nucleus lies below)
@@ -679,9 +680,8 @@ export function ExportScene() {
       mesh.setMatrixAt(idx, sphereMatrix(P, i >= NB - TAIL ? 0.08 : 0.1, M))
       positions[i].copy(P)
     }
-    rn.instanceMatrix.needsUpdate = true
-    tl.instanceMatrix.needsUpdate = true
-    rn.boundingSphere = tl.boundingSphere = null
+    publishInstanceMatrices(rn)
+    publishInstanceMatrices(tl)
     // Continuous backbone (same treatment as transcription / processing / translation).
     const lk = linkRef.current
     const tk = tailLinkRef.current
@@ -693,9 +693,8 @@ export function ExportScene() {
         if (tailSeg) tk.setMatrixAt(i - (NB - TAIL - 1), mx)
         else lk.setMatrixAt(i, mx)
       }
-      lk.instanceMatrix.needsUpdate = true
-      tk.instanceMatrix.needsUpdate = true
-      lk.boundingSphere = tk.boundingSphere = null
+      publishInstanceMatrices(lk)
+      publishInstanceMatrices(tk)
     }
 
     const cap = capRef.current
