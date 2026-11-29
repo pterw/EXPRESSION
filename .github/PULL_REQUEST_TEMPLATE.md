@@ -4,7 +4,7 @@
 
 ## Verification
 
-<!-- List the commands and results. For an interactive change, include chapter, view, playhead position, and what you observed. -->
+<!-- List commands and results. For interaction and scene changes, include chapter, view, and playhead position. For UI changes, include relevant desktop, mobile, keyboard, and accessibility checks. -->
 
 ## Checklist
 

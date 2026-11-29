@@ -11,6 +11,7 @@ import { MOLECULAR_COLORS as C, ORGANELLE_COLORS as O, PALETTE_FINISH } from "..
 import { applySurfaceFinish, finishFor } from "../three/surfaceFinish"
 import { applySoftScatter, SCATTER } from "../three/softScatter"
 import { isCaptureStill } from "../three/capture"
+import { publishInstanceMatrices } from "../three/instanceMatrices"
 
 const IDX = 1
 const BP = 84
@@ -902,14 +903,12 @@ export function TranscriptionScene() {
       ra.setMatrixAt(i, cylinderMatrix(A, E1, 0.066, M))
       rb.setMatrixAt(i, cylinderMatrix(B, E2, 0.066, M))
     }
-    ba.instanceMatrix.needsUpdate = true
-    bb.instanceMatrix.needsUpdate = true
-    sa.instanceMatrix.needsUpdate = true
-    sb.instanceMatrix.needsUpdate = true
-    ra.instanceMatrix.needsUpdate = true
-    rb.instanceMatrix.needsUpdate = true
-    // Invalidate instanced bounding spheres on matrix update so Raycaster never tests stale p = 0 bounds.
-    ba.boundingSphere = bb.boundingSphere = sa.boundingSphere = sb.boundingSphere = ra.boundingSphere = rb.boundingSphere = null
+    publishInstanceMatrices(ba)
+    publishInstanceMatrices(bb)
+    publishInstanceMatrices(sa)
+    publishInstanceMatrices(sb)
+    publishInstanceMatrices(ra)
+    publishInstanceMatrices(rb)
 
     const enz = enzRef.current
     if (enz) {
@@ -971,12 +970,11 @@ export function TranscriptionScene() {
       lk.setMatrixAt(j, both && !useIntron ? cylinderMatrix(pos[j], pos[j + 1], 0.04, M) : Z)
       lki.setMatrixAt(j, useIntron ? cylinderMatrix(pos[j], pos[j + 1], 0.04, M) : Z)
     }
-    rn.instanceMatrix.needsUpdate = true
-    ri.instanceMatrix.needsUpdate = true
-    st.instanceMatrix.needsUpdate = true
-    lk.instanceMatrix.needsUpdate = true
-    lki.instanceMatrix.needsUpdate = true
-    rn.boundingSphere = ri.boundingSphere = st.boundingSphere = lk.boundingSphere = lki.boundingSphere = null
+    publishInstanceMatrices(rn)
+    publishInstanceMatrices(ri)
+    publishInstanceMatrices(st)
+    publishInstanceMatrices(lk)
+    publishInstanceMatrices(lki)
 
     // Hybrid base-pairing stubs: short complementary bases on nascent RNA beads inside the DNA–RNA
     // hybrid (s <= 0.65) pointing toward the template strand's unpaired rungs with a clear H-bond gap.

@@ -12,6 +12,7 @@ import { MOLECULAR_COLORS as C, ORGANELLE_COLORS as O, PALETTE_FINISH } from "..
 import { applySurfaceFinish, finishFor, RIBOSOME_FINISH, RIBOSOME_INNER_FINISH } from "../three/surfaceFinish"
 import { applySoftScatter, SCATTER } from "../three/softScatter"
 import { isCaptureStill } from "../three/capture"
+import { publishInstanceMatrices } from "../three/instanceMatrices"
 
 const IDX = 4
 const CW = 0.66 // codon width; A site at +CW, P at 0, E at -CW (ribosome frame)
@@ -636,8 +637,7 @@ export function TranslationScene() {
       }
     }
     if (lk) {
-      lk.instanceMatrix.needsUpdate = true
-      lk.boundingSphere = null
+      publishInstanceMatrices(lk)
     }
     // Poly(A) tail trailing the 3′ end, continuous with the last bead.
     const tb = tailRef.current
@@ -650,9 +650,8 @@ export function TranslationScene() {
         tlk.setMatrixAt(j, cylinderMatrix(B, P, 0.03, M))
         B.copy(P)
       }
-      tb.instanceMatrix.needsUpdate = true
-      tlk.instanceMatrix.needsUpdate = true
-      tb.boundingSphere = tlk.boundingSphere = null
+      publishInstanceMatrices(tb)
+      publishInstanceMatrices(tlk)
     }
     const ca = capAnchor.current
     if (ca && capRef.current) ca.position.copy(capRef.current.position).add(P.set(0, 0.28, 0))
@@ -681,9 +680,8 @@ export function TranslationScene() {
       if (m.small.transparent !== tr) m.small.transparent = tr
       m.small.depthWrite = op > 0.9
     }
-    cod.instanceMatrix.needsUpdate = true
-    utr.instanceMatrix.needsUpdate = true
-    cod.boundingSphere = utr.boundingSphere = null
+    publishInstanceMatrices(cod)
+    publishInstanceMatrices(utr)
 
     // tRNAs: arrive at A, shift to P and E, then leave.
     let newest = -1

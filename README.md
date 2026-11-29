@@ -8,7 +8,7 @@
   <a href="LICENSE"><img src="docs/assets/badges/license.svg" alt="License: MIT" /></a>
   <a href="#run-locally"><img src="docs/assets/badges/node.svg" alt="Node.js 22 or later" /></a>
   <a href="#design"><img src="docs/assets/badges/rendering.svg" alt="WebGL with an SVG fallback" /></a>
-  <a href=".github/workflows/ci.yml"><img src="docs/assets/badges/checks.svg" alt="CI configuration: typecheck and build" /></a>
+  <a href=".github/workflows/ci.yml"><img src="docs/assets/badges/checks.svg" alt="CI configuration: tests, typechecks, and build" /></a>
 </p>
 
 EXPRESSION is an interactive 3D lesson about how a eukaryotic cell reads a protein-coding gene. Follow one illustrative messenger RNA (mRNA) from its first transcription in the nucleus to a ribosome releasing a short chain of amino acids.
@@ -39,7 +39,7 @@ If WebGL fails or is unavailable, the app switches to an illustrated SVG view. C
 
 ## Run locally
 
-Use **Node.js 22 or later** and the pnpm version in [`package.json`](package.json). If you manage pnpm with Corepack, run `corepack enable` first.
+Use **Node.js 24 LTS** to match CI. The minimum for local development is Node.js 22. Use the pnpm version pinned in the [root manifest](package.json). If you manage pnpm with Corepack, run `corepack enable` first.
 
 From the repository root, install and start the app.
 
@@ -52,9 +52,10 @@ Open the URL printed by Vite. The app runs in the browser and requires no API ke
 
 ## Build and verify
 
-Run the app and shared UI typechecks, then build the static site.
+After the frozen install, run the app tests, both typechecks, and the production build.
 
 ```sh
+pnpm --filter @vibe/app-vite test
 pnpm --filter @vibe/app-vite typecheck
 pnpm --filter @vibe/ui exec tsc --noEmit
 pnpm --filter @vibe/app-vite build:client
@@ -62,17 +63,29 @@ pnpm --filter @vibe/app-vite build:client
 
 Serve the build locally with `pnpm --filter @vibe/app-vite preview`. Add `?xp-fallback=1` to the URL to check the illustrated view.
 
+GitHub Actions runs the same checks for pull requests into `main` and pushes to `main`. Each successful run retains the built site as the `expression-dist` artifact for seven days. Download and extract it into `apps/vite/dist/` to inspect that build with Vite preview. [CI workflow](.github/workflows/ci.yml)
+
 ### Static hosting
 
 Publish `apps/vite/dist/` and configure the host to serve `index.html` for direct app routes. The default build serves from the domain root. To build for a subpath such as `/expression/`, use `pnpm --filter @vibe/app-vite exec vite build --base /expression/`.
 
-On Vercel, use the repository root as the project root. The project configuration defines the workspace install, app build, output directory, and single-page app fallback. [Vercel configuration](vercel.json)
+Vercel deployment is planned after responsive desktop and mobile layouts, accessibility checks and compliance review, and the final UI and design pass. The current GitHub workflow validates and packages the site locally on its runner.
+
+At launch, configure Vercel from the repository root, match the Node.js major used in CI, and use Git previews for PR review and `main` for production. Keep the existing install, build, output, and SPA fallback settings. [Vercel configuration](vercel.json) [Vercel Git deployments](https://vercel.com/docs/git)
 
 ## Contributing
 
-Create a topic branch and follow the repository's [contributor instructions and verification checklist](AGENTS.md). For an interaction or scene change, include the affected chapter, view, and playhead position in the pull request so a reviewer can reproduce it. Record user-visible changes in the [changelog](CHANGELOG.md).
+Branch from `main` and open a pull request back to `main`. Wait for `build-and-typecheck` and address review feedback before merging. Use Conventional Commits with imperative subjects and bodies wrapped at 72 characters. [Contributor instructions](AGENTS.md)
 
-The lesson and scene code live in [`apps/vite/client`](apps/vite/client). The shared UI primitives and TypeScript settings live under [`packages`](packages).
+For interaction or scene changes, include the chapter, view, and playhead position in the PR so a reviewer can reproduce your checks. Record user-visible changes under Unreleased. [Changelog](CHANGELOG.md)
+
+## Repository layout
+
+- The Vite app contains routing, the lesson, and its design tokens. [apps/vite](apps/vite)
+- The expression module contains the instructional timeline, playback and selection store, chapter scenes, and shared Three.js utilities. [Expression module](apps/vite/client/components/expression)
+- Node tests cover behavior that can be verified without a browser. [apps/vite/tests](apps/vite/tests)
+- The shared workspaces expose React UI primitives and TypeScript settings. [packages/ui](packages/ui) [packages/config](packages/config)
+- GitHub Actions, PR and issue templates, and repository guidance live under `.github`. Design plans and contributor references live under `docs`. [.github](.github) [docs](docs)
 
 ## License
 
