@@ -143,12 +143,12 @@ Modify `apps/vite/client/components/expression/scenes/TranscriptionScene.tsx` ar
 
 Consume `publishInstanceMatrices(mesh: InstancedMesh): void` from `../three/instanceMatrices`. Scene exports and props retain their existing contracts.
 
-- [ ] Record browser baselines for transcription and processing using the table above. Run the focused test before editing and confirm it passes.
-- [ ] In transcription, replace the 6 DNA publications for `ba`, `bb`, `sa`, `sb`, `ra`, `rb` and the 5 RNA publications for `rn`, `ri`, `st`, `lk`, `lki`. Keep upload-only `rs` and `nu`, geometry-level bounds, and every `instanceColor` upload as-is.
-- [ ] In processing, replace the 7 publications for `ex`, `it`, `it2`, `el`, `il`, `tl`, `tll`. Keep upload-only `mk` and preserve the clearing of spare link matrices before the existing publish points.
-- [ ] Run the focused test and `pnpm --filter @vibe/app-vite typecheck`. Expect exit 0. Compare each edit to its baseline and confirm 11 and 7 calls respectively, no remaining scene-level `boundingSphere = null` assignments, and no changed guards or phase logic.
-- [ ] Repeat both browser comparisons. Expect the same selected structure after forward and backward scrubbing, including both transcription views.
-- [ ] Record browser results, update this task's checkboxes, and commit only its files and this plan.
+- [x] Record browser baselines for transcription and processing using the table above. Run the focused test before editing and confirm it passes.
+- [x] In transcription, replace the 6 DNA publications for `ba`, `bb`, `sa`, `sb`, `ra`, `rb` and the 5 RNA publications for `rn`, `ri`, `st`, `lk`, `lki`. Keep upload-only `rs` and `nu`, geometry-level bounds, and every `instanceColor` upload as-is.
+- [x] In processing, replace the 7 publications for `ex`, `it`, `it2`, `el`, `il`, `tl`, `tll`. Keep upload-only `mk` and preserve the clearing of spare link matrices before the existing publish points.
+- [x] Run the focused test and `pnpm --filter @vibe/app-vite typecheck`. Expect exit 0. Compare each edit to its baseline and confirm 11 and 7 calls respectively, no remaining scene-level `boundingSphere = null` assignments, and no changed guards or phase logic.
+- [x] Repeat both browser comparisons. Expect the same selected structure after forward and backward scrubbing, including both transcription views.
+- [x] Record browser results, update this task's checkboxes, and commit only its files and this plan.
 
 ~~~sh
 git --no-pager add -- apps/vite/client/components/expression/scenes/TranscriptionScene.tsx apps/vite/client/components/expression/scenes/ProcessingScene.tsx docs/superpowers/plans/2026-11-28-animated-mesh-updates.md

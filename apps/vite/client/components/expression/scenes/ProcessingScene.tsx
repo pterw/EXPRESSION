@@ -11,6 +11,7 @@ import { MOLECULAR_COLORS as C } from "../three/visuals"
 import { applySurfaceFinish, finishFor } from "../three/surfaceFinish"
 import { applySoftScatter, SCATTER } from "../three/softScatter"
 import { isCaptureStill } from "../three/capture"
+import { publishInstanceMatrices } from "../three/instanceMatrices"
 
 const IDX = 2
 // The same logical pre-mRNA as in transcription (message.ts), sampled one bead per unit here.
@@ -365,8 +366,7 @@ export function ProcessingScene() {
     B.copy(ePos[E1])
     REC_BEADS.forEach((b, n) => rp[n].copy(b < E1 ? ePos[b] : ePos[b - NI]))
     ePos.forEach((q, k) => ex.setMatrixAt(k, sphereMatrix(q, 0.1, M)))
-    ex.instanceMatrix.needsUpdate = true
-    ex.boundingSphere = null
+    publishInstanceMatrices(ex)
 
     // Intron: geometry from the UNshifted junctions, so the lariat keeps its own shape while the exons
     // close up after cut 2 (it is frozen, then leaves; it is never shrunk in place).
@@ -394,9 +394,8 @@ export function ProcessingScene() {
       const sc = isMarker(j) || gone ? 0 : j % 2 === 0 ? 0.088 : 0.07
         ; (j % 2 === 0 ? it : it2).setMatrixAt(j >> 1, sc > 0 ? sphereMatrix(P, sc, M) : Z)
     }
-    it.instanceMatrix.needsUpdate = true
-    it2.instanceMatrix.needsUpdate = true
-    it.boundingSphere = it2.boundingSphere = null
+    publishInstanceMatrices(it)
+    publishInstanceMatrices(it2)
     const fadeI = 1 - ph.depart * 0.75
     m.intron.opacity = m.intronAlt.opacity = fadeI
     m.intron.depthWrite = m.intronAlt.depthWrite = fadeI > 0.9
@@ -414,8 +413,7 @@ export function ProcessingScene() {
     for (let i = E1; i < E1 + E2 - 1; i++) linkE(ePos[i], ePos[i + 1])
     if (ph.ligated) linkE(A, B)
     while (e < el.count) el.setMatrixAt(e++, Z)
-    el.instanceMatrix.needsUpdate = true
-    el.boundingSphere = null
+    publishInstanceMatrices(el)
     let q = 0
     const linkI = (a: THREE.Vector3, b: THREE.Vector3) => il.setMatrixAt(q++, cylinderMatrix(a, b, LINK_R * 0.9, M))
     if (!gone) {
@@ -425,8 +423,7 @@ export function ProcessingScene() {
       if (ph.branchBond) linkI(beads[0], beads[BRANCH])
     }
     while (q < il.count) il.setMatrixAt(q++, Z)
-    il.instanceMatrix.needsUpdate = true
-    il.boundingSphere = null
+    publishInstanceMatrices(il)
 
     // Spliceosome: U1 on the 5′ site, U2 on the branch point, the assembled machine behind the loop.
     // Activation: U1 leaves and the machine rearranges BEFORE catalysis; U1 is never part of the active state.
@@ -505,14 +502,12 @@ export function ProcessingScene() {
       tl.setMatrixAt(j, gr > 0.001 ? sphereMatrix(tPos[j], 0.075 * gr, M) : Z)
       if (gr > 0.5) newest = j
     }
-    tl.instanceMatrix.needsUpdate = true
-    tl.boundingSphere = null
+    publishInstanceMatrices(tl)
     for (let j = 0; j < NT; j++) {
       const a = j === 0 ? last : tPos[j - 1]
       tll.setMatrixAt(j, ph.tail(j) > 0.5 ? cylinderMatrix(a, tPos[j], LINK_R * 0.85, M) : Z)
     }
-    tll.instanceMatrix.needsUpdate = true
-    tll.boundingSphere = null
+    publishInstanceMatrices(tll)
     const pap = papRef.current
     if (pap) {
       pap.visible = ph.pap > 0.01
