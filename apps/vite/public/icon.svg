@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" role="img" aria-label="EXPRESSION">
+  <title>EXPRESSION</title>
+  <defs>
+    <clipPath id="i-band"><rect x="2.9" y="7" width="26.3" height="18"/></clipPath>
+    <mask id="i-gap" maskUnits="userSpaceOnUse" x="2.9" y="2.1" width="26.3" height="27.7">
+      <rect x="2.9" y="2.1" width="26.3" height="27.7" fill="#fff"/>
+      <path d="M21.9 2.1V7C21.9 13.3 10.2 18.7 10.2 25V29.9" fill="none" stroke="#000" stroke-width="7.6"/>
+    </mask>
+  </defs>
+  <rect width="32" height="32" rx="7" fill="#080F16"/>
+  <g clip-path="url(#i-band)" fill="none" stroke-width="4.9">
+    <path d="M10.2 2.1V7C10.2 13.3 21.9 18.7 21.9 25V29.9" stroke="#9BD2DB" mask="url(#i-gap)"/>
+    <path d="M21.9 2.1V7C21.9 13.3 10.2 18.7 10.2 25V29.9" stroke="#E2A955"/>
+  </g>
+</svg>

@@ -10,9 +10,10 @@ This file tracks changes to EXPRESSION.
 - Contributor guidance, a review agent, issue forms, and pull request checks for the workspace.
 - A repository wordmark and MIT license.
 - A README link and badge for the live site at https://xpression-lab.vercel.app/.
+- A favicon set (`favicon.ico`, `icon.svg`, `apple-touch-icon.png`) and Open Graph social preview image (`og-image.png`) aligned with `DESIGN.md`.
 
 ### Changed
 
 - Static builds can run from a clean checkout.
 - The README explains the lesson, its visual design, and how to run and verify the app.
-- The README CI badge reports the live status of `main`, and the README describes the Vercel deployment.
+- The README wordmark, CI status badge, and deployment documentation reflect the live Vercel deployment and `DESIGN.md` typography.

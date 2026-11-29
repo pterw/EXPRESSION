@@ -32,7 +32,7 @@ The model uses illustrative spatial scales and timings. The example ends with a 
 
 ## Design
 
-The interface takes its cues from a science museum exhibit. A dark stage gives the model room, while the nearby context panel explains what you are seeing. Across chapters, cool blues mark DNA, amber marks RNA, muted violet marks molecular machinery, and cream-gold marks the peptide. The wordmark uses the DNA and RNA colors in its crossing X. [Design tokens and visual direction](apps/vite/design/DESIGN.md)
+The interface takes its cues from a science museum exhibit. A dark stage gives the model room, while the nearby context panel explains what you are seeing. Across chapters, cool blues mark DNA, amber marks RNA, muted violet marks molecular machinery, and cream-gold marks the peptide. The wordmark rests on the export-ready message: 5′ cap, joined exons, and poly(A) tail. [Design tokens and visual direction](apps/vite/design/DESIGN.md)
 
 React and TypeScript drive the lesson, and Three.js with React Three Fiber renders its procedural scenes. The scene, event caption, and translation codon strip read the same chapter playhead. That lets the lesson show the same event whether you arrive through playback or by scrubbing.
 
