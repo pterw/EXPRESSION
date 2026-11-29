@@ -5,13 +5,14 @@
 <p align="center"><strong>From gene to protein</strong></p>
 
 <p align="center">
+  <a href="https://xpression-lab.vercel.app/"><img src="docs/assets/badges/demo.svg" alt="Live demo: xpression-lab.vercel.app" /></a>
+  <a href="https://github.com/pterw/EXPRESSION/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/pterw/EXPRESSION/ci.yml?branch=main&label=CI&labelColor=343D46" alt="CI status on main" /></a>
   <a href="LICENSE"><img src="docs/assets/badges/license.svg" alt="License: MIT" /></a>
   <a href="#run-locally"><img src="docs/assets/badges/node.svg" alt="Node.js 22 or later" /></a>
   <a href="#design"><img src="docs/assets/badges/rendering.svg" alt="WebGL with an SVG fallback" /></a>
-  <a href=".github/workflows/ci.yml"><img src="docs/assets/badges/checks.svg" alt="CI configuration: tests, typechecks, and build" /></a>
 </p>
 
-EXPRESSION is an interactive 3D lesson about how a eukaryotic cell reads a protein-coding gene. Follow one illustrative messenger RNA (mRNA) from its first transcription in the nucleus to a ribosome releasing a short chain of amino acids.
+EXPRESSION is an interactive 3D lesson about how a eukaryotic cell reads a protein-coding gene. Follow one illustrative messenger RNA (mRNA) from its first transcription in the nucleus to a ribosome releasing a short chain of amino acids. [Open the lesson in your browser](https://xpression-lab.vercel.app/).
 
 The lesson is designed to make the handoffs visible. You can identify a structure, pause at the moment it acts, then scrub backward to see what changed. The same message connects the chapters, so the cap, joined exons, and tail remain recognizable as the view changes scale.
 
@@ -31,7 +32,7 @@ The model uses illustrative spatial scales and timings. The example ends with a 
 
 ## Design
 
-The interface takes its cues from a science museum exhibit. A dark stage gives the model room, while the nearby context panel explains what you are seeing. Across chapters, cool blues mark DNA, amber marks RNA, muted violet marks molecular machinery, and cream-gold marks the peptide. The wordmark uses the DNA and RNA colors in its crossing X. [Design tokens and visual direction](apps/vite/design/DESIGN.md)
+The interface takes its cues from a science museum exhibit. A dark stage gives the model room, while the nearby context panel explains what you are seeing. Across chapters, cool blues mark DNA, amber marks RNA, muted violet marks molecular machinery, and cream-gold marks the peptide. The wordmark rests on the export-ready message: 5′ cap, joined exons, and poly(A) tail. [Design tokens and visual direction](apps/vite/design/DESIGN.md)
 
 React and TypeScript drive the lesson, and Three.js with React Three Fiber renders its procedural scenes. The scene, event caption, and translation codon strip read the same chapter playhead. That lets the lesson show the same event whether you arrive through playback or by scrubbing.
 
@@ -65,13 +66,11 @@ Serve the build locally with `pnpm --filter @vibe/app-vite preview`. Add `?xp-fa
 
 GitHub Actions runs the same checks for pull requests into `main` and pushes to `main`. Each successful run retains the built site as the `expression-dist` artifact for seven days. Download and extract it into `apps/vite/dist/` to inspect that build with Vite preview. [CI workflow](.github/workflows/ci.yml)
 
-### Static hosting
+### Deployment
 
-Publish `apps/vite/dist/` and configure the host to serve `index.html` for direct app routes. The default build serves from the domain root. To build for a subpath such as `/expression/`, use `pnpm --filter @vibe/app-vite exec vite build --base /expression/`.
+Vercel's Git integration deploys the site. Each merge to `main` publishes the production build to [xpression-lab.vercel.app](https://xpression-lab.vercel.app/). Vercel uses the install, build, output, and SPA fallback settings in the repository. [Vercel configuration](vercel.json) [Vercel Git deployments](https://vercel.com/docs/git)
 
-Vercel deployment is planned after responsive desktop and mobile layouts, accessibility checks and compliance review, and the final UI and design pass. The current GitHub workflow validates and packages the site locally on its runner.
-
-At launch, configure Vercel from the repository root, match the Node.js major used in CI, and use Git previews for PR review and `main` for production. Keep the existing install, build, output, and SPA fallback settings. [Vercel configuration](vercel.json) [Vercel Git deployments](https://vercel.com/docs/git)
+To host the build elsewhere, publish `apps/vite/dist/` and configure the host to serve `index.html` for direct app routes. The default build serves from the domain root. To build for a subpath such as `/expression/`, use `pnpm --filter @vibe/app-vite exec vite build --base /expression/`.
 
 ## Contributing
 
