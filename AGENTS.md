@@ -18,7 +18,7 @@ Run the app with `pnpm --filter @vibe/app-vite dev`; the live site is https://xp
 - For changes to build configuration, dependencies, or hosting, verify a clean checkout and check `apps/vite/dist/index.html` and its assets.
 - For visible or interactive changes, run the app. Use `pnpm --filter @vibe/app-vite preview` to smoke-test build output. Check the affected interaction in a browser and inspect the console. For layout or routing changes, include desktop and mobile sizes or a direct URL reload as applicable.
 - For scene changes, check the affected chapters in both views where available. Verify playback and scrubbing, selection and labels, and camera controls where relevant. Use `?xp-fallback=1` to exercise the illustrated view. Use [capture.ts](apps/vite/client/components/expression/three/capture.ts) for repeatable frame comparisons.
-- Use the actual scripts in the manifests. The repo-wide `pnpm format:check` currently fails because `.prettierrc` references the undeclared `prettier-plugin-tailwindcss` package.
+- Use the actual scripts in the manifests. `pnpm format:check` runs Prettier over tracked files only; run `pnpm format` to fix what it flags.
 
 ### Done means
 

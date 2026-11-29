@@ -5,8 +5,8 @@
     "dev": "turbo dev",
     "build": "turbo build",
     "typecheck": "turbo typecheck",
-    "format": "prettier --write .",
-    "format:check": "prettier --check .",
+    "format": "node scripts/prettier-tracked.mjs --write",
+    "format:check": "node scripts/prettier-tracked.mjs --check",
     "add:three-r18": "pnpm --filter @vibe/app-vite run add:three-r18",
     "add:p5": "pnpm --filter @vibe/app-vite run add:p5"
   },
