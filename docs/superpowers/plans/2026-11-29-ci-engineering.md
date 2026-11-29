@@ -231,13 +231,13 @@ Acceptance checks:
 
 ## Dispatch
 
-| Wave | Tasks | Mode |
-| --- | --- | --- |
-| 1 | Task 1 | serial (owner gate) |
-| 2 | Task 2, Task 4 | code, in parallel |
-| 2 | Task 3 | serial, alongside the code phase |
-| 3 | Task 5a, then Task 5b | serial |
-| 4 | Task 6 | serial |
+| Wave | Tasks                 | Mode                             |
+| ---- | --------------------- | -------------------------------- |
+| 1    | Task 1                | serial (owner gate)              |
+| 2    | Task 2, Task 4        | code, in parallel                |
+| 2    | Task 3                | serial, alongside the code phase |
+| 3    | Task 5a, then Task 5b | serial                           |
+| 4    | Task 6                | serial                           |
 
 Peak agents: three, in wave 2 (two code phases and one serial task). Tasks 1, 3, 5a and 6 touch `package.json`;
 they are in different waves or run one after another, and are never parallel.

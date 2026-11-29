@@ -13,7 +13,16 @@ import { actions, store, useXState } from "./store"
 import { SCENE_LOOKS, SHAPE_BASELINE, SHAPE_PREVIOUS, SHAPE_STUDIO } from "./three/visuals"
 import { createStudioEnvironment } from "./three/studioEnvironment"
 import { publishScatterKey } from "./three/softScatter"
-import { getAOEnabled, getLightingMode, getPaletteMode, isLegacyBaseline, subscribeAOEnabled, subscribeLightingMode, subscribePaletteMode, type LightingMode } from "./three/lookPreview"
+import {
+  getAOEnabled,
+  getLightingMode,
+  getPaletteMode,
+  isLegacyBaseline,
+  subscribeAOEnabled,
+  subscribeLightingMode,
+  subscribePaletteMode,
+  type LightingMode,
+} from "./three/lookPreview"
 import { AOComposer } from "./three/AOComposer"
 import { CAPTURE_INIT, registerCaptureRenderer } from "./three/capture"
 
@@ -38,7 +47,9 @@ function DprManager() {
   const size = useThree((s) => s.size)
   const setDpr = useThree((s) => s.setDpr)
   const viewportDpr = useThree((s) => s.viewport.dpr)
-  const [deviceDpr, setDeviceDpr] = useState(() => (typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1))
+  const [deviceDpr, setDeviceDpr] = useState(() =>
+    typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1
+  )
 
   useEffect(() => {
     if (typeof window === "undefined" || !window.matchMedia) return
@@ -68,7 +79,10 @@ function LocalEnvironment() {
   const gl = useThree((s) => s.gl)
   const scene = useThree((s) => s.scene)
   const mode = useSyncExternalStore(subscribeLightingMode, getLightingMode, getLightingMode)
-  const cache = useRef<{ pmrem: THREE.PMREMGenerator | null; targets: Partial<Record<LightingMode, THREE.WebGLRenderTarget | null>> }>({
+  const cache = useRef<{
+    pmrem: THREE.PMREMGenerator | null
+    targets: Partial<Record<LightingMode, THREE.WebGLRenderTarget | null>>
+  }>({
     pmrem: null,
     targets: {},
   })
@@ -138,7 +152,11 @@ const lightingKey = () => getLightingMode() + (isLegacyBaseline() ? ":legacy" : 
 function Rig() {
   const chapter = useXState((s) => s.chapter)
   const look = useSyncExternalStore(subscribeLightingMode, lightingKey, lightingKey)
-  const SHAPE = look.startsWith("studio") ? SHAPE_STUDIO : look.endsWith(":legacy") ? SHAPE_BASELINE : SHAPE_PREVIOUS
+  const SHAPE = look.startsWith("studio")
+    ? SHAPE_STUDIO
+    : look.endsWith(":legacy")
+      ? SHAPE_BASELINE
+      : SHAPE_PREVIOUS
   const gl = useThree((s) => s.gl)
   const scene = useThree((s) => s.scene)
   const key = useRef<THREE.DirectionalLight>(null)
@@ -176,7 +194,6 @@ function Rig() {
     scene.environmentIntensity = L.envIntensity * SHAPE.env
   }, [chapter, gl, scene, SHAPE])
 
-
   return (
     <>
       <hemisphereLight ref={hemi} args={["#cfe3ea", "#1a2c33", 0.6]} />
@@ -189,7 +206,13 @@ function Rig() {
   )
 }
 
-export default function StageCanvas({ onReady, onLost }: { onReady: () => void; onLost: () => void }) {
+export default function StageCanvas({
+  onReady,
+  onLost,
+}: {
+  onReady: () => void
+  onLost: () => void
+}) {
   const cleanup = useRef<(() => void) | null>(null)
   const pointerDown = useRef<{ x: number; y: number } | null>(null)
   useEffect(() => () => cleanup.current?.(), [])

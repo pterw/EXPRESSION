@@ -1,6 +1,6 @@
 /* Design tokens from DESIGN.md. Keep the semantic values in sync. */
-@import 'tailwindcss';
-@import 'tw-animate-css';
+@import "tailwindcss";
+@import "tw-animate-css";
 
 /* v4 scans source text, not the module graph. The CSS file lives at
    apps/vite/client/global.css (client/ -> vite/ -> apps/ -> root), so
@@ -125,20 +125,38 @@
 }
 
 @keyframes accordion-down {
-  from { height: 0; }
-  to { height: var(--radix-accordion-content-height); }
+  from {
+    height: 0;
+  }
+  to {
+    height: var(--radix-accordion-content-height);
+  }
 }
 @keyframes accordion-up {
-  from { height: var(--radix-accordion-content-height); }
-  to { height: 0; }
+  from {
+    height: var(--radix-accordion-content-height);
+  }
+  to {
+    height: 0;
+  }
 }
 @keyframes fade-in {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 @keyframes shimmer {
-  from { background-position: 0 0; }
-  to { background-position: -200% 0; }
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
 }
 
 @layer base {
@@ -147,7 +165,9 @@
   }
   body {
     @apply bg-background text-foreground;
-    font-feature-settings: "rlig" 1, "calt" 1;
+    font-feature-settings:
+      "rlig" 1,
+      "calt" 1;
   }
 }
 @layer components {
@@ -169,12 +189,19 @@
     font-style: var(--font-style-label, normal);
     font-weight: var(--font-weight-label);
     line-height: var(--text-label--line-height);
-    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, box-shadow 120ms ease, transform 80ms ease;
+    transition:
+      background-color 120ms ease,
+      border-color 120ms ease,
+      color 120ms ease,
+      box-shadow 120ms ease,
+      transform 80ms ease;
     white-space: nowrap;
   }
-  .ds-button:hover { transform: translateY(-1px); }
+  .ds-button:hover {
+    transform: translateY(-1px);
+  }
   .ds-button:active,
-  .ds-button[aria-pressed='true'] {
+  .ds-button[aria-pressed="true"] {
     box-shadow: inset 0 0 0 1px color-mix(in srgb, currentcolor 28%, transparent);
     transform: translateY(0);
   }
@@ -237,8 +264,10 @@
     font-weight: var(--font-weight-label);
     line-height: var(--text-label--line-height);
   }
-  .ds-tab:hover { color: var(--foreground); }
-  .ds-tab[aria-selected='true'] {
+  .ds-tab:hover {
+    color: var(--foreground);
+  }
+  .ds-tab[aria-selected="true"] {
     border-bottom-color: var(--primary);
     color: var(--primary);
   }
@@ -281,7 +310,9 @@
     font-weight: var(--font-weight-body);
     line-height: var(--text-body--line-height);
   }
-  .ds-input::placeholder { color: var(--muted-foreground); }
+  .ds-input::placeholder {
+    color: var(--muted-foreground);
+  }
   .ds-input:hover {
     border-color: color-mix(in srgb, var(--input) 65%, var(--foreground));
   }
@@ -289,7 +320,7 @@
     position: relative;
     display: inline-flex;
   }
-  .ds-menu-trigger[aria-expanded='true'] {
+  .ds-menu-trigger[aria-expanded="true"] {
     border-color: var(--ring);
     box-shadow: 0 0 0 1px var(--ring);
   }
@@ -352,7 +383,9 @@
     font-weight: var(--font-weight-body);
     line-height: var(--text-body--line-height);
   }
-  .ds-radio:has(input:checked) { color: var(--foreground); }
+  .ds-radio:has(input:checked) {
+    color: var(--foreground);
+  }
   .ds-radio input {
     position: relative;
     width: 16px;
@@ -365,7 +398,9 @@
     background: var(--background);
     cursor: pointer;
   }
-  .ds-radio input:checked { border-color: var(--primary); }
+  .ds-radio input:checked {
+    border-color: var(--primary);
+  }
   .ds-radio input:checked::after {
     position: absolute;
     top: 50%;
@@ -374,7 +409,7 @@
     height: 8px;
     border-radius: 50%;
     background: var(--primary);
-    content: '';
+    content: "";
     transform: translate(-50%, -50%);
   }
   .ds-listbox {
@@ -403,8 +438,10 @@
     line-height: var(--text-body--line-height);
     text-align: left;
   }
-  .ds-listbox-option:hover { background: var(--muted); }
-  .ds-listbox-option[aria-selected='true'] {
+  .ds-listbox-option:hover {
+    background: var(--muted);
+  }
+  .ds-listbox-option[aria-selected="true"] {
     background: var(--accent);
     color: var(--accent-foreground);
   }

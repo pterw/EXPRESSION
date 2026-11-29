@@ -18,7 +18,14 @@ import {
 } from "../three/helpers"
 import { MOLECULAR_COLORS as C } from "../three/visuals"
 import { PRESETS } from "../SceneDirector"
-import { applyTriplanarUVs, buildEnvelope, buildGolgi, mitoInnerMembrane, poreScaffoldGeometry, serNetwork } from "./cellParts"
+import {
+  applyTriplanarUVs,
+  buildEnvelope,
+  buildGolgi,
+  mitoInnerMembrane,
+  poreScaffoldGeometry,
+  serNetwork,
+} from "./cellParts"
 import { firstHit, geoStats, isDev, logAudit } from "../three/geometryAudit"
 
 type V3 = THREE.Vector3
@@ -161,7 +168,8 @@ const ER_SAMPLES: ErSample[] = (() => {
   ER_LAYERS.forEach((L, i) => {
     const n = Math.ceil((Math.abs(L.a1 - L.a0) * L.R) / 0.01)
     const start = out.length
-    for (let j = i === 0 ? 0 : 1; j <= n; j++) push(THREE.MathUtils.lerp(L.a0, L.a1, j / n), L.R, L.H, i)
+    for (let j = i === 0 ? 0 : 1; j <= n; j++)
+      push(THREE.MathUtils.lerp(L.a0, L.a1, j / n), L.R, L.H, i)
     const s0 = out[start].s
     const s1 = out[out.length - 1].s
     for (let k = start; k < out.length; k++) {
@@ -175,7 +183,12 @@ const ER_SAMPLES: ErSample[] = (() => {
     const rho = (nx.R - L.R) / 2
     for (let j = 1; j < 40; j++) {
       const t = (Math.PI * j) / 40
-      push(L.a1 + (dir * rho * Math.sin(t)) / Rc, Rc - rho * Math.cos(t), THREE.MathUtils.lerp(L.H, nx.H, t / Math.PI), -1)
+      push(
+        L.a1 + (dir * rho * Math.sin(t)) / Rc,
+        Rc - rho * Math.cos(t),
+        THREE.MathUtils.lerp(L.H, nx.H, t / Math.PI),
+        -1
+      )
     }
   })
   return out
@@ -244,7 +257,8 @@ function erCore(u: number, v: number, out: V3) {
   // Gentle height taper at the root; arched margin tuck below handles the curved sphere intersection.
   const rootNeck = e.s < ER_ATTACH ? 0.88 + 0.12 * smoothstep(0, ER_ATTACH, e.s) : 1
   // Height varies gently with angle (same for every layer, so the stack stays parallel).
-  const y = (v - 0.5) * e.H * rootNeck * (1 + 0.08 * Math.sin(a * 1.6 + 0.7)) + 0.06 * Math.sin(a * 2.2)
+  const y =
+    (v - 0.5) * e.H * rootNeck * (1 + 0.08 * Math.sin(a * 1.6 + 0.7)) + 0.06 * Math.sin(a * 2.2)
   let R = e.R
   let wav = 1
   if (e.s < ER_ATTACH + 0.22) {
@@ -347,7 +361,10 @@ export const MITO_K = 0.85
 const MITO_HL = 0.47 * MITO_K // half length of the capsule core
 const MITO_R = 0.35 * MITO_K // capsule radius (covers noise + shape)
 /** Movement envelope: translation amplitude + rotation sweep of the capsule tip. */
-const DRIFT = Math.hypot(MITO_SWAY.tx, MITO_SWAY.ty) + (MITO_HL + MITO_R) * Math.hypot(MITO_SWAY.ry, MITO_SWAY.rz) + 0.01
+const DRIFT =
+  Math.hypot(MITO_SWAY.tx, MITO_SWAY.ty) +
+  (MITO_HL + MITO_R) * Math.hypot(MITO_SWAY.ry, MITO_SWAY.rz) +
+  0.01
 export const MITO_OUTER_IN = 0.93
 export const MITO_INNER_K = 0.84
 
@@ -385,7 +402,8 @@ const segDist = (p: V3, a: V3, b: V3) => p.distanceTo(closestOnSeg(p, a, b, _c))
 
 const _q = V()
 const _n = V()
-const memShapeR = (n: V3) => (1 + 0.05 * noise3(n.x * 1.2, n.y * 1.2, n.z * 1.2, 3)) * MEM_SHELL.shape!(n)
+const memShapeR = (n: V3) =>
+  (1 + 0.05 * noise3(n.x * 1.2, n.y * 1.2, n.z * 1.2, 3)) * MEM_SHELL.shape!(n)
 /** Conservative free distance (units) from p to the inner face of the cell membrane (exact radial test). */
 function memRoom(p: V3) {
   _q.set(p.x / MEM[0], p.y / MEM[1], p.z / MEM[2])
@@ -420,7 +438,8 @@ function contained(p: V3, r: number) {
 export function buildCell() {
   const t0 = typeof performance !== "undefined" ? performance.now() : 0
   const obstacles: Obstacle[] = []
-  const add = (kind: string, a: V3, b: V3, r: number) => obstacles.push({ kind, a: a.clone(), b: b.clone(), r })
+  const add = (kind: string, a: V3, b: V3, r: number) =>
+    obstacles.push({ kind, a: a.clone(), b: b.clone(), r })
   const clearance = (p: V3, skip: string[] = []) => {
     let m = Infinity
     for (const o of obstacles) {
@@ -450,7 +469,7 @@ export function buildCell() {
     (u, v) => erProfile(remap(u), remap(v)),
     ER_T,
     540,
-    24,
+    24
   )
   // Hard perinuclear clamp + junction colour/normal transfer: guarantee every ER vertex stays strictly
   // outside the inner nuclear leaflet (zero nucleoplasmic poke-through), then blend vertex colour and
@@ -493,13 +512,19 @@ export function buildCell() {
       const a = Math.atan2(z, x)
       const aw = ((a - a0 + Math.PI * 3) % (Math.PI * 2)) - Math.PI // signed angle past the root
       const d = Math.hypot(x, z) - nucOuterR(a, y)
-      const w = (1 - smoothstep(0.02, 0.36, d)) * (1 - smoothstep(0.2, 0.78, Math.max(0, aw))) * smoothstep(-0.35, -0.18, aw)
+      const w =
+        (1 - smoothstep(0.02, 0.36, d)) *
+        (1 - smoothstep(0.2, 0.78, Math.max(0, aw))) *
+        smoothstep(-0.35, -0.18, aw)
       tmp.copy(cE).lerp(cN, w)
       col[i * 3] = tmp.r
       col[i * 3 + 1] = tmp.g
       col[i * 3 + 2] = tmp.b
       // Transfer outward nuclear normal gently across the root saddle so specular & diffuse flow continuously.
-      const wn = (1 - smoothstep(0.01, 0.22, d)) * (1 - smoothstep(0.14, 0.62, Math.max(0, aw))) * smoothstep(-0.35, -0.18, aw)
+      const wn =
+        (1 - smoothstep(0.01, 0.22, d)) *
+        (1 - smoothstep(0.14, 0.62, Math.max(0, aw))) *
+        smoothstep(-0.35, -0.18, aw)
       if (wn > 0.005) {
         nNuc.set(x / (nsx * nsx), y / (nsy * nsy), z / (nsz * nsz)).normalize()
         nCur.fromBufferAttribute(nor, i)
@@ -525,12 +550,21 @@ export function buildCell() {
     add("er", A, B, ER_T * 1.45 + 0.09)
   }
   const golgi = buildGolgi()
-  const golgiCenter = golgi.geo.boundingSphere!.center.clone().multiplyScalar(GOLGI_SCALE).applyQuaternion(G_QUAT).add(G)
+  const golgiCenter = golgi.geo
+    .boundingSphere!.center.clone()
+    .multiplyScalar(GOLGI_SCALE)
+    .applyQuaternion(G_QUAT)
+    .add(G)
   add("golgi", golgiCenter, golgiCenter, golgi.geo.boundingSphere!.radius * GOLGI_SCALE)
   add("centrosome", CENT, CENT, 0.28)
   // Explicit centriole barrels so growing microtubules nucleate from the PCM halo and steer cleanly around both centrioles.
   add("centriole", CENT.clone().add(V(0, -0.15, 0)), CENT.clone().add(V(0, 0.15, 0)), 0.12)
-  add("centriole", CENT.clone().add(V(0.12, 0.06, 0.04)), CENT.clone().add(V(0.42, 0.06, 0.04)), 0.13)
+  add(
+    "centriole",
+    CENT.clone().add(V(0.12, 0.06, 0.04)),
+    CENT.clone().add(V(0.42, 0.06, 0.04)),
+    0.13
+  )
   add("featured", F, F, 0.3)
 
   // ---- nucleus: pore sites (the message's source pore first), then one continuous envelope opened at every pore
@@ -538,7 +572,13 @@ export function buildCell() {
   const poreDirs: V3[] = []
   // Deterministic source pore for the message: on the side facing the featured ribosome, just outside
   // the nuclear cutaway (≥ 0.3 rad from its lip) and facing the default camera.
-  poreDirs.push(V(Math.cos(MSG_PORE.th) * Math.sin(MSG_PORE.phi), Math.cos(MSG_PORE.phi), Math.sin(MSG_PORE.th) * Math.sin(MSG_PORE.phi)))
+  poreDirs.push(
+    V(
+      Math.cos(MSG_PORE.th) * Math.sin(MSG_PORE.phi),
+      Math.cos(MSG_PORE.phi),
+      Math.sin(MSG_PORE.th) * Math.sin(MSG_PORE.phi)
+    )
+  )
   const msgPore = 0
   // The pore label points at the same pore the message leaves through.
   const porePick = msgPore
@@ -554,7 +594,12 @@ export function buildCell() {
     if (poreDirs.some((q) => q.dot(d) > Math.cos(0.42))) continue
     poreDirs.push(d)
   }
-  const env = buildEnvelope(NUC_SHELL, NUC_IN, poreDirs, { outer: C.nucleus, inner: "#3F5F78", rim: "#A9C2D3", lip: "#A7C3D4" })
+  const env = buildEnvelope(NUC_SHELL, NUC_IN, poreDirs, {
+    outer: C.nucleus,
+    inner: "#3F5F78",
+    rim: "#A9C2D3",
+    lip: "#A7C3D4",
+  })
   const nucleus = env.geo
   const nucParts = { shellTris: env.shellTris }
   const pores = env.frames.map((f) => f.o.clone())
@@ -563,7 +608,10 @@ export function buildCell() {
   const channelR = env.dims.aCh * Ravg
   const poreScaffold = poreScaffoldGeometry(H0, channelR)
   const poreMatrices = env.frames.map((f) =>
-    new THREE.Matrix4().makeBasis(f.t, f.b, f.n).setPosition(f.o).multiply(new THREE.Matrix4().makeScale(1, 1, f.H / H0)),
+    new THREE.Matrix4()
+      .makeBasis(f.t, f.b, f.n)
+      .setPosition(f.o)
+      .multiply(new THREE.Matrix4().makeScale(1, 1, f.H / H0))
   )
 
   // ---- illustrative message: starts inside the source pore's channel, emerges along the pore axis,
@@ -576,17 +624,32 @@ export function buildCell() {
     [
       pO.clone().addScaledVector(src.n, -src.H * 0.6),
       pO.clone().addScaledVector(src.n, 0.14),
-      pO.clone().addScaledVector(src.n, 0.42).addScaledVector(side, 0.32).add(V(0, 0.12, 0)),
-      pO.clone().lerp(F, 0.62).addScaledVector(src.n, 0.3).add(V(0, 0.22, 0.1)),
+      pO
+        .clone()
+        .addScaledVector(src.n, 0.42)
+        .addScaledVector(side, 0.32)
+        .add(V(0, 0.12, 0)),
+      pO
+        .clone()
+        .lerp(F, 0.62)
+        .addScaledVector(src.n, 0.3)
+        .add(V(0, 0.22, 0.1)),
       F.clone().add(V(-0.16, 0.12, 0.05)),
     ],
     false,
-    "centripetal",
+    "centripetal"
   )
-  for (let i = 0; i < 16; i++) add("thread", curve.getPointAt(i / 16), curve.getPointAt((i + 1) / 16), 0.05)
+  for (let i = 0; i < 16; i++)
+    add("thread", curve.getPointAt(i / 16), curve.getPointAt((i + 1) / 16), 0.05)
   // Thin where it threads the pore channel, full width once out in the cytoplasm. Uncapped: same
   // ring/index layout as a TubeGeometry, so the growth draw range is unchanged.
-  const thread = sweep(curve, (t) => MSG_R * (0.42 + 0.58 * smoothstep(0, 0.07, t)), TSEG, TRAD, false)
+  const thread = sweep(
+    curve,
+    (t) => MSG_R * (0.42 + 0.58 * smoothstep(0, 0.07, t)),
+    TSEG,
+    TRAD,
+    false
+  )
 
   // ---- mitochondria: resolve positions with the full movement envelope (DRIFT) as clearance
   const mitoP = MITO.map((mi) => V(...mi.p))
@@ -668,11 +731,22 @@ export function buildCell() {
       }
     }
     let mem = Infinity
-    for (let s = 0; s <= 8; s++) mem = Math.min(mem, memRoom(S.lerpVectors(Ai, Bi, s / 8)) - MITO_R - DRIFT)
-    return { mito: i, minClearance: +worst.toFixed(3), nearest: against, membraneClearance: +mem.toFixed(3) }
+    for (let s = 0; s <= 8; s++)
+      mem = Math.min(mem, memRoom(S.lerpVectors(Ai, Bi, s / 8)) - MITO_R - DRIFT)
+    return {
+      mito: i,
+      minClearance: +worst.toFixed(3),
+      nearest: against,
+      membraneClearance: +mem.toFixed(3),
+    }
   })
   mitoP.forEach((p, i) => {
-    add("mito", p.clone().addScaledVector(mitoAx[i], -MITO_HL), p.clone().addScaledVector(mitoAx[i], MITO_HL), MITO_R + DRIFT * 0.6)
+    add(
+      "mito",
+      p.clone().addScaledVector(mitoAx[i], -MITO_HL),
+      p.clone().addScaledVector(mitoAx[i], MITO_HL),
+      MITO_R + DRIFT * 0.6
+    )
   })
   const mito = MITO.map((_, i) => {
     const o = mitoOptions(i)
@@ -687,7 +761,13 @@ export function buildCell() {
     }
   })
 
-  const nucleolus = blobGeometry({ detail: 6, scale: [0.46, 0.4, 0.43], amp: 0.14, freq: 2.6, seed: 8 })
+  const nucleolus = blobGeometry({
+    detail: 6,
+    scale: [0.46, 0.4, 0.43],
+    amp: 0.14,
+    freq: 2.6,
+    seed: 8,
+  })
 
   // Chromatin: closed continuous chromosome-territory loops (no floating blunt dead-end tips) with
   // coiled fibre modulation and biological euchromatin (luminous sea-glass turquoise in open interior)
@@ -698,7 +778,9 @@ export function buildCell() {
   const chromatin: THREE.BufferGeometry[] = []
   for (let k = 0; k < 7; k++) {
     const pts: V3[] = []
-    let p = V(r() - 0.5, r() - 0.5, r() - 0.5).normalize().multiplyScalar(0.68 + r() * 0.34)
+    let p = V(r() - 0.5, r() - 0.5, r() - 0.5)
+      .normalize()
+      .multiplyScalar(0.68 + r() * 0.34)
     const d = V(r() - 0.5, r() - 0.5, r() - 0.5).normalize()
     for (let i = 0; i < 34; i++) {
       pts.push(p.clone())
@@ -731,8 +813,8 @@ export function buildCell() {
           const rNuc = 1 - smoothstep(0.46, 0.68, tmpP.distanceTo(nucCtr))
           const het = Math.max(rLam, rNuc * 0.75)
           out.copy(cEu).lerp(cHet, het)
-        },
-      ),
+        }
+      )
     )
   }
 
@@ -776,10 +858,19 @@ export function buildCell() {
     }
     return true
   }
-  const addPath = (pts: V3[], r0: number, r1 = r0, obstacle = true, flare = false, bulbous = false) => {
+  const addPath = (
+    pts: V3[],
+    r0: number,
+    r1 = r0,
+    obstacle = true,
+    flare = false,
+    bulbous = false
+  ) => {
     serMaxR = Math.max(serMaxR, r0, r1)
     serPaths.push({ pts, r0, r1, flare, bulbous })
-    if (obstacle) for (let i = 0; i < pts.length - 1; i++) add("ser", toW(pts[i]), toW(pts[i + 1]), Math.max(r0, r1) * 1.18)
+    if (obstacle)
+      for (let i = 0; i < pts.length - 1; i++)
+        add("ser", toW(pts[i]), toW(pts[i + 1]), Math.max(r0, r1) * 1.18)
   }
   const T = V()
   const uAt = (layer: number, a: number) => {
@@ -814,7 +905,8 @@ export function buildCell() {
     }
     return p.addScaledVector(V(p.x, 0, p.z).normalize(), HUG + extra - pull)
   }
-  const okPt = (p: V3, rr: number) => contained(toW(p), rr + 0.025) && clearance(toW(p), ["er", "ser"]) > rr + 0.035
+  const okPt = (p: V3, rr: number) =>
+    contained(toW(p), rr + 0.025) && clearance(toW(p), ["er", "ser"]) > rr + 0.035
   const okSeg = (a: V3, b: V3, rr: number) => segClear(toW(a), toW(b), rr, ["er", "ser"], 0)
 
   // Roots embedded slightly inside the rough-ER free margin for continuous colour & membrane transitions.
@@ -834,7 +926,11 @@ export function buildCell() {
     for (let rI = 0; rI < ROWS; rI++) {
       const a = A0 + ((A1 - A0) * (c + 0.35 + (rs() - 0.5) * 0.22)) / COLS
       const vWave = (c + rI) % 2 === 0 ? -0.105 : 0.105
-      const v = THREE.MathUtils.clamp(0.15 + (0.7 * rI) / (ROWS - 1) + vWave + (rs() - 0.5) * 0.055, 0.06, 0.94)
+      const v = THREE.MathUtils.clamp(
+        0.15 + (0.7 * rI) / (ROWS - 1) + vWave + (rs() - 0.5) * 0.055,
+        0.06,
+        0.94
+      )
       // Gentle outward coral billowing strongest toward the front-left cytoplasmic bay while staying clear around the back.
       const frontBloom = 0.055 * (1 - c / (COLS - 1))
       const ex = frontBloom + (rs() - 0.5) * 0.11 + 0.05 * Math.sin(c * 1.25 + rI * 2.0)
@@ -858,15 +954,21 @@ export function buildCell() {
     const m1 = hug(
       THREE.MathUtils.lerp(n0.a, n1.a, 0.34) + bowA,
       THREE.MathUtils.lerp(n0.v, n1.v, 0.34) + bowV,
-      THREE.MathUtils.lerp(n0.ex, n1.ex, 0.34) + bowEx,
+      THREE.MathUtils.lerp(n0.ex, n1.ex, 0.34) + bowEx
     )
     const m2 = hug(
       THREE.MathUtils.lerp(n0.a, n1.a, 0.66) - bowA * 0.6,
       THREE.MathUtils.lerp(n0.v, n1.v, 0.66) + bowV * 0.6,
-      THREE.MathUtils.lerp(n0.ex, n1.ex, 0.66) + bowEx * 0.4,
+      THREE.MathUtils.lerp(n0.ex, n1.ex, 0.66) + bowEx * 0.4
     )
     const pts = [n0.p.clone(), m1, m2, n1.p.clone()]
-    if (!okSeg(n0.p, m1, SER_R) || !okSeg(m1, m2, SER_R) || !okSeg(m2, n1.p, SER_R) || !serSegClear(pts)) return
+    if (
+      !okSeg(n0.p, m1, SER_R) ||
+      !okSeg(m1, m2, SER_R) ||
+      !okSeg(m2, n1.p, SER_R) ||
+      !serSegClear(pts)
+    )
+      return
     const rad = SER_R * (0.94 + rs() * 0.16)
     addPath(pts, rad, rad * (0.94 + rs() * 0.14))
     linked.add(`${c0},${r0}`)
@@ -911,7 +1013,8 @@ export function buildCell() {
     const p1 = p0.clone().addScaledVector(along, 0.075).addScaledVector(out, 0.085)
     const p2 = p1.clone().lerp(best.p, 0.55).addScaledVector(out, 0.065)
     const pts = [p0, p1, p2, best.p.clone()]
-    if (!okSeg(p1, p2, SER_R) || !okSeg(p2, best.p, SER_R) || !serSegClear(pts, SER_MIN_GAP * 0.55)) continue
+    if (!okSeg(p1, p2, SER_R) || !okSeg(p2, best.p, SER_R) || !serSegClear(pts, SER_MIN_GAP * 0.55))
+      continue
     addPath(pts, ER_T * 1.3, SER_R, true, true)
     bumpDeg(best.key)
     serHairpins++
@@ -931,7 +1034,13 @@ export function buildCell() {
     const mid = hug(aMid, n.v + sg * 0.14, n.ex + 0.055)
     const end = hug(aEnd, n.v + sg * 0.27, n.ex + 0.095)
     const pts = [n.p.clone(), mid, end]
-    if (!okPt(end, SER_TIP_R) || !okSeg(n.p, mid, SER_TIP_R) || !okSeg(mid, end, SER_TIP_R) || !serSegClear(pts)) continue
+    if (
+      !okPt(end, SER_TIP_R) ||
+      !okSeg(n.p, mid, SER_TIP_R) ||
+      !okSeg(mid, end, SER_TIP_R) ||
+      !serSegClear(pts)
+    )
+      continue
     addPath(pts, SER_R, SER_TIP_R, true, false, true)
     bumpDeg(`${c},${rI}`)
     serTips++
@@ -957,9 +1066,10 @@ export function buildCell() {
     0.044,
     buds,
     { roots, from: C.er, to: "#70BFC8", near: 0.05, far: 0.48 },
-    serJunctions,
+    serJunctions
   )
-  const anchorNode = nodes[3]?.find((n) => n) ?? nodes[1]?.find((n) => n) ?? nodes[0]?.find((n) => n)
+  const anchorNode =
+    nodes[3]?.find((n) => n) ?? nodes[1]?.find((n) => n) ?? nodes[0]?.find((n) => n)
   const serAnchor = (anchorNode?.p ?? V(-1.2, 0, 2.2)).clone()
 
   // ---- vesicles: Golgi carriers (cis incoming, trans outgoing), ER → Golgi carriers, two near the surface
@@ -976,7 +1086,8 @@ export function buildCell() {
   }
   const gW = (l: V3) => l.clone().multiplyScalar(GOLGI_SCALE).applyQuaternion(G_QUAT).add(G)
   const golgiBudsW = golgi.budCenters.map(gW)
-  const clearOfGolgiBuds = (p: V3, s: number) => golgiBudsW.every((b) => p.distanceTo(b) > s + 0.055 * GOLGI_SCALE + 0.07)
+  const clearOfGolgiBuds = (p: V3, s: number) =>
+    golgiBudsW.every((b) => p.distanceTo(b) > s + 0.055 * GOLGI_SCALE + 0.07)
   for (const l of [...golgi.incoming, ...golgi.outgoing]) {
     tryVesicle(
       () => {
@@ -984,20 +1095,20 @@ export function buildCell() {
         return clearOfGolgiBuds(p, 0.1) ? p : V(99, 99, 99)
       },
       0.08 + r() * 0.018,
-      ["golgi"],
+      ["golgi"]
     )
   }
   // Carriers gathered in the gap between the nucleus / ER and the cis face.
   const cisW = gW(V(0, -0.82, 0))
   const toNuc = N.clone().sub(cisW).normalize()
   for (let i = 0; i < 3; i++) {
-    tryVesicle(
-      () => {
-        const p = cisW.clone().addScaledVector(toNuc, 0.06 + i * 0.08).add(V((r() - 0.5) * 0.42, (r() - 0.5) * 0.34, (r() - 0.5) * 0.42))
-        return clearOfGolgiBuds(p, 0.08) ? p : V(99, 99, 99)
-      },
-      0.078,
-    )
+    tryVesicle(() => {
+      const p = cisW
+        .clone()
+        .addScaledVector(toNuc, 0.06 + i * 0.08)
+        .add(V((r() - 0.5) * 0.42, (r() - 0.5) * 0.34, (r() - 0.5) * 0.42))
+      return clearOfGolgiBuds(p, 0.08) ? p : V(99, 99, 99)
+    }, 0.078)
   }
   for (const d of [
     [-0.55, 0.6, -0.58],
@@ -1029,7 +1140,11 @@ export function buildCell() {
     const p = V((r() * 2 - 1) * MEM[0], (r() * 2 - 1) * MEM[1], (r() * 2 - 1) * MEM[2])
     if (!contained(p, s + 0.28) || clearance(p) < s + 0.18) continue
     // Keep the lead peroxisome prominently framed in the cutaway interior (not tucked by the outer rim).
-    if (peroxisomes.length === 0 && (p.y < -0.6 || p.y > 1.3 || p.x > 1.8 || p.x < -1.2 || p.z < -2.2)) continue
+    if (
+      peroxisomes.length === 0 &&
+      (p.y < -0.6 || p.y > 1.3 || p.x > 1.8 || p.x < -1.2 || p.z < -2.2)
+    )
+      continue
     peroxisomes.push({ p, s, rot: [r() * Math.PI, r() * Math.PI, r() * Math.PI] })
     add("peroxisome", p, p, s)
   }
@@ -1048,7 +1163,9 @@ export function buildCell() {
   const RIBO_BOUND = 148
   const TURN_RHO = (ER_LAYERS[1].R - ER_LAYERS[0].R) / 2
   const faceArea = ER_LAYERS.map((L) => Math.abs(L.a1 - L.a0) * L.R * L.H * 2)
-  const turnArea = ER_LAYERS.slice(0, -1).map((L, k) => Math.PI * TURN_RHO * ((L.H + ER_LAYERS[k + 1].H) / 2) * 1.5)
+  const turnArea = ER_LAYERS.slice(0, -1).map(
+    (L, k) => Math.PI * TURN_RHO * ((L.H + ER_LAYERS[k + 1].H) / 2) * 1.5
+  )
   const areaSum = [...faceArea, ...turnArea].reduce((s, x) => s + x, 0)
   const quota = faceArea.map((x) => Math.round((RIBO_BOUND * x) / areaSum / 2))
   const turnQuota = turnArea.map((x) => Math.max(3, Math.round((RIBO_BOUND * x) / areaSum)))
@@ -1059,7 +1176,15 @@ export function buildCell() {
   // Even spacing along the bands: best-candidate sampling — each ribosome goes to whichever of ~20 valid
   // candidate spots is farthest from the ribosomes already on the same side of the sheet.
   const nBefore = ribos.length
-  type RiboCand = { q: V3; s: number; n: V3; turn: boolean; tk: number; layer: number; side: number }
+  type RiboCand = {
+    q: V3
+    s: number
+    n: V3
+    turn: boolean
+    tk: number
+    layer: number
+    side: number
+  }
   const riboCandidate = (strict: boolean): RiboCand | null => {
     const u = r()
     const e = erPath(u)
@@ -1105,7 +1230,17 @@ export function buildCell() {
         faceSide = 0
       } else {
         // The side lagging behind its quota is placed first.
-        faceSide = !strict ? (fc[0] <= fc[1] ? 0 : 1) : fc[0] >= quota[layer] ? 1 : fc[1] >= quota[layer] ? 0 : fc[0] <= fc[1] ? 0 : 1
+        faceSide = !strict
+          ? fc[0] <= fc[1]
+            ? 0
+            : 1
+          : fc[0] >= quota[layer]
+            ? 1
+            : fc[1] >= quota[layer]
+              ? 0
+              : fc[0] <= fc[1]
+                ? 0
+                : 1
         if (faceSide === 1) Nn.negate()
       }
     }
@@ -1113,10 +1248,16 @@ export function buildCell() {
     const n = Nn.clone()
     // Seat the large subunit (extent +0.94s toward the membrane) snugly into the cytosolic ER leaflet
     // so bound ribosomes physically dock on the rough ER rather than hovering above it.
-    const q = P.clone().addScaledVector(n, ER_T * erProfile(u, v) + s * 0.54).add(N)
+    const q = P.clone()
+      .addScaledVector(n, ER_T * erProfile(u, v) + s * 0.54)
+      .add(N)
     const rq = Math.hypot(q.x - N.x, q.z - N.z)
     // Account for ER radial waviness (±0.03) + large-subunit protrusion so bound ribosomes never crowd adjacent cisternae.
-    if (!turn && ER_LAYERS.some((L, j) => j !== layer && Math.abs(rq - L.R) < ER_T * 1.55 + s * 1.65 + 0.035)) return null
+    if (
+      !turn &&
+      ER_LAYERS.some((L, j) => j !== layer && Math.abs(rq - L.R) < ER_T * 1.55 + s * 1.65 + 0.035)
+    )
+      return null
     if (q.distanceTo(N) < 1.49 + s) return null
     // Generous clearance against vesicles (accounting for ribosome extent + vesicle drift) so bound
     // ribosomes never poke into nearby cis-Golgi carriers.
@@ -1227,7 +1368,7 @@ export function buildCell() {
       gtmp.set(
         clearance(probe.set(p.x + e, p.y, p.z), SKIP_C) - c0,
         clearance(probe.set(p.x, p.y + e, p.z), SKIP_C) - c0,
-        clearance(probe.set(p.x, p.y, p.z + e), SKIP_C) - c0,
+        clearance(probe.set(p.x, p.y, p.z + e), SKIP_C) - c0
       )
       return gtmp.lengthSq() > 1e-12 ? gtmp.normalize() : gtmp
     }
@@ -1282,18 +1423,31 @@ export function buildCell() {
       if (!pts) continue
       // Golden-ratio stagger so microtubules burst organically outward from the centrosome MTOC.
       const delay = ((mts.length * 0.6180339) % 1) * 0.85
-      mts.push(sweep(new THREE.CatmullRomCurve3(pts), (t) => 0.0075 * (0.45 + 0.55 * smoothstep(0, 0.07, t)), pts.length * 10, 6, true, undefined, delay))
+      mts.push(
+        sweep(
+          new THREE.CatmullRomCurve3(pts),
+          (t) => 0.0075 * (0.45 + 0.55 * smoothstep(0, 0.07, t)),
+          pts.length * 10,
+          6,
+          true,
+          undefined,
+          delay
+        )
+      )
     }
     // Cortical actin microfilaments: fine mesh of smooth arcs hugging immediately beneath the plasma membrane.
     // Oriented from the centrosome-facing end outward so cortical actin weaves into place behind arriving microtubules.
     const actinDelay = (pts: V3[]) => {
-      if (pts[0].distanceToSquared(CENT) > pts[pts.length - 1].distanceToSquared(CENT)) pts.reverse()
+      if (pts[0].distanceToSquared(CENT) > pts[pts.length - 1].distanceToSquared(CENT))
+        pts.reverse()
       return THREE.MathUtils.clamp((pts[0].distanceTo(CENT) - 1.1) / 5.4, 0, 1)
     }
     const afs: THREE.BufferGeometry[] = []
     for (let tries = 0; tries < 280 && afs.length < 26; tries++) {
       const a = V(rx() - 0.5, rx() - 0.5, rx() - 0.5).normalize()
-      const axis = V(rx() - 0.5, rx() - 0.5, rx() - 0.5).cross(a).normalize()
+      const axis = V(rx() - 0.5, rx() - 0.5, rx() - 0.5)
+        .cross(a)
+        .normalize()
       const span = 0.7 + rx() * 0.5
       const pts: V3[] = []
       for (let k = 0; k <= 14; k++) {
@@ -1310,8 +1464,14 @@ export function buildCell() {
     for (let tries = 0; tries < 200 && afsWedge.length < 11; tries++) {
       const th = (MEM_SHELL.gapStart ?? 0) + rx() * (MEM_SHELL.gapLength ?? Math.PI / 2)
       const phi = 0.25 + rx() * (Math.PI - 0.5)
-      const a = V(Math.cos(th) * Math.sin(phi), Math.cos(phi), Math.sin(th) * Math.sin(phi)).normalize()
-      const axis = V(rx() - 0.5, rx() - 0.5, rx() - 0.5).cross(a).normalize()
+      const a = V(
+        Math.cos(th) * Math.sin(phi),
+        Math.cos(phi),
+        Math.sin(th) * Math.sin(phi)
+      ).normalize()
+      const axis = V(rx() - 0.5, rx() - 0.5, rx() - 0.5)
+        .cross(a)
+        .normalize()
       const span = 0.55 + rx() * 0.45
       const pts: V3[] = []
       for (let k = -6; k <= 6; k++) {
@@ -1338,15 +1498,35 @@ export function buildCell() {
     for (let j = 0; j < 3; j++) {
       const rr = 0.062 + j * 0.016
       const a = th + j * 0.22
-      triplets.push(new THREE.CylinderGeometry(0.011, 0.011, 0.3, 8).translate(rr * Math.cos(a), 0, rr * Math.sin(a)))
+      triplets.push(
+        new THREE.CylinderGeometry(0.011, 0.011, 0.3, 8).translate(
+          rr * Math.cos(a),
+          0,
+          rr * Math.sin(a)
+        )
+      )
     }
   }
   const centriole = mergeAndDispose(triplets)
 
   // Ribosome: two subunits (large over small) with cavity shading. +y (large subunit) docks snugly onto the ER.
   const riboGeo = mergeAndDispose([
-    blobGeometry({ detail: 3, scale: [1, 0.72, 0.92], amp: 0.14, freq: 2.5, seed: 71, cavity: 1.7 }).translate(0, 0.24, 0),
-    blobGeometry({ detail: 3, scale: [0.82, 0.46, 0.68], amp: 0.14, freq: 2.5, seed: 72, cavity: 1.7 }).translate(0.05, -0.48, 0.04),
+    blobGeometry({
+      detail: 3,
+      scale: [1, 0.72, 0.92],
+      amp: 0.14,
+      freq: 2.5,
+      seed: 71,
+      cavity: 1.7,
+    }).translate(0, 0.24, 0),
+    blobGeometry({
+      detail: 3,
+      scale: [0.82, 0.46, 0.68],
+      amp: 0.14,
+      freq: 2.5,
+      seed: 72,
+      cavity: 1.7,
+    }).translate(0.05, -0.48, 0.04),
   ])
 
   // The Golgi stack is shown complete (no end slice); the ER reveal is a scooped window (erCutMaterial).
@@ -1355,7 +1535,11 @@ export function buildCell() {
 
   // ---- diagnostics (dev only)
   if (isDev()) {
-    const memMerged = mergeAndDispose([memOuter.clone().deleteAttribute("color"), memInner.clone().deleteAttribute("color"), memRim.clone()])
+    const memMerged = mergeAndDispose([
+      memOuter.clone().deleteAttribute("color"),
+      memInner.clone().deleteAttribute("color"),
+      memRim.clone(),
+    ])
     const memStats = geoStats("membrane (cutaway, 3 parts)", memMerged)
     memMerged.dispose()
     const rows = [
@@ -1380,18 +1564,27 @@ export function buildCell() {
       worstBound = Math.max(worstBound, Math.abs(n.length() - 1))
       void i
     })
-    const outside = [...ribos.map((p, i) => memRoom(p) - riboS[i]), ...vesicles.map((v) => memRoom(v.p) - v.s), ...lysosomes.map((l) => memRoom(l.p) - l.s), ...peroxisomes.map((px) => memRoom(px.p) - px.s)].filter((d) => d < 0).length
-    logAudit("cell", rows.map((x) => ({ ...x })), [
-      `Pore through-channel: nearest envelope hit along each pore axis starting 0.30 outside = ${minChannel.toFixed(3)} (> 0.4 means the channel is open; the next hit is the far side of the nucleus).`,
-      `Pore scaffold axis ray: ${Number.isFinite(scaffoldHit) ? `blocked at ${scaffoldHit.toFixed(3)}` : "open"}.`,
-      `Pores: ${pores.length}, channel radius ${channelR.toFixed(3)}, leaflet half-gap ${H0.toFixed(3)}, nuclear diameter ≈ ${(2 * Ravg).toFixed(2)}.`,
-      `Smooth ER: ${serNodes} junctions, ${serEdges} tubules, ${serHairpins} hairpin folds from the sheet rim, ${serTips} free tips, ${buds.length} buds; max tubule radius ${serMaxR.toFixed(3)} (rim = sheet margin ${(ER_T * 1.22).toFixed(3)}).`,
-      `Message source: pore ${msgPore}; curve starts ${curve.getPointAt(0).distanceTo(pO).toFixed(3)} inside its channel (thread radius there ${(MSG_R * 0.42).toFixed(3)} < channel ${channelR.toFixed(3)}).`,
-      `Golgi: scale ${GOLGI_SCALE}, clearance radius ${(golgi.geo.boundingSphere!.radius * GOLGI_SCALE).toFixed(2)}, distance to nucleus centre ${golgiCenter.distanceTo(N).toFixed(2)}.`,
-      `Ribosomes: ${nBound} ER-bound (normal-aligned; per cisterna outer/inner ${faceCount.map((f) => f.join("/")).join(", ")}; folds ${turnCount.join("/")}), ${ribos.length - nBound} free; objects breaching the membrane by extent: ${outside}.`,
-      `Vesicles ${vesicles.length}, lysosomes ${lysosomes.length}, peroxisomes ${peroxisomes.length}. Mitochondria envelope DRIFT = ${DRIFT.toFixed(3)}.`,
-      `Build time ${(performance.now() - t0).toFixed(0)} ms.`,
-    ])
+    const outside = [
+      ...ribos.map((p, i) => memRoom(p) - riboS[i]),
+      ...vesicles.map((v) => memRoom(v.p) - v.s),
+      ...lysosomes.map((l) => memRoom(l.p) - l.s),
+      ...peroxisomes.map((px) => memRoom(px.p) - px.s),
+    ].filter((d) => d < 0).length
+    logAudit(
+      "cell",
+      rows.map((x) => ({ ...x })),
+      [
+        `Pore through-channel: nearest envelope hit along each pore axis starting 0.30 outside = ${minChannel.toFixed(3)} (> 0.4 means the channel is open; the next hit is the far side of the nucleus).`,
+        `Pore scaffold axis ray: ${Number.isFinite(scaffoldHit) ? `blocked at ${scaffoldHit.toFixed(3)}` : "open"}.`,
+        `Pores: ${pores.length}, channel radius ${channelR.toFixed(3)}, leaflet half-gap ${H0.toFixed(3)}, nuclear diameter ≈ ${(2 * Ravg).toFixed(2)}.`,
+        `Smooth ER: ${serNodes} junctions, ${serEdges} tubules, ${serHairpins} hairpin folds from the sheet rim, ${serTips} free tips, ${buds.length} buds; max tubule radius ${serMaxR.toFixed(3)} (rim = sheet margin ${(ER_T * 1.22).toFixed(3)}).`,
+        `Message source: pore ${msgPore}; curve starts ${curve.getPointAt(0).distanceTo(pO).toFixed(3)} inside its channel (thread radius there ${(MSG_R * 0.42).toFixed(3)} < channel ${channelR.toFixed(3)}).`,
+        `Golgi: scale ${GOLGI_SCALE}, clearance radius ${(golgi.geo.boundingSphere!.radius * GOLGI_SCALE).toFixed(2)}, distance to nucleus centre ${golgiCenter.distanceTo(N).toFixed(2)}.`,
+        `Ribosomes: ${nBound} ER-bound (normal-aligned; per cisterna outer/inner ${faceCount.map((f) => f.join("/")).join(", ")}; folds ${turnCount.join("/")}), ${ribos.length - nBound} free; objects breaching the membrane by extent: ${outside}.`,
+        `Vesicles ${vesicles.length}, lysosomes ${lysosomes.length}, peroxisomes ${peroxisomes.length}. Mitochondria envelope DRIFT = ${DRIFT.toFixed(3)}.`,
+        `Build time ${(performance.now() - t0).toFixed(0)} ms.`,
+      ]
+    )
     logAudit("mitochondria clearance (movement envelope included; ≥ 0 means no contact)", mitoRows)
   }
 
@@ -1432,8 +1625,22 @@ export function buildCell() {
     peroxiCoreGeo: new THREE.OctahedronGeometry(0.46, 0),
     sphere: new THREE.SphereGeometry(1, 28, 20),
     riboGeo,
-    featuredLarge: blobGeometry({ detail: 5, scale: [0.2, 0.15, 0.18], amp: 0.12, freq: 2.4, seed: 61, cavity: 1.7 }),
-    featuredSmall: blobGeometry({ detail: 5, scale: [0.16, 0.09, 0.13], amp: 0.12, freq: 2.6, seed: 62, cavity: 1.7 }),
+    featuredLarge: blobGeometry({
+      detail: 5,
+      scale: [0.2, 0.15, 0.18],
+      amp: 0.12,
+      freq: 2.4,
+      seed: 61,
+      cavity: 1.7,
+    }),
+    featuredSmall: blobGeometry({
+      detail: 5,
+      scale: [0.16, 0.09, 0.13],
+      amp: 0.12,
+      freq: 2.6,
+      seed: 62,
+      cavity: 1.7,
+    }),
   }
 }
 

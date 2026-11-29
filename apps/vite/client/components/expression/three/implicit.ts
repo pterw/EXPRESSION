@@ -57,7 +57,11 @@ export function spherePrim(c: THREE.Vector3, r: number): Prim {
 }
 
 /** Capsules along a smooth curve (one continuous tube) with a radius profile r(t). */
-export function curvePrims(curve: THREE.Curve<THREE.Vector3>, r: (t: number) => number, step = 0.04): Prim[] {
+export function curvePrims(
+  curve: THREE.Curve<THREE.Vector3>,
+  r: (t: number) => number,
+  step = 0.04
+): Prim[] {
   const L = curve.getLength()
   const n = Math.max(2, Math.ceil(L / step))
   const out: Prim[] = []
@@ -86,9 +90,18 @@ const OFF = 2048
 const key = (i: number, j: number, k: number) => ((i + OFF) * S + (j + OFF)) * S + (k + OFF)
 const BIG = 1e3
 const EDGES = [
-  [0, 1], [2, 3], [4, 5], [6, 7],
-  [0, 2], [1, 3], [4, 6], [5, 7],
-  [0, 4], [1, 5], [2, 6], [3, 7],
+  [0, 1],
+  [2, 3],
+  [4, 5],
+  [6, 7],
+  [0, 2],
+  [1, 3],
+  [4, 6],
+  [5, 7],
+  [0, 4],
+  [1, 5],
+  [2, 6],
+  [3, 7],
 ]
 
 /** Builds the field function for a primitive set (also usable for diagnostics). */
@@ -192,9 +205,12 @@ export function meshImplicit(prims: Prim[], o: ImplicitOptions): THREE.BufferGeo
   for (const [kk, v0] of vals) {
     const [i, j, l] = decode(kk)
     const in0 = v0 < 0
-    if (in0 !== get(i + 1, j, l) < 0) quad(cv(i, j - 1, l - 1), cv(i, j, l - 1), cv(i, j, l), cv(i, j - 1, l))
-    if (in0 !== get(i, j + 1, l) < 0) quad(cv(i - 1, j, l - 1), cv(i, j, l - 1), cv(i, j, l), cv(i - 1, j, l))
-    if (in0 !== get(i, j, l + 1) < 0) quad(cv(i - 1, j - 1, l), cv(i, j - 1, l), cv(i, j, l), cv(i - 1, j, l))
+    if (in0 !== get(i + 1, j, l) < 0)
+      quad(cv(i, j - 1, l - 1), cv(i, j, l - 1), cv(i, j, l), cv(i, j - 1, l))
+    if (in0 !== get(i, j + 1, l) < 0)
+      quad(cv(i - 1, j, l - 1), cv(i, j, l - 1), cv(i, j, l), cv(i - 1, j, l))
+    if (in0 !== get(i, j, l + 1) < 0)
+      quad(cv(i - 1, j - 1, l), cv(i, j - 1, l), cv(i, j, l), cv(i - 1, j, l))
   }
 
   // 4. Project vertices onto the zero level set; normals from the field gradient.
@@ -203,7 +219,13 @@ export function meshImplicit(prims: Prim[], o: ImplicitOptions): THREE.BufferGeo
   const e = h * 0.5
   const g = new THREE.Vector3()
   const grad = (x: number, y: number, z: number) =>
-    g.set(field(x + e, y, z) - field(x - e, y, z), field(x, y + e, z) - field(x, y - e, z), field(x, y, z + e) - field(x, y, z - e)).multiplyScalar(1 / (2 * e))
+    g
+      .set(
+        field(x + e, y, z) - field(x - e, y, z),
+        field(x, y + e, z) - field(x, y - e, z),
+        field(x, y, z + e) - field(x, y, z - e)
+      )
+      .multiplyScalar(1 / (2 * e))
   for (let v = 0; v < nv; v++) {
     let x = pos[v * 3]
     let y = pos[v * 3 + 1]
@@ -242,7 +264,10 @@ export function meshImplicit(prims: Prim[], o: ImplicitOptions): THREE.BufferGeo
     Cv.fromArray(pos, cc * 3).sub(A)
     Bv.cross(Cv)
     if (Bv.lengthSq() < 1e-16) return
-    const ref = Bv.x * (nor[a * 3] + nor[b * 3] + nor[cc * 3]) + Bv.y * (nor[a * 3 + 1] + nor[b * 3 + 1] + nor[cc * 3 + 1]) + Bv.z * (nor[a * 3 + 2] + nor[b * 3 + 2] + nor[cc * 3 + 2])
+    const ref =
+      Bv.x * (nor[a * 3] + nor[b * 3] + nor[cc * 3]) +
+      Bv.y * (nor[a * 3 + 1] + nor[b * 3 + 1] + nor[cc * 3 + 1]) +
+      Bv.z * (nor[a * 3 + 2] + nor[b * 3 + 2] + nor[cc * 3 + 2])
     if (ref >= 0) idx.push(a, b, cc)
     else idx.push(a, cc, b)
   }

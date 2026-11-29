@@ -39,7 +39,15 @@ const TRANSLATION = 4
  * 3 export (envelope ~13.6 across, pore ~2.4) · 4 translation (ribosome ~3.5).
  */
 const AO_RADIUS = [0.45, 0.3, 0.22, 0.3, 0.3]
-const AO = { radius: 0.3, distanceExponent: 1.4, thickness: 1.0, scale: 1.0, samples: 10, distanceFallOff: 1, screenSpaceRadius: false }
+const AO = {
+  radius: 0.3,
+  distanceExponent: 1.4,
+  thickness: 1.0,
+  scale: 1.0,
+  samples: 10,
+  distanceFallOff: 1,
+  screenSpaceRadius: false,
+}
 /** Conservative multiply strength (was 0.65 behind ?xp-ao=1). */
 export const AO_BLEND = 0.35
 const AO_RES = 0.5
@@ -67,7 +75,7 @@ function excludedFromGBuffer(o: THREE.Object3D) {
       !hasColour(x) ||
       x.side === THREE.BackSide || // selection halos
       (x as THREE.MeshBasicMaterial).isMeshBasicMaterial || // hit proxies / halos / depth helpers
-      !!(x.clippingPlanes && x.clippingPlanes.length),
+      !!(x.clippingPlanes && x.clippingPlanes.length)
   )
 }
 
@@ -143,7 +151,13 @@ type GtaoInternals = {
   depthTexture: THREE.DepthTexture
   pdRenderTarget: THREE.WebGLRenderTarget
   copyMaterial: THREE.ShaderMaterial
-  renderPass: (r: THREE.WebGLRenderer, m: THREE.Material, t: THREE.WebGLRenderTarget | null, c?: number, a?: number) => void
+  renderPass: (
+    r: THREE.WebGLRenderer,
+    m: THREE.Material,
+    t: THREE.WebGLRenderTarget | null,
+    c?: number,
+    a?: number
+  ) => void
 }
 
 /** True when a visible, colour-writing translucent surface is on stage (AO would darken it). */
@@ -153,7 +167,12 @@ function translucentOnStage(scene: THREE.Scene) {
     if (found || !(o as THREE.Mesh).isMesh) return
     const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[]
     const list = Array.isArray(m) ? m : [m]
-    if (list.some((x) => x.transparent && hasColour(x) && x.opacity > 0.01 && x.side !== THREE.BackSide)) found = true
+    if (
+      list.some(
+        (x) => x.transparent && hasColour(x) && x.opacity > 0.01 && x.side !== THREE.BackSide
+      )
+    )
+      found = true
   })
   return found
 }
@@ -230,7 +249,11 @@ export function AOComposer() {
         restoreVisibility?: unknown
         render: GTAOPass["render"]
       }
-      if (!(priv._visibilityCache instanceof Map) || typeof priv.overrideVisibility !== "function" || typeof priv.restoreVisibility !== "function") {
+      if (
+        !(priv._visibilityCache instanceof Map) ||
+        typeof priv.overrideVisibility !== "function" ||
+        typeof priv.restoreVisibility !== "function"
+      ) {
         gtao.dispose()
         composer.dispose()
         rt.dispose()
@@ -259,7 +282,10 @@ export function AOComposer() {
       gtao.output = (GTAOPass as unknown as { OUTPUT?: { Off?: number } }).OUTPUT?.Off ?? -1
       // Protection mask at AO resolution, depth-tested against the opaque G-buffer depth (shared), so
       // translucent surfaces hidden behind opaque parts do not cancel the AO on those parts.
-      const maskRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.UnsignedByteType, depthBuffer: true })
+      const maskRT = new THREE.WebGLRenderTarget(1, 1, {
+        type: THREE.UnsignedByteType,
+        depthBuffer: true,
+      })
       // Protection mask is WEIGHTED: each protected mesh writes userData.aoMaskWeight (default 1) and
       // overlaps keep the max, so a surface that fades in / out (e.g. the cell's Cutaway ↔ Whole
       // crossfade) hands the protection over gradually instead of popping AO on / off. Weight 1 = the
@@ -284,7 +310,11 @@ export function AOComposer() {
         // Visit only visible subtrees (skips the 4 hidden chapters); hide drawables that are not protected.
         let hasProtected = false
         visitVisible(scene, (o) => {
-          const drawable = (o as THREE.Mesh).isMesh || (o as THREE.Points).isPoints || (o as THREE.Line).isLine || (o as THREE.Sprite).isSprite
+          const drawable =
+            (o as THREE.Mesh).isMesh ||
+            (o as THREE.Points).isPoints ||
+            (o as THREE.Line).isLine ||
+            (o as THREE.Sprite).isSprite
           if (!drawable) return
           if (!(o as THREE.Mesh).isMesh || !skipsAO(o)) {
             maskVis.set(o, o.visible)
@@ -293,7 +323,8 @@ export function AOComposer() {
           }
           const ud = o.userData as { aoMaskWeight?: number; _aoWeight?: number }
           const w = ud.aoMaskWeight
-          const weight = typeof w === "number" && Number.isFinite(w) ? Math.min(1, Math.max(0, w)) : 1
+          const weight =
+            typeof w === "number" && Number.isFinite(w) ? Math.min(1, Math.max(0, w)) : 1
           if (weight <= 0.001) {
             maskVis.set(o, o.visible)
             o.visible = false
@@ -328,9 +359,21 @@ export function AOComposer() {
         }
       }
       const baseRender = gtao.render.bind(gtao)
-      gtao.render = ((renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget, dt?: number, maskActive?: boolean) => {
+      gtao.render = ((
+        renderer: THREE.WebGLRenderer,
+        writeBuffer: THREE.WebGLRenderTarget,
+        readBuffer: THREE.WebGLRenderTarget,
+        dt?: number,
+        maskActive?: boolean
+      ) => {
         try {
-          ;(baseRender as (...a: unknown[]) => void)(renderer, writeBuffer, readBuffer, dt, maskActive)
+          ;(baseRender as (...a: unknown[]) => void)(
+            renderer,
+            writeBuffer,
+            readBuffer,
+            dt,
+            maskActive
+          )
         } finally {
           // Only non-empty if the G-buffer render threw before restoreVisibility ran.
           if (cache.size) gtao.restoreVisibility()
@@ -361,7 +404,10 @@ export function AOComposer() {
       setAOActive(false)
       if (!b) return
       b.gtao.dispose()
-      const extra = b.gtao as unknown as { gtaoMaterial?: THREE.Material; blendMaterial?: THREE.Material }
+      const extra = b.gtao as unknown as {
+        gtaoMaterial?: THREE.Material
+        blendMaterial?: THREE.Material
+      }
       extra.gtaoMaterial?.dispose()
       extra.blendMaterial?.dispose()
       b.output.dispose()

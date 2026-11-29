@@ -25,11 +25,7 @@ export default defineConfig({
     },
   },
   optimizeDeps: {
-    entries: [
-      "index.html",
-      "client/**/*.{ts,tsx}",
-      "../../packages/ui/src/**/*.{ts,tsx}",
-    ],
+    entries: ["index.html", "client/**/*.{ts,tsx}", "../../packages/ui/src/**/*.{ts,tsx}"],
     include: [
       "react",
       "react-dom",

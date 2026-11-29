@@ -5,7 +5,25 @@ import { anchorRef } from "../labels"
 import { store, useXState } from "../store"
 import { clamp01, easeOut, lerp, seg } from "../timeline"
 import { MESSAGE, regionOfBead, TX, txPhase } from "../message"
-import { blobGeometry, cavityShade, cylinderMatrix, disposeResources, fadeMaterial, hotspotHandlers, mat, mergeAndDispose, noise3, noRaycast, rng, roleMat, smoothstep, sphereMatrix, sweep, useHighlight, type BlobOptions } from "../three/helpers"
+import {
+  blobGeometry,
+  cavityShade,
+  cylinderMatrix,
+  disposeResources,
+  fadeMaterial,
+  hotspotHandlers,
+  mat,
+  mergeAndDispose,
+  noise3,
+  noRaycast,
+  rng,
+  roleMat,
+  smoothstep,
+  sphereMatrix,
+  sweep,
+  useHighlight,
+  type BlobOptions,
+} from "../three/helpers"
 import { meshImplicit, smax, smin, type Prim } from "../three/implicit"
 import { MOLECULAR_COLORS as C, ORGANELLE_COLORS as O, PALETTE_FINISH } from "../three/visuals"
 import { applySurfaceFinish, finishFor } from "../three/surfaceFinish"
@@ -47,7 +65,11 @@ const S0 = new THREE.Vector3(EX1 + 0.25, -0.22, 0.05)
 /** Released product: a free, gently curved strand in front of the DNA (s = arc length from its 3′ end). */
 function releasedPath(s: number, out: THREE.Vector3) {
   // Kept in front of Pol II (z > 1.8) and shifted left of Pol II's downstream upper lobe so release clears cleanly.
-  return out.set(1.45 - 0.93 * s, 1.55 + 0.2 * Math.sin(s * 1.15), 2.0 + 0.18 * Math.sin(s * 0.8 + 0.4))
+  return out.set(
+    1.45 - 0.93 * s,
+    1.55 + 0.2 * Math.sin(s * 1.15),
+    2.0 + 0.18 * Math.sin(s * 0.8 + 0.4)
+  )
 }
 /** Domain rest positions (enzyme space) and the direction each one arrives from. */
 const DOMAINS: { pos: [number, number, number]; from: [number, number, number] }[] = [
@@ -77,10 +99,22 @@ const FILLET_R = 0.24
 /** Sub-ellipsoids of the hinged Pol II clamp in enzyme space (shield + crown arch + jaw bridge). */
 const CLAMP_SUBS: { pos: [number, number, number]; scale: [number, number, number] }[] = [
   { pos: DOMAINS[4].pos, scale: [1.04, 1.0, 0.48] },
-  { pos: [DOMAINS[4].pos[0] + 0.06, DOMAINS[4].pos[1] + 0.98, DOMAINS[4].pos[2] - 0.8], scale: [0.72, 0.3, 0.9] },
-  { pos: [DOMAINS[4].pos[0] - 0.2, DOMAINS[4].pos[1] - 1.18, DOMAINS[4].pos[2] - 0.48], scale: [0.8, 0.38, 0.62] },
+  {
+    pos: [DOMAINS[4].pos[0] + 0.06, DOMAINS[4].pos[1] + 0.98, DOMAINS[4].pos[2] - 0.8],
+    scale: [0.72, 0.3, 0.9],
+  },
+  {
+    pos: [DOMAINS[4].pos[0] - 0.2, DOMAINS[4].pos[1] - 1.18, DOMAINS[4].pos[2] - 0.48],
+    scale: [0.8, 0.38, 0.62],
+  },
 ]
-function ellipSd(o: [number, number, number], s: [number, number, number], x: number, y: number, z: number) {
+function ellipSd(
+  o: [number, number, number],
+  s: [number, number, number],
+  x: number,
+  y: number,
+  z: number
+) {
   const k = Math.hypot((x - o[0]) / s[0], (y - o[1]) / s[1], (z - o[2]) / s[2])
   return (k - 1) * Math.min(s[0], s[1], s[2])
 }
@@ -140,11 +174,21 @@ function meldDomains(geos: THREE.BufferGeometry[]) {
       const k = wsum > 0.5 ? 0.5 / wsum : 1
       const own = 1 - wsum * k
       const cav = col.getX(v)
-      col.setXYZ(v, cav * (cols[i].r * own + r * k), cav * (cols[i].g * own + gg * k), cav * (cols[i].b * own + b * k))
+      col.setXYZ(
+        v,
+        cav * (cols[i].r * own + r * k),
+        cav * (cols[i].g * own + gg * k),
+        cav * (cols[i].b * own + b * k)
+      )
       // The large core does not flare (it is what the other domains settle into).
       if (i !== 0 && fillet > 0) {
         N.fromBufferAttribute(nor, v)
-        pos.setXYZ(v, P.x + N.x * FILLET * fillet, P.y + N.y * FILLET * fillet, P.z + N.z * FILLET * fillet)
+        pos.setXYZ(
+          v,
+          P.x + N.x * FILLET * fillet,
+          P.y + N.y * FILLET * fillet,
+          P.z + N.z * FILLET * fillet
+        )
         moved = true
       }
     }
@@ -200,7 +244,7 @@ function rnaPath(s: number, S: THREE.Vector3, out: THREE.Vector3) {
   return out.set(
     S.x - 1.72 + D2.x * u,
     S.y + 1.38 + D2.y * u + 0.11 * Math.sin(u * 2.1),
-    S.z + 0.72 + D2.z * u + 0.16 * Math.sin(u * 1.6 + 0.6),
+    S.z + 0.72 + D2.z * u + 0.16 * Math.sin(u * 1.6 + 0.6)
   )
 }
 
@@ -232,7 +276,13 @@ function buildFlankingChromatin() {
   const strandBGeos: THREE.BufferGeometry[] = []
   const rungGeos: THREE.BufferGeometry[] = []
 
-  const cubic = (p0: THREE.Vector3, p1: THREE.Vector3, p2: THREE.Vector3, p3: THREE.Vector3, t: number) => {
+  const cubic = (
+    p0: THREE.Vector3,
+    p1: THREE.Vector3,
+    p2: THREE.Vector3,
+    p3: THREE.Vector3,
+    t: number
+  ) => {
     const o = 1 - t
     return new THREE.Vector3()
       .addScaledVector(p0, o * o * o)
@@ -242,7 +292,7 @@ function buildFlankingChromatin() {
   }
 
   for (const sgn of [-1, 1] as const) {
-    const xEnd = sgn * ((BP - 1) * SP) / 2
+    const xEnd = (sgn * ((BP - 1) * SP)) / 2
     const phiEnd = sgn === -1 ? 0 : (BP - 1) * TW
     const startPt = new THREE.Vector3(xEnd, 0, 0)
     const startTan = new THREE.Vector3(sgn, 0, 0)
@@ -277,7 +327,7 @@ function buildFlankingChromatin() {
     const c1 = makeCore(
       new THREE.Vector3(sgn * 8.55, -0.92, -0.35),
       new THREE.Vector3(sgn * 0.96, 0.14, -0.24),
-      new THREE.Vector3(0, 0.84, -0.54),
+      new THREE.Vector3(0, 0.84, -0.54)
     )
     const w1In = c1.pt(0)
     const t1In = c1.tan(0)
@@ -285,11 +335,14 @@ function buildFlankingChromatin() {
     const t1Out = c1.tan(1)
 
     // Outer nucleosome: positioned directly downstream along c1's natural exit ray for an authentic zig-zag fiber.
-    const c2Center = w1Out.clone().addScaledVector(t1Out, 2.35).add(new THREE.Vector3(sgn * 0.55, 0.15, -0.55))
+    const c2Center = w1Out
+      .clone()
+      .addScaledVector(t1Out, 2.35)
+      .add(new THREE.Vector3(sgn * 0.55, 0.15, -0.55))
     const c2 = makeCore(
       c2Center,
       new THREE.Vector3(sgn * 0.86, 0.35, -0.36),
-      new THREE.Vector3(-sgn * 0.12, 0.72, 0.68),
+      new THREE.Vector3(-sgn * 0.12, 0.72, 0.68)
     )
     const w2In = c2.pt(0)
     const t2In = c2.tan(0)
@@ -367,8 +420,18 @@ function buildFlankingChromatin() {
       const sinA = Math.sin(phi)
       const cosB = Math.cos(phi + PHASE)
       const sinB = Math.sin(phi + PHASE)
-      aPts.push(pts[i].clone().addScaledVector(curN, rH * cosA).addScaledVector(curB, rH * sinA))
-      bPts.push(pts[i].clone().addScaledVector(curN, rH * cosB).addScaledVector(curB, rH * sinB))
+      aPts.push(
+        pts[i]
+          .clone()
+          .addScaledVector(curN, rH * cosA)
+          .addScaledVector(curB, rH * sinA)
+      )
+      bPts.push(
+        pts[i]
+          .clone()
+          .addScaledVector(curN, rH * cosB)
+          .addScaledVector(curB, rH * sinB)
+      )
     }
 
     const tubeSegs = Math.min(260, pts.length + 24)
@@ -403,7 +466,8 @@ function buildFlankingChromatin() {
 }
 
 /** Fine creases + broad lobes; no scattered bumps. */
-const crease = (n: THREE.Vector3, f = 1) => 1 - 0.03 * f * Math.pow(Math.abs(Math.sin(n.x * 3.1 + n.y * 1.9 + n.z * 2.4)), 8)
+const crease = (n: THREE.Vector3, f = 1) =>
+  1 - 0.03 * f * Math.pow(Math.abs(Math.sin(n.x * 3.1 + n.y * 1.9 + n.z * 2.4)), 8)
 
 /** Pol II domain blobs (same order as DOMAINS). Shared by the assembling meshes and the fused unit. */
 const DOMAIN_BLOBS: BlobOptions[] = [
@@ -420,7 +484,15 @@ const DOMAIN_BLOBS: BlobOptions[] = [
       return (1 - 0.5 * groove) * crease(n)
     },
   },
-  { detail: 10, scale: [1.35, 0.5, 0.8], amp: 0.12, freq: 2, seed: 12, cavity: 1.6, shape: (n) => crease(n, 0.8) },
+  {
+    detail: 10,
+    scale: [1.35, 0.5, 0.8],
+    amp: 0.12,
+    freq: 2,
+    seed: 12,
+    cavity: 1.6,
+    shape: (n) => crease(n, 0.8),
+  },
   { detail: 8, scale: [0.55, 0.7, 0.5], amp: 0.14, freq: 2.4, seed: 14, cavity: 1.6 },
   { detail: 8, scale: [0.55, 0.5, 0.55], amp: 0.16, freq: 2.5, seed: 15, cavity: 1.6 },
   {
@@ -439,8 +511,24 @@ const DOMAIN_BLOBS: BlobOptions[] = [
   },
 ]
 
-const CLAMP_CROWN_BLOB: BlobOptions = { detail: 8, scale: [0.72, 0.3, 0.9], amp: 0.08, freq: 2.2, seed: 31, cavity: 1.4, shape: (n) => crease(n, 0.7) }
-const CLAMP_JAW_BLOB: BlobOptions = { detail: 8, scale: [0.8, 0.38, 0.62], amp: 0.08, freq: 2.1, seed: 37, cavity: 1.4, shape: (n) => crease(n, 0.7) }
+const CLAMP_CROWN_BLOB: BlobOptions = {
+  detail: 8,
+  scale: [0.72, 0.3, 0.9],
+  amp: 0.08,
+  freq: 2.2,
+  seed: 31,
+  cavity: 1.4,
+  shape: (n) => crease(n, 0.7),
+}
+const CLAMP_JAW_BLOB: BlobOptions = {
+  detail: 8,
+  scale: [0.8, 0.38, 0.62],
+  amp: 0.08,
+  freq: 2.1,
+  seed: 37,
+  cavity: 1.4,
+  shape: (n) => crease(n, 0.7),
+}
 const CLAMP_CROWN_OFF: [number, number, number] = [0.06, 0.98, -0.8]
 const CLAMP_JAW_OFF: [number, number, number] = [-0.2, -1.18, -0.48]
 
@@ -475,7 +563,7 @@ function clampPolGeometry() {
         const c = cavSum / wsum
         out.setRGB(c, c, c)
       },
-    },
+    }
   )
 }
 
@@ -577,8 +665,24 @@ function fusedPolGeometry() {
     { f: blobField(DOMAIN_BLOBS[2], DOMAINS[2].pos), dom: 2, cav: DOMAIN_BLOBS[2].cavity ?? 0 },
     { f: blobField(DOMAIN_BLOBS[3], DOMAINS[3].pos), dom: 3, cav: DOMAIN_BLOBS[3].cavity ?? 0 },
     { f: blobField(DOMAIN_BLOBS[4], cp), dom: 4, cav: DOMAIN_BLOBS[4].cavity ?? 1.7 },
-    { f: blobField(CLAMP_CROWN_BLOB, [cp[0] + CLAMP_CROWN_OFF[0], cp[1] + CLAMP_CROWN_OFF[1], cp[2] + CLAMP_CROWN_OFF[2]]), dom: 4, cav: 1.4 },
-    { f: blobField(CLAMP_JAW_BLOB, [cp[0] + CLAMP_JAW_OFF[0], cp[1] + CLAMP_JAW_OFF[1], cp[2] + CLAMP_JAW_OFF[2]]), dom: 4, cav: 1.4 },
+    {
+      f: blobField(CLAMP_CROWN_BLOB, [
+        cp[0] + CLAMP_CROWN_OFF[0],
+        cp[1] + CLAMP_CROWN_OFF[1],
+        cp[2] + CLAMP_CROWN_OFF[2],
+      ]),
+      dom: 4,
+      cav: 1.4,
+    },
+    {
+      f: blobField(CLAMP_JAW_BLOB, [
+        cp[0] + CLAMP_JAW_OFF[0],
+        cp[1] + CLAMP_JAW_OFF[1],
+        cp[2] + CLAMP_JAW_OFF[2],
+      ]),
+      dom: 4,
+      cav: 1.4,
+    },
   ]
   const cols = domainColors().map((h) => new THREE.Color(h))
   const channelCut = buildPolExitChannelCut()
@@ -607,7 +711,7 @@ function fusedPolGeometry() {
         }
         out.setRGB(r / wsum, g / wsum, b / wsum)
       },
-    },
+    }
   )
   // Per-vertex clamp reveal weight (0 on Core/Jaw/Stalk/Lobe → 1 smoothly across the front clamp).
   const pos = geo.attributes.position as THREE.BufferAttribute
@@ -632,15 +736,21 @@ function polRevealMaterial(m: THREE.MeshPhysicalMaterial) {
     prev.call(m, sh, r)
     Object.assign(sh.uniforms, u)
     sh.vertexShader = sh.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute float aClamp;\nvarying float vClamp;")
+      .replace(
+        "#include <common>",
+        "#include <common>\nattribute float aClamp;\nvarying float vClamp;"
+      )
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvClamp = aClamp;")
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform float uClampAlpha;\nvarying float vClamp;")
+      .replace(
+        "#include <common>",
+        "#include <common>\nuniform float uClampAlpha;\nvarying float vClamp;"
+      )
       .replace(
         "#include <alphamap_fragment>",
         `#include <alphamap_fragment>
 if (!gl_FrontFacing) diffuseColor.rgb *= 0.82;
-diffuseColor.a *= mix(1.0, uClampAlpha, vClamp);`,
+diffuseColor.a *= mix(1.0, uClampAlpha, vClamp);`
       )
   }
   m.customProgramCacheKey = () => "pol-fused-reveal-v2"
@@ -681,8 +791,21 @@ export function TranscriptionScene() {
       chromB: chromatin.chromB,
       chromRungs: chromatin.chromRungs,
       // 5′ cap: same dome as in processing / export (flattened where it meets the RNA).
-      capDome: blobGeometry({ detail: 5, scale: [0.13, 0.14, 0.14], amp: 0.04, freq: 2, seed: 44, shape: (n) => (n.x < 0 ? 1 - 0.45 * -n.x : 1) }),
-      capEnzyme: blobGeometry({ detail: 7, scale: [0.3, 0.24, 0.27], amp: 0.14, freq: 2.4, seed: 18 }),
+      capDome: blobGeometry({
+        detail: 5,
+        scale: [0.13, 0.14, 0.14],
+        amp: 0.04,
+        freq: 2,
+        seed: 44,
+        shape: (n) => (n.x < 0 ? 1 - 0.45 * -n.x : 1),
+      }),
+      capEnzyme: blobGeometry({
+        detail: 7,
+        scale: [0.3, 0.24, 0.27],
+        amp: 0.14,
+        freq: 2.4,
+        seed: 18,
+      }),
     }
     meldDomains([geo.core, geo.jaw, geo.stalk, geo.knob, geo.clamp])
     return geo
@@ -704,7 +827,7 @@ export function TranscriptionScene() {
         polygonOffset: true,
         polygonOffsetFactor: -1,
         polygonOffsetUnits: -1,
-      }),
+      })
     )
     applySoftScatter(applySurfaceFinish(rev.m, polFinish, { name: "pol-fused" }), SCATTER)
     return rev
@@ -716,37 +839,137 @@ export function TranscriptionScene() {
       // glazed clearcoat; the white-based rungs (instance-coloured) get no white sheen.
       strandA: roleMat("nucleic", C.dnaAlt, { roughness: 0.48 }),
       strandB: roleMat("nucleic", C.dna, { roughness: 0.48 }),
-      rungA: roleMat("nucleic", "#ffffff", { roughness: 0.45, clearcoat: PALETTE_FINISH.rungCoat, sheen: 0, emissive: "#5FB3C4" }),
-      rungB: roleMat("nucleic", "#ffffff", { roughness: 0.45, clearcoat: PALETTE_FINISH.rungCoat, sheen: 0, emissive: "#5FB3C4" }),
+      rungA: roleMat("nucleic", "#ffffff", {
+        roughness: 0.45,
+        clearcoat: PALETTE_FINISH.rungCoat,
+        sheen: 0,
+        emissive: "#5FB3C4",
+      }),
+      rungB: roleMat("nucleic", "#ffffff", {
+        roughness: 0.45,
+        clearcoat: PALETTE_FINISH.rungCoat,
+        sheen: 0,
+        emissive: "#5FB3C4",
+      }),
       // Polymerase domains: tint + cavity shading are baked per vertex (meldDomains), so the base is
       // white; emissive / sheen keep each domain's own hue for highlight and the faint protein sheen.
       // Task 04 finish: the offset puts every domain's field in shared enzyme space, so the pattern
       // continues across the joins once assembled.
-      core: applySoftScatter(applySurfaceFinish(roleMat("protein", "#ffffff", { roughness: 0.55, vertexColors: true, emissive: C.machinery, sheenColor: new THREE.Color(C.machinery) }), polFinish, { name: "pol-core", offset: DOMAINS[0].pos }), SCATTER),
-      jaw: applySoftScatter(applySurfaceFinish(roleMat("protein", "#ffffff", { roughness: 0.58, vertexColors: true, emissive: O.polJaw, sheenColor: new THREE.Color(O.polJaw) }), polFinish, { name: "pol-jaw", offset: DOMAINS[1].pos }), SCATTER),
-      clamp: applySoftScatter(applySurfaceFinish(
-        roleMat("protein", "#ffffff", { roughness: 0.54, transparent: true, opacity: 1, vertexColors: true, emissive: O.polClamp, sheenColor: new THREE.Color(O.polClamp) }),
-        polFinish,
-        { name: "pol-clamp", offset: DOMAINS[4].pos },
-      ), SCATTER),
-      stalk: applySoftScatter(applySurfaceFinish(roleMat("protein", "#ffffff", { roughness: 0.55, vertexColors: true, emissive: O.polStalk, sheenColor: new THREE.Color(O.polStalk) }), polFinish, { name: "pol-stalk", offset: DOMAINS[2].pos }), SCATTER),
-      knob: applySoftScatter(applySurfaceFinish(roleMat("protein", "#ffffff", { roughness: 0.57, vertexColors: true, emissive: O.polKnob, sheenColor: new THREE.Color(O.polKnob) }), polFinish, { name: "pol-knob", offset: DOMAINS[3].pos }), SCATTER),
+      core: applySoftScatter(
+        applySurfaceFinish(
+          roleMat("protein", "#ffffff", {
+            roughness: 0.55,
+            vertexColors: true,
+            emissive: C.machinery,
+            sheenColor: new THREE.Color(C.machinery),
+          }),
+          polFinish,
+          { name: "pol-core", offset: DOMAINS[0].pos }
+        ),
+        SCATTER
+      ),
+      jaw: applySoftScatter(
+        applySurfaceFinish(
+          roleMat("protein", "#ffffff", {
+            roughness: 0.58,
+            vertexColors: true,
+            emissive: O.polJaw,
+            sheenColor: new THREE.Color(O.polJaw),
+          }),
+          polFinish,
+          { name: "pol-jaw", offset: DOMAINS[1].pos }
+        ),
+        SCATTER
+      ),
+      clamp: applySoftScatter(
+        applySurfaceFinish(
+          roleMat("protein", "#ffffff", {
+            roughness: 0.54,
+            transparent: true,
+            opacity: 1,
+            vertexColors: true,
+            emissive: O.polClamp,
+            sheenColor: new THREE.Color(O.polClamp),
+          }),
+          polFinish,
+          { name: "pol-clamp", offset: DOMAINS[4].pos }
+        ),
+        SCATTER
+      ),
+      stalk: applySoftScatter(
+        applySurfaceFinish(
+          roleMat("protein", "#ffffff", {
+            roughness: 0.55,
+            vertexColors: true,
+            emissive: O.polStalk,
+            sheenColor: new THREE.Color(O.polStalk),
+          }),
+          polFinish,
+          { name: "pol-stalk", offset: DOMAINS[2].pos }
+        ),
+        SCATTER
+      ),
+      knob: applySoftScatter(
+        applySurfaceFinish(
+          roleMat("protein", "#ffffff", {
+            roughness: 0.57,
+            vertexColors: true,
+            emissive: O.polKnob,
+            sheenColor: new THREE.Color(O.polKnob),
+          }),
+          polFinish,
+          { name: "pol-knob", offset: DOMAINS[3].pos }
+        ),
+        SCATTER
+      ),
       // Unified 5-domain fused Pol II unit with smooth GLSL front-clamp Reveal fade.
       fused: polReveal.m,
       rna: roleMat("nucleic", C.rna, { roughness: 0.44, emissiveIntensity: 0.06 }),
       // Same logical regions as in processing: intron beads in the intron violet from the start.
       rnaIntron: roleMat("nucleic", C.intron, { roughness: 0.5, emissiveIntensity: 0.04 }),
       // Complementary RNA base stubs inside the DNA–RNA hybrid (instance-coloured exon amber / intron violet).
-      rnaPairStub: roleMat("nucleic", "#ffffff", { roughness: 0.46, clearcoat: PALETTE_FINISH.rungCoat, sheen: 0 }),
+      rnaPairStub: roleMat("nucleic", "#ffffff", {
+        roughness: 0.46,
+        clearcoat: PALETTE_FINISH.rungCoat,
+        sheen: 0,
+      }),
       downstream: roleMat("nucleic", "#B98E5C", { roughness: 0.56, emissiveIntensity: 0.03 }),
       cap: roleMat("nucleic", MESSAGE.colors.cap, { roughness: 0.42 }),
-      capEnzyme: applySoftScatter(applySurfaceFinish(roleMat("protein", MESSAGE.colors.capping, { roughness: 0.6 }), capEnzFinish, { name: "tx-cap-enzyme" }), SCATTER),
-      flash: new THREE.MeshBasicMaterial({ color: "#FFF1C9", transparent: true, opacity: 0, depthWrite: false }),
-      nuc: mat("#F3D29E", { roughness: 0.5, emissiveIntensity: 0.05, transparent: true, opacity: 0.9 }),
-      histone: applySoftScatter(applySurfaceFinish(roleMat("protein", "#767A9A", { roughness: 0.72, vertexColors: true }), histoneFinish, { name: "tx-histone" }), SCATTER),
-      chromRung: roleMat("nucleic", "#245C72", { roughness: 0.52, clearcoat: PALETTE_FINISH.rungCoat, sheen: 0 }),
+      capEnzyme: applySoftScatter(
+        applySurfaceFinish(
+          roleMat("protein", MESSAGE.colors.capping, { roughness: 0.6 }),
+          capEnzFinish,
+          { name: "tx-cap-enzyme" }
+        ),
+        SCATTER
+      ),
+      flash: new THREE.MeshBasicMaterial({
+        color: "#FFF1C9",
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+      }),
+      nuc: mat("#F3D29E", {
+        roughness: 0.5,
+        emissiveIntensity: 0.05,
+        transparent: true,
+        opacity: 0.9,
+      }),
+      histone: applySoftScatter(
+        applySurfaceFinish(
+          roleMat("protein", "#767A9A", { roughness: 0.72, vertexColors: true }),
+          histoneFinish,
+          { name: "tx-histone" }
+        ),
+        SCATTER
+      ),
+      chromRung: roleMat("nucleic", "#245C72", {
+        roughness: 0.52,
+        clearcoat: PALETTE_FINISH.rungCoat,
+        sheen: 0,
+      }),
     }),
-    [polFinish, polReveal, histoneFinish, capEnzFinish],
+    [polFinish, polReveal, histoneFinish, capEnzFinish]
   )
   useEffect(() => () => disposeResources(g), [g])
   useEffect(() => () => disposeResources(m), [m])
@@ -820,16 +1043,25 @@ export function TranscriptionScene() {
       pos: Array.from({ length: MAXR }, () => new THREE.Vector3()),
       on: new Array<boolean>(MAXR).fill(false),
     }),
-    [],
+    []
   )
 
   useFrame((_, dt) => {
     const s = store.get()
     if (s.chapter !== IDX) return
-    const ba = beadsA.current, bb = beadsB.current, sa = segA.current, sb = segB.current
-    const ra = rungsA.current, rb = rungsB.current, rn = rnaRef.current, nu = nucRef.current
+    const ba = beadsA.current,
+      bb = beadsB.current,
+      sa = segA.current,
+      sb = segB.current
+    const ra = rungsA.current,
+      rb = rungsB.current,
+      rn = rnaRef.current,
+      nu = nucRef.current
     if (!ba || !bb || !sa || !sb || !ra || !rb || !rn || !nu) return
-    const ri = intronRef.current, st = stubRef.current, lk = linkRef.current, lki = intronLinkRef.current
+    const ri = intronRef.current,
+      st = stubRef.current,
+      lk = linkRef.current,
+      lki = intronLinkRef.current
     if (!ri || !st || !lk || !lki) return
     const { A, B, pA, pB, T, E1, E2, D, S, P, F, M, X, Z, pos, on } = tmp
     const p = store.getProgress()
@@ -844,7 +1076,9 @@ export function TranscriptionScene() {
     const instant = s.reducedMotion || isCaptureStill()
     fadeMaterial(m.clamp, clampTarget, dt, instant)
     const curAlpha = polReveal.u.uClampAlpha.value
-    polReveal.u.uClampAlpha.value = instant ? clampTarget : curAlpha + (clampTarget - curAlpha) * Math.min(1, dt * 7)
+    polReveal.u.uClampAlpha.value = instant
+      ? clampTarget
+      : curAlpha + (clampTarget - curAlpha) * Math.min(1, dt * 7)
     const fz = fusedRef.current
     if (fz) {
       fz.visible = fuse > 0.001
@@ -864,7 +1098,11 @@ export function TranscriptionScene() {
       const el = domainRefs.current[k]
       if (!el) return
       const a = domainIn(k, p)
-      el.position.set(d.pos[0] + d.from[0] * (1 - a), d.pos[1] + d.from[1] * (1 - a), d.pos[2] + d.from[2] * (1 - a))
+      el.position.set(
+        d.pos[0] + d.from[0] * (1 - a),
+        d.pos[1] + d.from[1] * (1 - a),
+        d.pos[2] + d.from[2] * (1 - a)
+      )
       el.scale.setScalar(0.55 + 0.45 * a)
       el.visible = a > 0.001 && !(FUSED.includes(k) && fuse >= 0.999)
     })
@@ -1097,7 +1335,14 @@ export function TranscriptionScene() {
       {/* Flanking chromatin: continuous double-stranded DNA winding ~1.65 left-handed turns onto histone octamers */}
       <group raycast={noRaycast}>
         {chromatin.nucleosomes.map((nuc, idx) => (
-          <mesh key={idx} geometry={g.histone} material={m.histone} position={nuc.center} quaternion={nuc.quat} raycast={noRaycast} />
+          <mesh
+            key={idx}
+            geometry={g.histone}
+            material={m.histone}
+            position={nuc.center}
+            quaternion={nuc.quat}
+            raycast={noRaycast}
+          />
         ))}
         <mesh geometry={g.chromA} material={m.strandA} raycast={noRaycast} />
         <mesh geometry={g.chromB} material={m.strandB} raycast={noRaycast} />
@@ -1110,17 +1355,37 @@ export function TranscriptionScene() {
         <mesh ref={setDomain(1)} geometry={g.jaw} material={m.jaw} position={DOMAINS[1].pos} />
         <mesh ref={setDomain(2)} geometry={g.stalk} material={m.stalk} position={DOMAINS[2].pos} />
         <mesh ref={setDomain(3)} geometry={g.knob} material={m.knob} position={DOMAINS[3].pos} />
-        <mesh ref={setDomain(4)} geometry={g.clamp} material={m.clamp} position={DOMAINS[4].pos} renderOrder={3} />
-        <mesh ref={fusedRef} geometry={g.fused} material={m.fused} renderOrder={1} visible={false} />
+        <mesh
+          ref={setDomain(4)}
+          geometry={g.clamp}
+          material={m.clamp}
+          position={DOMAINS[4].pos}
+          renderOrder={3}
+        />
+        <mesh
+          ref={fusedRef}
+          geometry={g.fused}
+          material={m.fused}
+          renderOrder={1}
+          visible={false}
+        />
         <object3D ref={anchorRef("tx.pol")} position={[0.3, 1.95, -0.6]} />
       </group>
 
       <group {...h("tx.rna")}>
         <instancedMesh ref={rnaRef} args={[g.bead, m.rna, MAXR]} frustumCulled={false} />
         <instancedMesh ref={intronRef} args={[g.bead, m.rnaIntron, MAXR]} frustumCulled={false} />
-        <instancedMesh ref={stubRef} args={[g.bead, m.downstream, STUB + 1]} frustumCulled={false} />
+        <instancedMesh
+          ref={stubRef}
+          args={[g.bead, m.downstream, STUB + 1]}
+          frustumCulled={false}
+        />
         <instancedMesh ref={linkRef} args={[g.rung, m.rna, MAXR - 1]} frustumCulled={false} />
-        <instancedMesh ref={intronLinkRef} args={[g.rung, m.rnaIntron, MAXR - 1]} frustumCulled={false} />
+        <instancedMesh
+          ref={intronLinkRef}
+          args={[g.rung, m.rnaIntron, MAXR - 1]}
+          frustumCulled={false}
+        />
         <instancedMesh ref={rnaStubRef} args={[g.rung, m.rnaPairStub, 10]} frustumCulled={false} />
       </group>
       <group {...h("tx.cap")}>
@@ -1130,12 +1395,39 @@ export function TranscriptionScene() {
         <mesh ref={capLinkRef} geometry={g.rung} material={m.cap} visible={false} />
         <mesh ref={capEnzRef} geometry={g.capEnzyme} material={m.capEnzyme} visible={false} />
       </group>
-      <mesh ref={flashRef} geometry={g.bead} material={m.flash} visible={false} raycast={noRaycast} renderOrder={5} />
-      <object3D ref={(o: THREE.Object3D | null) => { capAnchor.current = o; anchorRef("tx.cap")(o) }} />
-      <instancedMesh ref={nucRef} args={[g.bead, m.nuc, NUC_OFFSETS.length]} frustumCulled={false} raycast={noRaycast} />
+      <mesh
+        ref={flashRef}
+        geometry={g.bead}
+        material={m.flash}
+        visible={false}
+        raycast={noRaycast}
+        renderOrder={5}
+      />
+      <object3D
+        ref={(o: THREE.Object3D | null) => {
+          capAnchor.current = o
+          anchorRef("tx.cap")(o)
+        }}
+      />
+      <instancedMesh
+        ref={nucRef}
+        args={[g.bead, m.nuc, NUC_OFFSETS.length]}
+        frustumCulled={false}
+        raycast={noRaycast}
+      />
 
-      <object3D ref={(o: THREE.Object3D | null) => { dnaAnchor.current = o; anchorRef("tx.dna")(o) }} />
-      <object3D ref={(o: THREE.Object3D | null) => { rnaAnchor.current = o; anchorRef("tx.rna")(o) }} />
+      <object3D
+        ref={(o: THREE.Object3D | null) => {
+          dnaAnchor.current = o
+          anchorRef("tx.dna")(o)
+        }}
+      />
+      <object3D
+        ref={(o: THREE.Object3D | null) => {
+          rnaAnchor.current = o
+          anchorRef("tx.rna")(o)
+        }}
+      />
     </group>
   )
 }

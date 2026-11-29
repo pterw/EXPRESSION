@@ -134,11 +134,17 @@ applyPalette(getPaletteMode())
 subscribePaletteMode(() => {
   applyPalette(getPaletteMode())
   // Review aid: confirms the swap (the 3D scenes then remount and rebuild every material).
-  console.info(`[EXPRESSION] palette → ${getPaletteMode()}: rna ${MOLECULAR_COLORS.rna}, dna ${MOLECULAR_COLORS.dna}, trna ${MOLECULAR_COLORS.trna}, machinery ${MOLECULAR_COLORS.machinery}`)
+  console.info(
+    `[EXPRESSION] palette → ${getPaletteMode()}: rna ${MOLECULAR_COLORS.rna}, dna ${MOLECULAR_COLORS.dna}, trna ${MOLECULAR_COLORS.trna}, machinery ${MOLECULAR_COLORS.machinery}`
+  )
 })
 
 /** CSS custom properties consumed by `.xp-swatch[data-kind=…]` in expression.css. */
-export const swatchVars = () => Object.fromEntries(Object.entries(DISPLAY_COLORS).map(([k, v]) => [`--xp-c-${k}`, v])) as Record<string, string>
+export const swatchVars = () =>
+  Object.fromEntries(Object.entries(DISPLAY_COLORS).map(([k, v]) => [`--xp-c-${k}`, v])) as Record<
+    string,
+    string
+  >
 
 export type MolecularRole = keyof typeof MOLECULAR_COLORS
 
@@ -288,15 +294,39 @@ export interface ShapeMultipliers {
   exposure: number
 }
 /** Legacy ?xp-light=baseline multipliers (pre-sculpt pass). */
-export const SHAPE_BASELINE: ShapeMultipliers = { key: 1.5, fill: 0.5, rim: 1.9, hemi: 0.42, ambient: 0.35, env: 0.65, exposure: 1.04 }
+export const SHAPE_BASELINE: ShapeMultipliers = {
+  key: 1.5,
+  fill: 0.5,
+  rim: 1.9,
+  hemi: 0.42,
+  ambient: 0.35,
+  env: 0.65,
+  exposure: 1.04,
+}
 /** Literal snapshot of the accepted cad4500 multipliers ("Previous" in the comparison). Do not edit. */
-export const SHAPE_PREVIOUS: ShapeMultipliers = { key: 1.3, fill: 0.85, rim: 1.6, hemi: 0.42, ambient: 0.35, env: 0.85, exposure: 1.04 }
+export const SHAPE_PREVIOUS: ShapeMultipliers = {
+  key: 1.3,
+  fill: 0.85,
+  rim: 1.6,
+  hemi: 0.42,
+  ambient: 0.35,
+  env: 0.85,
+  exposure: 1.04,
+}
 /**
  * Studio candidate: the broad environment key carries more of the form, so the direct key steps down
  * and fill drops for a deeper lit-to-shadow gradient; rim restrained; hemisphere / ambient trimmed so
  * the shadow side is defined by the environment's fill panel rather than flat ambient. Exposure kept.
  */
-export const SHAPE_STUDIO: ShapeMultipliers = { key: 1.12, fill: 0.7, rim: 1.25, hemi: 0.4, ambient: 0.3, env: 0.92, exposure: 1.04 }
+export const SHAPE_STUDIO: ShapeMultipliers = {
+  key: 1.12,
+  fill: 0.7,
+  rim: 1.25,
+  hemi: 0.4,
+  ambient: 0.3,
+  env: 0.92,
+  exposure: 1.04,
+}
 
 /**
  * Authored studio environment (PMREM source). Main softboxes align with the direct rig
@@ -311,11 +341,41 @@ export const STUDIO_ENV = {
   enclosureTop: 0.3,
   enclosureBottom: 0.21,
   panels: [
-    { name: "key", position: [-6, 8, 7] as [number, number, number], size: [9, 6] as [number, number], color: "#FFF1E1", radiance: 5.0 },
-    { name: "fill", position: [7, 2, 5] as [number, number, number], size: [7, 7] as [number, number], color: "#C7E0E5", radiance: 1.25 },
-    { name: "rim", position: [3, 6, -9] as [number, number, number], size: [9, 5] as [number, number], color: "#D5ECEB", radiance: 1.75 },
-    { name: "backFill", position: [-8, 0.5, -7] as [number, number, number], size: [9, 6] as [number, number], color: "#A9C8D4", radiance: 0.95 },
-    { name: "underBounce", position: [0, -9, 1] as [number, number, number], size: [11, 11] as [number, number], color: "#7FA2AC", radiance: 0.62 },
+    {
+      name: "key",
+      position: [-6, 8, 7] as [number, number, number],
+      size: [9, 6] as [number, number],
+      color: "#FFF1E1",
+      radiance: 5.0,
+    },
+    {
+      name: "fill",
+      position: [7, 2, 5] as [number, number, number],
+      size: [7, 7] as [number, number],
+      color: "#C7E0E5",
+      radiance: 1.25,
+    },
+    {
+      name: "rim",
+      position: [3, 6, -9] as [number, number, number],
+      size: [9, 5] as [number, number],
+      color: "#D5ECEB",
+      radiance: 1.75,
+    },
+    {
+      name: "backFill",
+      position: [-8, 0.5, -7] as [number, number, number],
+      size: [9, 6] as [number, number],
+      color: "#A9C8D4",
+      radiance: 0.95,
+    },
+    {
+      name: "underBounce",
+      position: [0, -9, 1] as [number, number, number],
+      size: [11, 11] as [number, number],
+      color: "#7FA2AC",
+      radiance: 0.62,
+    },
   ],
 }
 

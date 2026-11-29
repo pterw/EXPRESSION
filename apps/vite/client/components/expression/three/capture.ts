@@ -53,7 +53,10 @@ function readCaptureInit(): CaptureInit {
     const chRaw = q.get("xp-ch")
     const ch = chRaw !== null && Number.isInteger(Number(chRaw)) ? Number(chRaw) : undefined
     const pRaw = q.get("xp-p")
-    const p = pRaw !== null && Number.isFinite(Number(pRaw)) ? Math.min(1, Math.max(0, Number(pRaw))) : undefined
+    const p =
+      pRaw !== null && Number.isFinite(Number(pRaw))
+        ? Math.min(1, Math.max(0, Number(pRaw)))
+        : undefined
     const vRaw = q.get("xp-view")
     const view = vRaw === "a" || vRaw === "b" ? vRaw : undefined
     const lRaw = q.get("xp-labels")
@@ -72,7 +75,17 @@ function readCaptureInit(): CaptureInit {
       cytoskeleton !== undefined ||
       camera !== undefined ||
       target !== undefined
-    return { enabled: dev || hasParam, still, chapter: ch, progress: p, view, labels, cytoskeleton, camera, target }
+    return {
+      enabled: dev || hasParam,
+      still,
+      chapter: ch,
+      progress: p,
+      view,
+      labels,
+      cytoskeleton,
+      camera,
+      target,
+    }
   } catch {
     return { enabled: dev, still: false }
   }
@@ -102,7 +115,12 @@ export interface CaptureCameraPose {
 
 export interface CaptureCameraBridge {
   setPose: (pose: CaptureCameraPose | null) => void
-  getPose: () => { position: V3Tuple; target: V3Tuple; fov: number; viewOffset: Record<string, number | boolean> | null } | null
+  getPose: () => {
+    position: V3Tuple
+    target: V3Tuple
+    fov: number
+    viewOffset: Record<string, number | boolean> | null
+  } | null
 }
 
 export interface CaptureRendererBridge {
@@ -112,7 +130,13 @@ export interface CaptureRendererBridge {
 }
 
 export interface CaptureStoreBridge {
-  getState: () => { chapter: number; views: ("a" | "b")[]; labels: boolean; cytoskeleton: boolean; live3d: boolean }
+  getState: () => {
+    chapter: number
+    views: ("a" | "b")[]
+    labels: boolean
+    cytoskeleton: boolean
+    live3d: boolean
+  }
   getProgress: () => number
   goTo: (chapter: number) => void
   scrub: (p: number) => void
@@ -168,7 +192,13 @@ function waitFrames(n = 3): Promise<void> {
   })
 }
 
-async function sampleRenderStats(): Promise<{ calls: number; triangles: number; programs: number; geometries: number; textures: number } | null> {
+async function sampleRenderStats(): Promise<{
+  calls: number
+  triangles: number
+  programs: number
+  geometries: number
+  textures: number
+} | null> {
   const rb = rendererBridge
   if (!rb) return null
   const { gl } = rb

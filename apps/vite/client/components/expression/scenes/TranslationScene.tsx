@@ -3,13 +3,46 @@ import { useFrame } from "@react-three/fiber"
 import * as THREE from "three"
 import { anchorRef } from "../labels"
 import { store, useXState } from "../store"
-import { clamp01, smooth, tlArrive, tlFactorIn, tlFactorOut, tlInitArrive, tlJoin, tlMove, tlPresent, tlRelease, tlScan, tlShift, tlSplit, tlTerminalExit, tlTransfer } from "../timeline"
+import {
+  clamp01,
+  smooth,
+  tlArrive,
+  tlFactorIn,
+  tlFactorOut,
+  tlInitArrive,
+  tlJoin,
+  tlMove,
+  tlPresent,
+  tlRelease,
+  tlScan,
+  tlShift,
+  tlSplit,
+  tlTerminalExit,
+  tlTransfer,
+} from "../timeline"
 import { MESSAGE } from "../message"
-import { blobGeometry, cylinderMatrix, disposeResources, hotspotHandlers, mat, noRaycast, roleMat, roleParams, smoothstep, sphereMatrix, useHighlight } from "../three/helpers"
+import {
+  blobGeometry,
+  cylinderMatrix,
+  disposeResources,
+  hotspotHandlers,
+  mat,
+  noRaycast,
+  roleMat,
+  roleParams,
+  smoothstep,
+  sphereMatrix,
+  useHighlight,
+} from "../three/helpers"
 import { capsulePrim, curvePrims, meshImplicit, spherePrim, type Prim } from "../three/implicit"
 import { geoStats, isDev, logAudit } from "../three/geometryAudit"
 import { MOLECULAR_COLORS as C, ORGANELLE_COLORS as O, PALETTE_FINISH } from "../three/visuals"
-import { applySurfaceFinish, finishFor, RIBOSOME_FINISH, RIBOSOME_INNER_FINISH } from "../three/surfaceFinish"
+import {
+  applySurfaceFinish,
+  finishFor,
+  RIBOSOME_FINISH,
+  RIBOSOME_INNER_FINISH,
+} from "../three/surfaceFinish"
 import { applySoftScatter, SCATTER } from "../three/softScatter"
 import { isCaptureStill } from "../three/capture"
 import { publishInstanceMatrices } from "../three/instanceMatrices"
@@ -36,7 +69,11 @@ const PRESENT_AT = new THREE.Vector3(-2.05, 3.0, 0.7)
 const PRESENT_DIR = new THREE.Vector3(-1, 0.25, 0.1).normalize()
 const PRESENT_SP = 0.38
 const TUNNEL_DIR = new THREE.Vector3(-0.075, 0.99, -0.09).normalize()
-const TUNNEL = [new THREE.Vector3(0.45, 1.95, -0.3), new THREE.Vector3(0.3, 2.45, -0.5), new THREE.Vector3(0.05, 2.95, -0.6)]
+const TUNNEL = [
+  new THREE.Vector3(0.45, 1.95, -0.3),
+  new THREE.Vector3(0.3, 2.45, -0.5),
+  new THREE.Vector3(0.05, 2.95, -0.6),
+]
 const EXT = new THREE.Vector3(-0.3, 0.95, -0.1).normalize()
 const RES_SP = 0.32
 /** Spacing of the three nucleotides inside one codon (codons themselves are CW apart). */
@@ -79,7 +116,10 @@ const SMALL_APPROACH = new THREE.Vector3(-0.6, -0.1, 1.2)
  */
 function picPose(a: number, out: THREE.Vector3) {
   const u = 1 - a
-  out.copy(SMALL_AWAY).multiplyScalar(u * u).addScaledVector(SMALL_APPROACH, 2 * u * a)
+  out
+    .copy(SMALL_AWAY)
+    .multiplyScalar(u * u)
+    .addScaledVector(SMALL_APPROACH, 2 * u * a)
   return 0.6 + 0.4 * a
 }
 const _pic = new THREE.Vector3()
@@ -88,7 +128,8 @@ const TAIL_N = MESSAGE.tailUnits
 /** Amino-acid tints in chain order: Met (gold), Ala (peach), Phe (pale olive), Glu (rose), Leu (cream). */
 const AA_COLORS = ["#F0CF8E", "#F2B79A", "#D6D59A", "#E8A9B4", "#F3E3BE"]
 /** Smooth surface bump towards unit direction d (for lobes fused into a subunit surface). */
-const lobe = (n: THREE.Vector3, d: THREE.Vector3, amp: number, w: number) => amp * Math.exp(-(1 - n.dot(d)) / w)
+const lobe = (n: THREE.Vector3, d: THREE.Vector3, amp: number, w: number) =>
+  amp * Math.exp(-(1 - n.dot(d)) / w)
 const LOBE_CP = new THREE.Vector3(0.28, 0.88, -0.41).normalize()
 const LOBE_L = new THREE.Vector3(-0.97, 0.22, -0.1).normalize()
 const LOBE_P = new THREE.Vector3(0.99, 0.16, 0.04).normalize()
@@ -112,10 +153,19 @@ function revealMaterial(color: string, o: THREE.MeshPhysicalMaterialParameters =
     Object.assign(sh.uniforms, u)
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", "#include <common>\nvarying float vRevZ;")
-      .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvRevZ = (modelMatrix * vec4(transformed, 1.0)).z;")
+      .replace(
+        "#include <worldpos_vertex>",
+        "#include <worldpos_vertex>\nvRevZ = (modelMatrix * vec4(transformed, 1.0)).z;"
+      )
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform float uFront;\nuniform float uCut;\nvarying float vRevZ;")
-      .replace("#include <alphamap_fragment>", "#include <alphamap_fragment>\ndiffuseColor.a *= mix(1.0, uFront, smoothstep(uCut - 0.24, uCut + 0.32, vRevZ));")
+      .replace(
+        "#include <common>",
+        "#include <common>\nuniform float uFront;\nuniform float uCut;\nvarying float vRevZ;"
+      )
+      .replace(
+        "#include <alphamap_fragment>",
+        "#include <alphamap_fragment>\ndiffuseColor.a *= mix(1.0, uFront, smoothstep(uCut - 0.24, uCut + 0.32, vRevZ));"
+      )
   }
   m.customProgramCacheKey = () => "reveal-v2"
   return { m, u }
@@ -128,7 +178,7 @@ function revealMaterial(color: string, o: THREE.MeshPhysicalMaterialParameters =
 function revealInnerMaterial(
   color: string,
   u: { uFront: { value: number }; uCut: { value: number } },
-  o: THREE.MeshPhysicalMaterialParameters = {},
+  o: THREE.MeshPhysicalMaterialParameters = {}
 ) {
   const m = mat(color, { transparent: true, depthWrite: false, ...o })
   const prev = m.onBeforeCompile
@@ -137,12 +187,18 @@ function revealInnerMaterial(
     Object.assign(sh.uniforms, u)
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", "#include <common>\nvarying float vRevZ;")
-      .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvRevZ = (modelMatrix * vec4(transformed, 1.0)).z;")
+      .replace(
+        "#include <worldpos_vertex>",
+        "#include <worldpos_vertex>\nvRevZ = (modelMatrix * vec4(transformed, 1.0)).z;"
+      )
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform float uFront;\nuniform float uCut;\nvarying float vRevZ;")
+      .replace(
+        "#include <common>",
+        "#include <common>\nuniform float uFront;\nuniform float uCut;\nvarying float vRevZ;"
+      )
       .replace(
         "#include <alphamap_fragment>",
-        `#include <alphamap_fragment>\nfloat revK = clamp((1.0 - uFront) / ${(1 - REVEAL_FRONT).toFixed(4)}, 0.0, 1.0);\ndiffuseColor.a *= revK * (1.0 - smoothstep(uCut - 0.24, uCut + 0.22, vRevZ));`,
+        `#include <alphamap_fragment>\nfloat revK = clamp((1.0 - uFront) / ${(1 - REVEAL_FRONT).toFixed(4)}, 0.0, 1.0);\ndiffuseColor.a *= revK * (1.0 - smoothstep(uCut - 0.24, uCut + 0.22, vRevZ));`
       )
   }
   m.customProgramCacheKey = () => "reveal-inner-v2"
@@ -239,7 +295,7 @@ function tunnelBoreMaterial() {
       .replace("#include <common>", "#include <common>\nvarying float vTunT;")
       .replace(
         "#include <alphamap_fragment>",
-        "#include <alphamap_fragment>\ndiffuseColor.a *= smoothstep(0.0, 0.24, vTunT) * (1.0 - smoothstep(0.76, 1.0, vTunT));",
+        "#include <alphamap_fragment>\ndiffuseColor.a *= smoothstep(0.0, 0.24, vTunT) * (1.0 - smoothstep(0.76, 1.0, vTunT));"
       )
   }
   m.customProgramCacheKey = () => "tunnel-bore-v1"
@@ -270,10 +326,17 @@ function helixArm(a: THREE.Vector3, b: THREE.Vector3, r0: number, r1: number, ph
     const qx = px - d.x * s
     const qy = py - d.y * s
     const qz = pz - d.z * s
-    const ph = Math.atan2(qx * v.x + qy * v.y + qz * v.z, qx * u.x + qy * u.y + qz * u.z) - (Math.PI * 2 * s) / PITCH + phase
+    const ph =
+      Math.atan2(qx * v.x + qy * v.y + qz * v.z, qx * u.x + qy * u.y + qz * u.z) -
+      (Math.PI * 2 * s) / PITCH +
+      phase
     const c1 = 0.5 + 0.5 * Math.cos(ph)
     const c2 = 0.5 + 0.5 * Math.cos(ph - 2.3)
-    return { s, rho: Math.sqrt(qx * qx + qy * qy + qz * qz), ridge: Math.pow(Math.max(c1, c2), 1.5) }
+    return {
+      s,
+      rho: Math.sqrt(qx * qx + qy * qy + qz * qz),
+      ridge: Math.pow(Math.max(c1, c2), 1.5),
+    }
   }
   const prim: Prim = {
     min: [Math.min(a.x, b.x) - R, Math.min(a.y, b.y) - R, Math.min(a.z, b.z) - R],
@@ -304,7 +367,12 @@ function trnaGeometry() {
   const antiArm = helixArm(P(0, 0.34, 0.09), P(-0.08, 0.75, 0.33), 0.1, 0.105, 0)
   const accArm = helixArm(P(-0.04, 0.96, 0.34), P(0.22, 1.33, -0.04), 0.105, 0.095, 1.1)
   const dArm = helixArm(P(-0.1, 0.6, 0.3), P(-0.28, 0.72, 0.45), 0.072, 0.07, 2.0)
-  const accEnd = ACC.clone().addScaledVector(ACC.clone().sub(P(0.22, 1.33, -0.04)).normalize(), -0.08)
+  const accEnd = ACC.clone().addScaledVector(
+    ACC.clone()
+      .sub(P(0.22, 1.33, -0.04))
+      .normalize(),
+    -0.08
+  )
   const prims: Prim[] = [
     antiArm.prim,
     accArm.prim,
@@ -317,7 +385,11 @@ function trnaGeometry() {
     spherePrim(P(-0.12, 0.9, 0.42), 0.135),
     spherePrim(P(-0.02, 0.97, 0.31), 0.118),
     // Single-stranded CCA tail ending inside the amino acid at ACC.
-    ...curvePrims(new THREE.CatmullRomCurve3([P(0.22, 1.33, -0.04), P(0.27, 1.41, -0.11), accEnd]), (t) => 0.04 - 0.01 * t, 0.025),
+    ...curvePrims(
+      new THREE.CatmullRomCurve3([P(0.22, 1.33, -0.04), P(0.27, 1.41, -0.11), accEnd]),
+      (t) => 0.04 - 0.01 * t,
+      0.025
+    ),
   ]
   const arms = [antiArm, accArm, dArm]
   const TRNA_BODY = trnaBody()
@@ -337,7 +409,10 @@ function trnaGeometry() {
         }
       }
       const shade = bd < 0.14 ? 0.8 + 0.2 * best.ridge(p) : 0.94
-      out.copy(TRNA_BODY).lerp(TRNA_ANTICODON, 1 - smoothstep(0.24, 0.38, p.y)).multiplyScalar(shade)
+      out
+        .copy(TRNA_BODY)
+        .lerp(TRNA_ANTICODON, 1 - smoothstep(0.24, 0.38, p.y))
+        .multiplyScalar(shade)
     },
   })
 }
@@ -352,14 +427,18 @@ function auditTrna(geo: THREE.BufferGeometry) {
   for (let i = 0; i < pos.count; i++) {
     v.fromBufferAttribute(pos, i)
     accGap = Math.min(accGap, v.distanceTo(ACC))
-      ;[-0.2, 0, 0.2].forEach((x, k) => {
-        if (Math.abs(v.x - x) < 0.03) low[k] = Math.min(low[k], v.y)
-      })
+    ;[-0.2, 0, 0.2].forEach((x, k) => {
+      if (Math.abs(v.x - x) < 0.03) low[k] = Math.min(low[k], v.y)
+    })
   }
-  logAudit("tRNA", [{ ...geoStats("tRNA (shared by 5 instances)", geo) }], [
-    `Nearest surface point to ACC: ${accGap.toFixed(3)} (amino-acid radius 0.17 → attached when < 0.17).`,
-    `Lowest anticodon base under x = −0.2 / 0 / 0.2: ${low.map((y) => y.toFixed(3)).join(" / ")} (codon bead tops at y = 0.10).`,
-  ])
+  logAudit(
+    "tRNA",
+    [{ ...geoStats("tRNA (shared by 5 instances)", geo) }],
+    [
+      `Nearest surface point to ACC: ${accGap.toFixed(3)} (amino-acid radius 0.17 → attached when < 0.17).`,
+      `Lowest anticodon base under x = −0.2 / 0 / 0.2: ${low.map((y) => y.toFixed(3)).join(" / ")} (codon bead tops at y = 0.10).`,
+    ]
+  )
   return geo
 }
 
@@ -430,10 +509,11 @@ function chainPoint(B: THREE.Vector3, d: number, out: THREE.Vector3) {
 if (isDev()) {
   console.info(
     `[EXPRESSION] initiation: 5′ UTR ${U5} nt, loading P site over nt ${LOAD_Q} (cap-proximal triplet), ` +
-    `scan ${SCAN_CODONS.toFixed(3)} codons = ${(SCAN_CODONS * CW).toFixed(3)} units, cap at x = ${CAP_AT_LOAD.toFixed(3)} on loading ` +
-    `(E site at ${(-CW).toFixed(2)}, anticodon 5′ base at ${(-NT_SP).toFixed(2)}).`,
+      `scan ${SCAN_CODONS.toFixed(3)} codons = ${(SCAN_CODONS * CW).toFixed(3)} units, cap at x = ${CAP_AT_LOAD.toFixed(3)} on loading ` +
+      `(E site at ${(-CW).toFixed(2)}, anticodon 5′ base at ${(-NT_SP).toFixed(2)}).`
   )
-  if (U5 < 3 || Math.abs(SCAN_CODONS - Math.round(SCAN_CODONS)) > 1e-9) console.warn("[EXPRESSION] initiation: loading region is not a whole triplet upstream of AUG")
+  if (U5 < 3 || Math.abs(SCAN_CODONS - Math.round(SCAN_CODONS)) > 1e-9)
+    console.warn("[EXPRESSION] initiation: loading region is not a whole triplet upstream of AUG")
 }
 
 export function TranslationScene() {
@@ -446,17 +526,35 @@ export function TranslationScene() {
       const collar = 0.04 * Math.exp(-Math.pow((dTun - 0.88) / 0.045, 2))
       let r = 1 - 0.15 * smoothstep(0.89, 0.992, dTun) + collar
       // Central protuberance and the two stalks grow out of the same surface (no separate, intersecting lobes).
-      r *= 1 + lobe(n, LOBE_CP, 0.3, 0.06) + lobe(n, LOBE_L, 0.24, 0.035) + lobe(n, LOBE_P, 0.18, 0.035)
+      r *=
+        1 +
+        lobe(n, LOBE_CP, 0.3, 0.06) +
+        lobe(n, LOBE_L, 0.24, 0.035) +
+        lobe(n, LOBE_P, 0.18, 0.035)
       if (n.z > 0.05 && n.y < 0.4) {
         r *= 1 - 0.32 * smooth(clamp01((n.z - 0.05) / 0.6)) * smooth(clamp01((0.4 - n.y) / 0.8))
       }
       return r
     }
-    const largeOpts = { detail: 14, scale: [1.75, 1.05, 1.45] as [number, number, number], amp: 0.12, freq: 1.9, seed: 21, shape: largeShape, cavity: 1.8 }
+    const largeOpts = {
+      detail: 14,
+      scale: [1.75, 1.05, 1.45] as [number, number, number],
+      amp: 0.12,
+      freq: 1.9,
+      seed: 21,
+      shape: largeShape,
+      cavity: 1.8,
+    }
     return {
       large: blobGeometry(largeOpts),
       tunnelBore: tunnelBoreGeometry(),
-      factor: blobGeometry({ detail: 8, scale: [0.24, 0.72, 0.24], amp: 0.12, freq: 2.2, seed: 28 }),
+      factor: blobGeometry({
+        detail: 8,
+        scale: [0.24, 0.72, 0.24],
+        amp: 0.12,
+        freq: 2.2,
+        seed: 28,
+      }),
       small: blobGeometry({
         detail: 12,
         scale: [1.45, 0.55, 1.15],
@@ -466,18 +564,31 @@ export function TranslationScene() {
         cavity: 1.8,
         // Head and platform are part of the same small-subunit surface.
         shape: (n) =>
-          (1 - 0.12 * smooth(clamp01((n.y - 0.5) / 0.3)) * smooth(clamp01((0.35 - Math.abs(n.z)) / 0.2))) *
+          (1 -
+            0.12 *
+              smooth(clamp01((n.y - 0.5) / 0.3)) *
+              smooth(clamp01((0.35 - Math.abs(n.z)) / 0.2))) *
           (1 + lobe(n, LOBE_HEAD, 0.16, 0.06) + lobe(n, LOBE_PLAT, 0.12, 0.05)),
       }),
       bead: new THREE.SphereGeometry(1, 24, 18),
       link: new THREE.CylinderGeometry(1, 1, 1, 10, 1),
       trna: auditTrna(trnaGeometry()),
-      capDome: blobGeometry({ detail: 5, scale: [0.13, 0.14, 0.14], amp: 0.04, freq: 2, seed: 44, shape: (n) => (n.x < 0 ? 1 - 0.45 * -n.x : 1) }),
+      capDome: blobGeometry({
+        detail: 5,
+        scale: [0.13, 0.14, 0.14],
+        amp: 0.04,
+        freq: 2,
+        seed: 44,
+        shape: (n) => (n.x < 0 ? 1 - 0.45 * -n.x : 1),
+      }),
     }
   }, [])
 
   const reveal = useMemo(() => {
-    const r = revealMaterial(C.machineryAlt, roleParams("protein", C.machineryAlt, { roughness: 0.56, vertexColors: true }))
+    const r = revealMaterial(
+      C.machineryAlt,
+      roleParams("protein", C.machineryAlt, { roughness: 0.56, vertexColors: true })
+    )
     // Task 03 pilot: chained after the Reveal hook (its uFront / uCut / vRevZ and key are retained).
     applySurfaceFinish(r.m, RIBOSOME_FINISH, { name: "ribosome-large-reveal" })
     return r
@@ -487,7 +598,14 @@ export function TranslationScene() {
       // Ribosome subunits: baked cavity shading defines the tRNA groove, lobes and tunnel mouth.
       // Small subunit: a cooler slate-blue of the machinery family, so it reads apart from the lavender
       // large subunit at a glance.
-      small: applySoftScatter(applySurfaceFinish(roleMat("protein", O.ribosomeSmall, { roughness: 0.58, vertexColors: true }), RIBOSOME_FINISH, { name: "ribosome-small" }), SCATTER),
+      small: applySoftScatter(
+        applySurfaceFinish(
+          roleMat("protein", O.ribosomeSmall, { roughness: 0.58, vertexColors: true }),
+          RIBOSOME_FINISH,
+          { name: "ribosome-small" }
+        ),
+        SCATTER
+      ),
       // Large subunit: one material whose front fades softly in Reveal (no hard slice).
       large: reveal.m,
       // Interior wall seen through the faded front: harmonized soft world-Z fade (no hard clipping rim).
@@ -500,10 +618,10 @@ export function TranslationScene() {
             clearcoat: 0,
             side: THREE.BackSide,
             vertexColors: true,
-          }),
+          })
         ),
         RIBOSOME_INNER_FINISH,
-        { name: "ribosome-large-inner" },
+        { name: "ribosome-large-inner" }
       ),
       // Concave polypeptide exit tunnel bore (BackSide so it cradles the peptide from behind without occluding it).
       tunnel: tunnelBoreMaterial(),
@@ -511,7 +629,14 @@ export function TranslationScene() {
       // transparent front blends exactly one layer per pixel; concave groove / crater faces no longer
       // stack on top of each other in arbitrary triangle order. A small polygon offset pushes the
       // pre-pass depth fractionally back so the colour pass (LessEqual) always passes on that layer.
-      largeDepth: new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: true, transparent: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
+      largeDepth: new THREE.MeshBasicMaterial({
+        colorWrite: false,
+        depthWrite: true,
+        transparent: true,
+        polygonOffset: true,
+        polygonOffsetFactor: 1,
+        polygonOffsetUnits: 1,
+      }),
       bond: roleMat("protein", C.peptide, { roughness: 0.55, emissiveIntensity: 0.03 }),
       coding: roleMat("nucleic", C.rna, { roughness: 0.44, emissiveIntensity: 0.06 }),
       // Non-coding UTRs: slightly softer amber so the 18-nt coding window reads subtly distinct while preserving continuity.
@@ -520,14 +645,30 @@ export function TranslationScene() {
       capM: roleMat("nucleic", MESSAGE.colors.cap, { roughness: 0.42 }),
       tail: roleMat("nucleic", MESSAGE.colors.tail, { roughness: 0.46, emissiveIntensity: 0.04 }),
       // One material per tRNA so each can fade in as it arrives and out as it leaves (no pop-in).
-      trnas: Array.from({ length: NT }, () => roleMat("nucleic", "#ffffff", { roughness: 0.5, clearcoat: PALETTE_FINISH.trnaCoat, vertexColors: true, emissive: C.trna })),
+      trnas: Array.from({ length: NT }, () =>
+        roleMat("nucleic", "#ffffff", {
+          roughness: 0.5,
+          clearcoat: PALETTE_FINISH.trnaCoat,
+          vertexColors: true,
+          emissive: C.trna,
+        })
+      ),
       peptide: roleMat("protein", C.peptide, { roughness: 0.5, emissiveIntensity: 0.04 }),
       // One warm, light tint per amino acid (Met, Ala, Phe, Glu, Leu): same peptide family, each unique.
-      peptides: AA_COLORS.map((c) => roleMat("protein", c, { roughness: 0.5, emissiveIntensity: 0.04 })),
+      peptides: AA_COLORS.map((c) =>
+        roleMat("protein", c, { roughness: 0.5, emissiveIntensity: 0.04 })
+      ),
       // Release factor: coral with matching protein surface finish + soft scatter.
-      factor: applySoftScatter(applySurfaceFinish(roleMat("protein", O.releaseFactor, { roughness: 0.6 }), finishFor("translation: release factor", g.factor), { name: "tl-release-factor" }), SCATTER),
+      factor: applySoftScatter(
+        applySurfaceFinish(
+          roleMat("protein", O.releaseFactor, { roughness: 0.6 }),
+          finishFor("translation: release factor", g.factor),
+          { name: "tl-release-factor" }
+        ),
+        SCATTER
+      ),
     }),
-    [reveal, g],
+    [reveal, g]
   )
   useEffect(() => () => disposeResources(g), [g])
   useEffect(() => () => disposeResources(m), [m])
@@ -594,13 +735,14 @@ export function TranslationScene() {
       Q: new THREE.Vector3(),
       Z: new THREE.Matrix4().makeScale(0, 0, 0),
     }),
-    [],
+    []
   )
 
   useFrame((_, dt) => {
     const s = store.get()
     if (s.chapter !== IDX) return
-    const cod = codingRef.current, utr = utrRef.current
+    const cod = codingRef.current,
+      utr = utrRef.current
     if (!cod || !utr) return
     const { P, B, M, pose, acc, dock, accDock, sc, Q, Z } = t
     const p = store.getProgress()
@@ -662,7 +804,10 @@ export function TranslationScene() {
     const split = tlSplit(p)
     const lg = largeRef.current
     if (lg) {
-      lg.position.copy(LARGE_AWAY).multiplyScalar(1 - join).addScaledVector(LARGE_SPLIT, split)
+      lg.position
+        .copy(LARGE_AWAY)
+        .multiplyScalar(1 - join)
+        .addScaledVector(LARGE_SPLIT, split)
       // Keep the soft Reveal cut plane anchored to the 60S subunit during initiation join and termination split.
       reveal.u.uCut.value = CUT_Z + lg.position.z
     }
@@ -763,7 +908,10 @@ export function TranslationScene() {
       const fin = tlFactorIn(p)
       const fout = tlFactorOut(p)
       rf.visible = fin > 0.001 && fout < 0.98
-      rf.position.set(CW, 0, 0.18).addScaledVector(ARRIVE_OFF, 1 - fin).addScaledVector(DEPART, fout)
+      rf.position
+        .set(CW, 0, 0.18)
+        .addScaledVector(ARRIVE_OFF, 1 - fin)
+        .addScaledVector(DEPART, fout)
       rf.scale.setScalar(Math.max(0.001, (0.45 + 0.55 * fin) * (1 - 0.85 * fout)))
       const fop = smoothstep(0, 0.45, fin) * (1 - smoothstep(0.45, 1, fout))
       m.factor.opacity = fop
@@ -781,7 +929,10 @@ export function TranslationScene() {
     // write, drawn after all opaque parts) over an opaque interior wall, so nothing self-occludes.
     const front = reveal.u.uFront
     const target = s.views[IDX] === "b" ? REVEAL_FRONT : 1
-    front.value = s.reducedMotion || isCaptureStill() ? target : front.value + (target - front.value) * Math.min(1, dt * 7)
+    front.value =
+      s.reducedMotion || isCaptureStill()
+        ? target
+        : front.value + (target - front.value) * Math.min(1, dt * 7)
     if (Math.abs(front.value - target) < 0.002) front.value = target
     const seeThrough = front.value < 0.999
     if (m.large.transparent !== seeThrough || m.large.depthWrite === seeThrough) {
@@ -815,7 +966,13 @@ export function TranslationScene() {
   return (
     <group visible={visible}>
       {/* Warm local key on the peptide exit */}
-      <pointLight color="#ffd59a" intensity={1.3} distance={3.4} decay={2} position={[0.4, 2.6, 0.9]} />
+      <pointLight
+        color="#ffd59a"
+        intensity={1.3}
+        distance={3.4}
+        decay={2}
+        position={[0.4, 2.6, 0.9]}
+      />
 
       {/* Ribosome: small subunit below the mRNA, larger subunit above with a carved front groove */}
       <group {...h("tl.ribosome")}>
@@ -825,16 +982,51 @@ export function TranslationScene() {
         <group ref={largeRef}>
           {/* Order: opaque parts (small subunit, tRNAs, mRNA, peptide) → soft-faded interior wall (1) →
             concave exit tunnel bore (2) → shell depth pre-pass (3) → transparent shell colour (4). */}
-          <mesh ref={innerRef} geometry={g.large} material={m.largeInner} position={[0.25, 1.35, -0.4]} scale={0.985} renderOrder={1} raycast={pick.inner} />
-          <mesh ref={tunnelRef} geometry={g.tunnelBore} material={m.tunnel} renderOrder={2} visible={false} raycast={noRaycast} />
-          <mesh ref={depthRef} geometry={g.large} material={m.largeDepth} position={[0.25, 1.35, -0.4]} renderOrder={3} raycast={noRaycast} />
-          <mesh ref={shellRef} geometry={g.large} material={m.large} position={[0.25, 1.35, -0.4]} renderOrder={4} raycast={pick.shell} />
+          <mesh
+            ref={innerRef}
+            geometry={g.large}
+            material={m.largeInner}
+            position={[0.25, 1.35, -0.4]}
+            scale={0.985}
+            renderOrder={1}
+            raycast={pick.inner}
+          />
+          <mesh
+            ref={tunnelRef}
+            geometry={g.tunnelBore}
+            material={m.tunnel}
+            renderOrder={2}
+            visible={false}
+            raycast={noRaycast}
+          />
+          <mesh
+            ref={depthRef}
+            geometry={g.large}
+            material={m.largeDepth}
+            position={[0.25, 1.35, -0.4]}
+            renderOrder={3}
+            raycast={noRaycast}
+          />
+          <mesh
+            ref={shellRef}
+            geometry={g.large}
+            material={m.large}
+            position={[0.25, 1.35, -0.4]}
+            renderOrder={4}
+            raycast={pick.shell}
+          />
           <object3D ref={anchorRef("tl.ribosome")} position={[0.3, 2.5, -0.4]} />
         </group>
       </group>
 
       <group ref={factorRef} visible={false}>
-        <mesh geometry={g.factor} material={m.factor} position={[0.05, 0.85, 0.05]} rotation={[0, 0, -0.15]} raycast={noRaycast} />
+        <mesh
+          geometry={g.factor}
+          material={m.factor}
+          position={[0.05, 0.85, 0.05]}
+          rotation={[0, 0, -0.15]}
+          raycast={noRaycast}
+        />
       </group>
 
       <group {...h("tl.mrna")}>
@@ -855,15 +1047,47 @@ export function TranslationScene() {
       ))}
 
       {trnas.map((r) => (
-        <mesh key={r} ref={(el) => (resRefs.current[r] = el)} geometry={g.bead} material={m.peptides[r]} visible={false} raycast={noRaycast} />
+        <mesh
+          key={r}
+          ref={(el) => (resRefs.current[r] = el)}
+          geometry={g.bead}
+          material={m.peptides[r]}
+          visible={false}
+          raycast={noRaycast}
+        />
       ))}
-      <instancedMesh ref={bondRef} args={[g.link, m.bond, NT - 1]} frustumCulled={false} raycast={noRaycast} />
-      <object3D ref={(o: THREE.Object3D | null) => { factorAnchor.current = o; anchorRef("tl.factor")(o) }} />
+      <instancedMesh
+        ref={bondRef}
+        args={[g.link, m.bond, NT - 1]}
+        frustumCulled={false}
+        raycast={noRaycast}
+      />
+      <object3D
+        ref={(o: THREE.Object3D | null) => {
+          factorAnchor.current = o
+          anchorRef("tl.factor")(o)
+        }}
+      />
 
-      <object3D ref={(o: THREE.Object3D | null) => { capAnchor.current = o; anchorRef("tl.cap")(o) }} />
+      <object3D
+        ref={(o: THREE.Object3D | null) => {
+          capAnchor.current = o
+          anchorRef("tl.cap")(o)
+        }}
+      />
       <object3D ref={anchorRef("tl.mrna")} position={[2.7, 0.15, 0.18]} />
-      <object3D ref={(o: THREE.Object3D | null) => { trnaAnchor.current = o; anchorRef("tl.trna")(o) }} />
-      <object3D ref={(o: THREE.Object3D | null) => { pepAnchor.current = o; anchorRef("tl.peptide")(o) }} />
+      <object3D
+        ref={(o: THREE.Object3D | null) => {
+          trnaAnchor.current = o
+          anchorRef("tl.trna")(o)
+        }}
+      />
+      <object3D
+        ref={(o: THREE.Object3D | null) => {
+          pepAnchor.current = o
+          anchorRef("tl.peptide")(o)
+        }}
+      />
     </group>
   )
 }

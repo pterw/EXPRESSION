@@ -2,7 +2,18 @@
 // Captions read the same phase descriptors as the scenes (message.ts / timeline.ts), so a caption can
 // never announce an event the animation has not reached.
 import { exportPhaseId, processingPhase, txPhase } from "./message"
-import { CODONS, CYCLE_LEN, CYCLE_START, TL_CYCLES_END, TL_INIT_TRNA, TL_RELEASE_START, TL_SCAN, tlPresent, tlSplit, tlU } from "./timeline"
+import {
+  CODONS,
+  CYCLE_LEN,
+  CYCLE_START,
+  TL_CYCLES_END,
+  TL_INIT_TRNA,
+  TL_RELEASE_START,
+  TL_SCAN,
+  tlPresent,
+  tlSplit,
+  tlU,
+} from "./timeline"
 
 const TX_CAPTION = {
   assemble: "RNA polymerase and its helper factors engage the start of the gene",
@@ -47,8 +58,10 @@ export function eventCaption(chapter: number, p: number): string {
     case 3:
       return EX_CAPTION[exportPhaseId(p)]
     default: {
-      if (p < TL_INIT_TRNA[0]) return "The same capped, tailed message, free in the cytoplasm: no ribosome or tRNA bound yet"
-      if (p < TL_SCAN[0]) return "A small ribosomal subunit carrying the initiator tRNA (Met) binds at the 5′ cap"
+      if (p < TL_INIT_TRNA[0])
+        return "The same capped, tailed message, free in the cytoplasm: no ribosome or tRNA bound yet"
+      if (p < TL_SCAN[0])
+        return "A small ribosomal subunit carrying the initiator tRNA (Met) binds at the 5′ cap"
       if (p < TL_SCAN[1]) return "The small subunit scans along the message to the AUG start codon"
       if (p < CYCLE_START) return "The large subunit locks on: AUG and Met sit in the P site"
       if (p < TL_CYCLES_END) {
@@ -58,10 +71,13 @@ export function eventCaption(chapter: number, p: number): string {
         if (u < 0.6) return `A peptide bond adds ${CODONS[k].aa} to the chain`
         return "The ribosome moves one codon along; the empty tRNA exits"
       }
-      if (p < TL_RELEASE_START) return "Stop codon UAA codes for no amino acid; a release factor binds instead"
+      if (p < TL_RELEASE_START)
+        return "Stop codon UAA codes for no amino acid; a release factor binds instead"
       if (tlPresent(p) <= 0) return "The release factor frees the finished chain"
-      if (tlPresent(p) < 1) return "The release factor leaves; the freed chain drifts out of the tunnel"
-      if (tlSplit(p) < 1) return "The subunits separate, releasing the empty tRNA and the message for reuse"
+      if (tlPresent(p) < 1)
+        return "The release factor leaves; the freed chain drifts out of the tunnel"
+      if (tlSplit(p) < 1)
+        return "The subunits separate, releasing the empty tRNA and the message for reuse"
       return "Released polypeptide: five amino acids, ready to fold"
     }
   }

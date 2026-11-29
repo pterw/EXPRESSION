@@ -17,8 +17,6 @@ type RouteProps = Parameters<typeof ReactRouterRoute>[0]
 export const BrowserRouter =
   ReactRouterBrowserRouter as unknown as CompatComponent<BrowserRouterProps>
 
-export const Routes =
-  ReactRouterRoutes as unknown as CompatComponent<RoutesProps>
+export const Routes = ReactRouterRoutes as unknown as CompatComponent<RoutesProps>
 
-export const Route =
-  ReactRouterRoute as unknown as CompatComponent<RouteProps>
+export const Route = ReactRouterRoute as unknown as CompatComponent<RouteProps>

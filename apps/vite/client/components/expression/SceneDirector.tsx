@@ -22,18 +22,44 @@ export interface Preset {
 // Authored framing per chapter (hero bounds only, never distant atmosphere).
 // Opening target / dir / half remain preserved; polar and minK allow close molecular inspection and underside views.
 export const PRESETS: Preset[] = [
-  { target: [-0.1, -0.05, 0], dir: [0.95, 0.6, 1.15], half: [4.2, 3.0], polar: [0.14, 2.82], minK: 0.22 },
+  {
+    target: [-0.1, -0.05, 0],
+    dir: [0.95, 0.6, 1.15],
+    half: [4.2, 3.0],
+    polar: [0.14, 2.82],
+    minK: 0.22,
+  },
   { target: [0, 0.3, 0], dir: [0.2, 0.3, 1], half: [3.9, 2.3], polar: [0.14, 2.82], minK: 0.18 },
   { target: [0, 0.45, 0], dir: [0.05, 0.28, 1], half: [4.6, 1.9], polar: [0.14, 2.82], minK: 0.18 },
   // Nuclear export: framed 15% tighter (hero half extents × 0.85).
-  { target: [0.3, 0.1, 0], dir: [0.62, 0.58, 1], half: [3.4, 2.64], polar: [0.14, 2.82], minK: 0.18 },
-  { target: [0.15, 1.1, 0], dir: [0.45, 0.3, 1], half: [3.5, 2.7], polar: [0.14, 2.82], minK: 0.18 },
+  {
+    target: [0.3, 0.1, 0],
+    dir: [0.62, 0.58, 1],
+    half: [3.4, 2.64],
+    polar: [0.14, 2.82],
+    minK: 0.18,
+  },
+  {
+    target: [0.15, 1.1, 0],
+    dir: [0.45, 0.3, 1],
+    half: [3.5, 2.7],
+    polar: [0.14, 2.82],
+    minK: 0.18,
+  },
 ]
 
 /** Distance so half extents fit 68% of height and 80% of width; monotone in aspect (narrower ⇒ farther). */
-export function fitDistance(p: Pick<Preset, "half">, fovDeg: number, aspect: number, heightFrac = 0.68) {
+export function fitDistance(
+  p: Pick<Preset, "half">,
+  fovDeg: number,
+  aspect: number,
+  heightFrac = 0.68
+) {
   const t = Math.tan(THREE.MathUtils.degToRad(fovDeg) / 2)
-  return Math.max(p.half[1] / (t * Math.min(0.68, heightFrac)), p.half[0] / (t * Math.max(aspect, 0.25) * 0.8))
+  return Math.max(
+    p.half[1] / (t * Math.min(0.68, heightFrac)),
+    p.half[0] / (t * Math.max(aspect, 0.25) * 0.8)
+  )
 }
 
 /**
@@ -100,7 +126,8 @@ export function SceneDirector() {
   /** Fit distance for a preset; on phones also centres the projection in the band left by the chrome. */
   const fitNow = (p: Preset) => {
     const ch = measureChrome(gl)
-    if (Math.abs(ch.shift) > 0.5) camera.setViewOffset(size.width, size.height, 0, -ch.shift, size.width, size.height)
+    if (Math.abs(ch.shift) > 0.5)
+      camera.setViewOffset(size.width, size.height, 0, -ch.shift, size.width, size.height)
     else if (camera.view) {
       camera.clearViewOffset()
     }
@@ -204,7 +231,11 @@ export function SceneDirector() {
       const centre = t.getWorldPosition(new THREE.Vector3())
       const dir = camera.position.clone().sub(c.target).normalize()
       const tanH = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)
-      const dist = THREE.MathUtils.clamp(t.focusRadius / (tanH * 0.45), c.minDistance * 1.05, c.maxDistance)
+      const dist = THREE.MathUtils.clamp(
+        t.focusRadius / (tanH * 0.45),
+        c.minDistance * 1.05,
+        c.maxDistance
+      )
       const pos = centre.clone().addScaledVector(dir, dist)
       if (instant) {
         tween.current = null
@@ -213,7 +244,14 @@ export function SceneDirector() {
         c.update()
         return
       }
-      tween.current = { fp: camera.position.clone(), tp: pos, ft: c.target.clone(), tt: centre, t0: performance.now(), dur: 700 }
+      tween.current = {
+        fp: camera.position.clone(),
+        tp: pos,
+        ft: c.target.clone(),
+        tt: centre,
+        t0: performance.now(),
+        dur: 700,
+      }
       return
     }
 
@@ -244,7 +282,9 @@ export function SceneDirector() {
       // Re-entering the chapter already on screen (e.g. Start journey from the cell while panned away):
       // nothing covers the stage, so glide from the user's current view instead of snapping.
       if (!sameChapter) {
-        camera.position.copy(target).addScaledVector(dir, d * (shot ? shot.k : 1) * (shot ? 1.05 : 1.15))
+        camera.position
+          .copy(target)
+          .addScaledVector(dir, d * (shot ? shot.k : 1) * (shot ? 1.05 : 1.15))
         c.target.copy(target)
       }
       if (shot) pos.copy(target).addScaledVector(dir, d * shot.k)
@@ -257,7 +297,14 @@ export function SceneDirector() {
       t0: performance.now(),
       // Autoplay gets a slower, calmer dolly between scenes.
       // Reset glides at a calm, unhurried pace from wherever the user left the camera.
-      dur: cameraKind === "chapter" ? (guided && playing ? 2600 : 1150) : cameraKind === "reset" ? 1400 : 700,
+      dur:
+        cameraKind === "chapter"
+          ? guided && playing
+            ? 2600
+            : 1150
+          : cameraKind === "reset"
+            ? 1400
+            : 700,
       guided: guidedEntry,
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -296,7 +343,9 @@ export function SceneDirector() {
     const ro = new ResizeObserver(() => {
       if (stage.clientWidth < 768) refit()
     })
-    stage.querySelectorAll<HTMLElement>("[data-reserve=top], [data-reserve=bottom]").forEach((el) => ro.observe(el))
+    stage
+      .querySelectorAll<HTMLElement>("[data-reserve=top], [data-reserve=bottom]")
+      .forEach((el) => ro.observe(el))
     return () => ro.disconnect()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gl, size.width, size.height])
@@ -312,7 +361,14 @@ export function SceneDirector() {
       // to the shot follow has no stop-and-restart (the old dolly settled on the preset, then the shot
       // lerp started pulling it elsewhere).
       const st0 = store.get()
-      if (tw.guided && st0.guided && st0.playing && !st0.reducedMotion && !st0.cameraFree && fit.current > 0) {
+      if (
+        tw.guided &&
+        st0.guided &&
+        st0.playing &&
+        !st0.reducedMotion &&
+        !st0.cameraFree &&
+        fit.current > 0
+      ) {
         const pr = PRESETS[st0.chapter]
         const shot = guidedShot(st0.chapter, store.getProgress(), pr.target)
         if (shot) {
@@ -351,14 +407,25 @@ export function SceneDirector() {
     // a direct scrub never drifts the camera). Orbit direction is kept; only target and distance ease.
     const st = store.get()
     const p = PRESETS[st.chapter]
-    if (st.guided && st.playing && !st.reducedMotion && !st.cameraFree && !dragging.current && fit.current > 0) {
+    if (
+      st.guided &&
+      st.playing &&
+      !st.reducedMotion &&
+      !st.cameraFree &&
+      !dragging.current &&
+      fit.current > 0
+    ) {
       const shot = guidedShot(st.chapter, store.getProgress(), p.target)
       if (shot) {
         const h = Math.min(0.1, dt)
         _dir.subVectors(camera.position, c.target)
         const len = damp(_dir.length(), fit.current * shot.k, _vL, h)
         _dir.normalize()
-        c.target.set(damp(c.target.x, shot.target[0], _vx, h), damp(c.target.y, shot.target[1], _vy, h), damp(c.target.z, shot.target[2], _vz, h))
+        c.target.set(
+          damp(c.target.x, shot.target[0], _vx, h),
+          damp(c.target.y, shot.target[1], _vy, h),
+          damp(c.target.z, shot.target[2], _vz, h)
+        )
         camera.position.copy(c.target).addScaledVector(_dir, len)
         c.update()
       }

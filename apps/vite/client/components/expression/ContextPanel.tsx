@@ -10,9 +10,12 @@ function CodonStrip() {
   const pIdx = useProgress(pSiteCodon)
   return (
     <details className="rounded-lg border border-border/50 bg-background/30 p-ds-md">
-      <summary className="cursor-pointer font-label text-label font-medium text-foreground">Show codons</summary>
+      <summary className="cursor-pointer font-label text-label font-medium text-foreground">
+        Show codons
+      </summary>
       <p className="mt-ds-sm font-body text-sm text-muted-foreground">
-        Illustrative fragment, read 5′→3′ three letters at a time. P holds the growing chain; A receives the next tRNA.
+        Illustrative fragment, read 5′→3′ three letters at a time. P holds the growing chain; A
+        receives the next tRNA.
       </p>
       <ol className="mt-ds-sm grid grid-cols-6 gap-1">
         {CODONS.map((c, i) => (
@@ -22,9 +25,13 @@ function CodonStrip() {
             data-site={i === pIdx ? "P" : undefined}
             className="flex flex-col items-center gap-0.5 rounded-md border border-transparent py-ds-xs data-[active=true]:border-primary data-[active=true]:bg-accent data-[site=P]:border-border data-[site=P]:bg-secondary"
           >
-            <span className="font-caption text-caption text-[hsl(36.6_83.2%_64.9%)]">{c.codon}</span>
+            <span className="font-caption text-caption text-[hsl(36.6_83.2%_64.9%)]">
+              {c.codon}
+            </span>
             <span className="font-caption text-xs text-muted-foreground">{c.aa}</span>
-            <span className="font-caption text-[11px] leading-none text-primary">{i === pIdx ? "P" : i === aIdx ? "A" : "·"}</span>
+            <span className="font-caption text-[11px] leading-none text-primary">
+              {i === pIdx ? "P" : i === aIdx ? "A" : "·"}
+            </span>
           </li>
         ))}
       </ol>
@@ -34,11 +41,13 @@ function CodonStrip() {
 
 function instanceNote(id: string, inst: string | null) {
   if (id === "cell.ribosome") {
-    if (inst?.startsWith("er-")) return "This ribosome is bound to rough ER. The journey follows a free ribosome in the cytoplasm instead."
+    if (inst?.startsWith("er-"))
+      return "This ribosome is bound to rough ER. The journey follows a free ribosome in the cytoplasm instead."
     if (inst?.startsWith("free-")) return "A free ribosome in the cytoplasm."
     return "The featured free ribosome, enlarged for visibility. The journey ends here."
   }
-  if (inst && (id === "cell.mitochondria" || id === "cell.pore" || id === "cell.vesicle")) return "One of several in this cell."
+  if (inst && (id === "cell.mitochondria" || id === "cell.pore" || id === "cell.vesicle"))
+    return "One of several in this cell."
   return null
 }
 
@@ -73,7 +82,9 @@ function SelectedCard({ sel, instance }: { sel: Hotspot; instance: string | null
                 setHint(null)
                 actions.focusSelection()
               } else {
-                setHint("Not visible right now. Try the other view, or move the playhead to when it appears.")
+                setHint(
+                  "Not visible right now. Try the other view, or move the playhead to when it appears."
+                )
               }
             }}
           >
@@ -82,7 +93,11 @@ function SelectedCard({ sel, instance }: { sel: Hotspot; instance: string | null
           </button>
         )}
         {sel.cta && (
-          <button type="button" className="ds-button ds-button-secondary min-h-10" onClick={() => actions.goTo(sel.cta!.chapter)}>
+          <button
+            type="button"
+            className="ds-button ds-button-secondary min-h-10"
+            onClick={() => actions.goTo(sel.cta!.chapter)}
+          >
             {sel.cta.label}
             <ArrowRight className="size-4" aria-hidden />
           </button>
@@ -103,7 +118,8 @@ export function ContextPanel() {
   const sel = ch.hotspots.find((h) => h.id === selected)
   const ended = chapter === CHAPTERS.length - 1 && atEnd
   const isCell = chapter === 0
-  const chips = isCell && !expanded ? ch.hotspots.filter((h) => h.primary || h.id === selected) : ch.hotspots
+  const chips =
+    isCell && !expanded ? ch.hotspots.filter((h) => h.primary || h.id === selected) : ch.hotspots
   const dna = ch.flow.includes("dna")
   const rna = ch.flow.includes("rna")
   const protein = ch.flow.includes("protein")
@@ -111,13 +127,18 @@ export function ContextPanel() {
   useEffect(() => setExpanded(false), [chapter])
 
   return (
-    <aside className="xp-context flex flex-col gap-ds-lg rounded-xl border border-border/50 bg-card/60 p-ds-lg" aria-labelledby="xp-question">
+    <aside
+      className="xp-context flex flex-col gap-ds-lg rounded-xl border border-border/50 bg-card/60 p-ds-lg"
+      aria-labelledby="xp-question"
+    >
       <p className="sr-only" aria-live="polite">
         Chapter {chapter + 1} of {CHAPTERS.length}: {ch.name}
       </p>
 
       <div className="flex items-center justify-between gap-ds-sm border-b border-border/50 pb-ds-sm">
-        <p className="shrink-0 whitespace-nowrap font-caption text-caption text-primary">{ch.number} / 05</p>
+        <p className="shrink-0 whitespace-nowrap font-caption text-caption text-primary">
+          {ch.number} / 05
+        </p>
         <nav aria-label="Location" className="flex min-w-0 items-center gap-ds-xs">
           {chapter > 0 && (
             <>
@@ -145,15 +166,25 @@ export function ContextPanel() {
         >
           {ch.headline}
         </h2>
-        <p className="max-w-[48ch] font-body text-[length:clamp(0.9375rem,0.87rem+0.14vw,1.125rem)] leading-normal text-foreground">{ch.copy}</p>
+        <p className="max-w-[48ch] font-body text-[length:clamp(0.9375rem,0.87rem+0.14vw,1.125rem)] leading-normal text-foreground">
+          {ch.copy}
+        </p>
         {ch.note && (
-          <p className="max-w-[48ch] font-body text-[length:clamp(0.8125rem,0.78rem+0.12vw,0.9375rem)] leading-normal text-muted-foreground">{ch.note}</p>
+          <p className="max-w-[48ch] font-body text-[length:clamp(0.8125rem,0.78rem+0.12vw,0.9375rem)] leading-normal text-muted-foreground">
+            {ch.note}
+          </p>
         )}
       </div>
 
-      <ol className="flex items-center gap-ds-sm font-caption text-caption" aria-label="From gene to protein">
+      <ol
+        className="flex items-center gap-ds-sm font-caption text-caption"
+        aria-label="From gene to protein"
+      >
         <li>
-          <span data-active={dna} className="rounded-md border border-border/50 px-ds-sm py-ds-xs text-muted-foreground data-[active=true]:border-primary data-[active=true]:bg-accent data-[active=true]:text-foreground">
+          <span
+            data-active={dna}
+            className="rounded-md border border-border/50 px-ds-sm py-ds-xs text-muted-foreground data-[active=true]:border-primary data-[active=true]:bg-accent data-[active=true]:text-foreground"
+          >
             DNA
           </span>
         </li>
@@ -161,7 +192,10 @@ export function ContextPanel() {
           <ArrowRight className="size-3" />
         </li>
         <li>
-          <span data-active={rna} className="rounded-md border border-border/50 px-ds-sm py-ds-xs text-muted-foreground data-[active=true]:border-primary data-[active=true]:bg-accent data-[active=true]:text-foreground">
+          <span
+            data-active={rna}
+            className="rounded-md border border-border/50 px-ds-sm py-ds-xs text-muted-foreground data-[active=true]:border-primary data-[active=true]:bg-accent data-[active=true]:text-foreground"
+          >
             RNA
           </span>
         </li>
@@ -169,7 +203,10 @@ export function ContextPanel() {
           <ArrowRight className="size-3" />
         </li>
         <li>
-          <span data-active={protein} className="rounded-md border border-border/50 px-ds-sm py-ds-xs text-muted-foreground data-[active=true]:border-primary data-[active=true]:bg-accent data-[active=true]:text-foreground">
+          <span
+            data-active={protein}
+            className="rounded-md border border-border/50 px-ds-sm py-ds-xs text-muted-foreground data-[active=true]:border-primary data-[active=true]:bg-accent data-[active=true]:text-foreground"
+          >
             Protein
           </span>
         </li>
@@ -179,11 +216,19 @@ export function ContextPanel() {
         <div className="flex flex-col gap-ds-md rounded-lg border border-[hsl(43.3_59.2%_79.8%)]/40 bg-background/50 p-ds-md">
           <p className="font-body text-body leading-normal text-foreground">{END_COPY}</p>
           <div className="flex flex-wrap gap-ds-sm">
-            <button type="button" className="ds-button ds-button-primary min-h-11" onClick={actions.startJourney}>
+            <button
+              type="button"
+              className="ds-button ds-button-primary min-h-11"
+              onClick={actions.startJourney}
+            >
               <RotateCcw className="size-4" aria-hidden />
               Replay journey
             </button>
-            <button type="button" className="ds-button ds-button-secondary min-h-11" onClick={() => actions.goTo(0)}>
+            <button
+              type="button"
+              className="ds-button ds-button-secondary min-h-11"
+              onClick={() => actions.goTo(0)}
+            >
               <Home className="size-4" aria-hidden />
               Return to cell
             </button>
@@ -192,13 +237,17 @@ export function ContextPanel() {
       )}
 
       <div className="flex flex-col gap-ds-sm">
-        <h3 className="font-caption text-caption tracking-[0.08em] text-muted-foreground">A CLOSER LOOK</h3>
+        <h3 className="font-caption text-caption tracking-[0.08em] text-muted-foreground">
+          A CLOSER LOOK
+        </h3>
 
         <div aria-live="polite">
           {sel ? (
             <SelectedCard sel={sel} instance={selectedInstance} />
           ) : (
-            <p className="font-body text-sm leading-normal text-muted-foreground">Select a structure here or in the model to learn what it does.</p>
+            <p className="font-body text-sm leading-normal text-muted-foreground">
+              Select a structure here or in the model to learn what it does.
+            </p>
           )}
         </div>
 
@@ -228,7 +277,10 @@ export function ContextPanel() {
             onClick={() => setExpanded((e) => !e)}
             className="group ds-button min-h-10 self-start px-ds-sm text-muted-foreground hover:bg-accent hover:text-foreground"
           >
-            <ChevronDown className="size-4 transition-transform duration-150 group-aria-expanded:rotate-180" aria-hidden />
+            <ChevronDown
+              className="size-4 transition-transform duration-150 group-aria-expanded:rotate-180"
+              aria-hidden
+            />
             {expanded ? "Fewer structures" : `All structures (${ch.hotspots.length})`}
           </button>
         )}
@@ -236,7 +288,9 @@ export function ContextPanel() {
 
       {chapter === CHAPTERS.length - 1 && <CodonStrip />}
 
-      <p className="mt-auto border-t border-border/50 pt-ds-md font-heading text-label font-semibold leading-snug text-foreground">{ch.takeaway}</p>
+      <p className="mt-auto border-t border-border/50 pt-ds-md font-heading text-label font-semibold leading-snug text-foreground">
+        {ch.takeaway}
+      </p>
     </aside>
   )
 }

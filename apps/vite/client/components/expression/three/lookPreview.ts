@@ -13,7 +13,8 @@ function readInitial(): { mode: LightingMode; legacyBaseline: boolean } {
     const q = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null
     const legacyBaseline = q?.get("xp-light") === "baseline"
     const env = q?.get("xp-env")
-    const mode: LightingMode = env === "previous" || env === "studio" ? env : legacyBaseline ? "previous" : "studio"
+    const mode: LightingMode =
+      env === "previous" || env === "studio" ? env : legacyBaseline ? "previous" : "studio"
     return { mode, legacyBaseline }
   } catch {
     return { mode: "studio", legacyBaseline: false }
@@ -64,7 +65,10 @@ export const REVIEW_TOOLS = true
  */
 let finish = (() => {
   try {
-    return !(typeof window !== "undefined" && new URLSearchParams(window.location.search).get("xp-finish") === "0")
+    return !(
+      typeof window !== "undefined" &&
+      new URLSearchParams(window.location.search).get("xp-finish") === "0"
+    )
   } catch {
     return true
   }
@@ -99,7 +103,10 @@ export function subscribeSurfaceFinishEnabled(listener: () => void): () => void 
  */
 let scatter = (() => {
   try {
-    return !(typeof window !== "undefined" && new URLSearchParams(window.location.search).get("xp-scatter") === "0")
+    return !(
+      typeof window !== "undefined" &&
+      new URLSearchParams(window.location.search).get("xp-scatter") === "0"
+    )
   } catch {
     return true
   }
@@ -131,8 +138,15 @@ export function subscribeSoftScatterEnabled(listener: () => void): () => void {
 export type AOMode = "off" | "translation" | "global"
 let aoMode: AOMode = (() => {
   try {
-    const v = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("xp-ao") : null
-    return v === "0" || v === "off" ? "off" : v === "1" || v === "translation" ? "translation" : "global"
+    const v =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("xp-ao")
+        : null
+    return v === "0" || v === "off"
+      ? "off"
+      : v === "1" || v === "translation"
+        ? "translation"
+        : "global"
   } catch {
     return "global"
   }
@@ -175,7 +189,10 @@ export function subscribeAOEnabled(listener: () => void): () => void {
 export type PaletteMode = "previous" | "task02"
 let palette: PaletteMode = (() => {
   try {
-    return typeof window !== "undefined" && new URLSearchParams(window.location.search).get("xp-palette") === "previous" ? "previous" : "task02"
+    return typeof window !== "undefined" &&
+      new URLSearchParams(window.location.search).get("xp-palette") === "previous"
+      ? "previous"
+      : "task02"
   } catch {
     return "task02"
   }

@@ -5,7 +5,20 @@ import { anchorRef, registerResolver, worldVisible, type Target } from "../label
 import { store, useXState } from "../store"
 import { seg } from "../timeline"
 import { MESSAGE, PR, processingPhase } from "../message"
-import { blobGeometry, cavityShade, cylinderMatrix, disposeResources, hotspotHandlers, mat, noise3, noRaycast, roleMat, smoothstep, sphereMatrix, useHighlight } from "../three/helpers"
+import {
+  blobGeometry,
+  cavityShade,
+  cylinderMatrix,
+  disposeResources,
+  hotspotHandlers,
+  mat,
+  noise3,
+  noRaycast,
+  roleMat,
+  smoothstep,
+  sphereMatrix,
+  useHighlight,
+} from "../three/helpers"
 import { meshImplicit, smax, type Prim } from "../three/implicit"
 import { MOLECULAR_COLORS as C } from "../three/visuals"
 import { applySurfaceFinish, finishFor } from "../three/surfaceFinish"
@@ -138,13 +151,15 @@ function buildProcessingAdaptor() {
     max: [sx * 1.25, sy * 1.25, sz * 1.25],
     f: (x, y, z) => {
       const L = Math.hypot(x / sx, y / sy, z / sz)
-      const n = L > 1e-6 ? noise3((x / sx / L) * 2.4, (y / sy / L) * 2.4, (z / sz / L) * 2.4, 47) : 0
+      const n =
+        L > 1e-6 ? noise3((x / sx / L) * 2.4, (y / sy / L) * 2.4, (z / sz / L) * 2.4, 47) : 0
       let d = (L - (1 + 0.08 * n)) * ms
       // Underside cradle for mRNA exon bead at local [0, -0.21, -0.05] (r = 0.10 + 0.018 clearance).
       const dRna = Math.hypot(x, y + 0.21, z + 0.05) - 0.118
       d = smax(d, -dRna, 0.035)
       // Upper-outer docking socket for export receptor at local [+0.04, +0.315, +0.13].
-      const dRec = (Math.hypot((x - 0.04) / 0.265, (y - 0.315) / 0.215, (z - 0.13) / 0.235) - 1) * 0.215
+      const dRec =
+        (Math.hypot((x - 0.04) / 0.265, (y - 0.315) / 0.215, (z - 0.13) / 0.235) - 1) * 0.215
       return smax(d, -dRec, 0.045)
     },
   }
@@ -159,8 +174,21 @@ export function ProcessingScene() {
       bead: new THREE.SphereGeometry(1, 24, 18),
       link: new THREE.CylinderGeometry(1, 1, 1, 10, 1),
       // 5′ cap: a smooth dome at the front of the message.
-      capDome: blobGeometry({ detail: 5, scale: [0.13, 0.14, 0.14], amp: 0.04, freq: 2, seed: 44, shape: (n) => (n.x < 0 ? 1 - 0.45 * -n.x : 1) }),
-      receptor: blobGeometry({ detail: 7, scale: [0.24, 0.18, 0.2], amp: 0.12, freq: 2.5, seed: 41 }),
+      capDome: blobGeometry({
+        detail: 5,
+        scale: [0.13, 0.14, 0.14],
+        amp: 0.04,
+        freq: 2,
+        seed: 44,
+        shape: (n) => (n.x < 0 ? 1 - 0.45 * -n.x : 1),
+      }),
+      receptor: blobGeometry({
+        detail: 7,
+        scale: [0.24, 0.18, 0.2],
+        amp: 0.12,
+        freq: 2.5,
+        seed: 41,
+      }),
       adaptor: buildProcessingAdaptor(),
       // Poly(A) polymerase: sculpted lower active-site cleft so the growing poly(A) tail emerges cleanly beneath it.
       pap: blobGeometry({
@@ -169,7 +197,8 @@ export function ProcessingScene() {
         amp: 0.13,
         freq: 2.4,
         seed: 49,
-        shape: (n) => 1 - 0.28 * smoothstep(0.2, 0.85, -n.y) * (1 - smoothstep(0.35, 0.85, Math.abs(n.z))),
+        shape: (n) =>
+          1 - 0.28 * smoothstep(0.2, 0.85, -n.y) * (1 - smoothstep(0.35, 0.85, Math.abs(n.z))),
       }),
       // U1 and U2 snRNPs: sculpted front RNA-binding grooves so splice sites & branch point dock into a cleft without piercing.
       u1: blobGeometry({
@@ -178,7 +207,8 @@ export function ProcessingScene() {
         amp: 0.13,
         freq: 2.4,
         seed: 51,
-        shape: (n) => 1 - 0.26 * smoothstep(0.2, 0.85, n.z) * (1 - smoothstep(0.2, 0.65, Math.abs(n.y))),
+        shape: (n) =>
+          1 - 0.26 * smoothstep(0.2, 0.85, n.z) * (1 - smoothstep(0.2, 0.65, Math.abs(n.y))),
       }),
       u2: blobGeometry({
         detail: 8,
@@ -186,11 +216,12 @@ export function ProcessingScene() {
         amp: 0.13,
         freq: 2.4,
         seed: 52,
-        shape: (n) => 1 - 0.26 * smoothstep(0.2, 0.85, n.z) * (1 - smoothstep(0.2, 0.65, Math.abs(n.y))),
+        shape: (n) =>
+          1 - 0.26 * smoothstep(0.2, 0.85, n.z) * (1 - smoothstep(0.2, 0.65, Math.abs(n.y))),
       }),
       body: buildSpliceosomeBody(),
     }),
-    [],
+    []
   )
 
   const m = useMemo(
@@ -198,21 +229,74 @@ export function ProcessingScene() {
       exon: roleMat("nucleic", C.rna, { roughness: 0.44, emissiveIntensity: 0.06 }),
       intron: roleMat("nucleic", C.intron, { roughness: 0.5, transparent: true, opacity: 1 }),
       intronAlt: roleMat("nucleic", "#8F74AE", { roughness: 0.55, transparent: true, opacity: 1 }),
-      marker: mat("#EFE6FA", { roughness: 0.4, transparent: true, opacity: 1, emissive: "#C9B2E6" }),
+      marker: mat("#EFE6FA", {
+        roughness: 0.4,
+        transparent: true,
+        opacity: 1,
+        emissive: "#C9B2E6",
+      }),
       tail: roleMat("nucleic", MESSAGE.colors.tail, { roughness: 0.46, emissiveIntensity: 0.05 }),
       cap: roleMat("nucleic", MESSAGE.colors.cap, { roughness: 0.42 }),
       // Bound proteins take the same uniform finish (measured from each geometry) + soft scattering.
-      receptor: applySoftScatter(applySurfaceFinish(roleMat("protein", C.receptor, { roughness: 0.56 }), finishFor("processing: export receptor", g.receptor), { name: "pr-receptor" }), SCATTER),
-      adaptor: applySoftScatter(applySurfaceFinish(roleMat("protein", MESSAGE.colors.adaptor, { roughness: 0.6 }), finishFor("processing: export adaptor", g.adaptor), { name: "pr-adaptor" }), SCATTER),
-      pap: applySoftScatter(applySurfaceFinish(roleMat("protein", MESSAGE.colors.pap, { roughness: 0.6 }), finishFor("processing: poly(A) polymerase", g.pap), { name: "pr-pap" }), SCATTER),
+      receptor: applySoftScatter(
+        applySurfaceFinish(
+          roleMat("protein", C.receptor, { roughness: 0.56 }),
+          finishFor("processing: export receptor", g.receptor),
+          { name: "pr-receptor" }
+        ),
+        SCATTER
+      ),
+      adaptor: applySoftScatter(
+        applySurfaceFinish(
+          roleMat("protein", MESSAGE.colors.adaptor, { roughness: 0.6 }),
+          finishFor("processing: export adaptor", g.adaptor),
+          { name: "pr-adaptor" }
+        ),
+        SCATTER
+      ),
+      pap: applySoftScatter(
+        applySurfaceFinish(
+          roleMat("protein", MESSAGE.colors.pap, { roughness: 0.6 }),
+          finishFor("processing: poly(A) polymerase", g.pap),
+          { name: "pr-pap" }
+        ),
+        SCATTER
+      ),
       // U1 (5′ site) and U2 (branch point) in their own colours, distinct from the body and the intron.
-      u1: applySoftScatter(applySurfaceFinish(roleMat("protein", C.u1, { roughness: 0.56, transparent: true, opacity: 0 }), finishFor("processing: U1 snRNP", g.u1), { name: "pr-u1" }), SCATTER),
-      u2: applySoftScatter(applySurfaceFinish(roleMat("protein", C.u2, { roughness: 0.56, transparent: true, opacity: 0 }), finishFor("processing: U2 snRNP", g.u2), { name: "pr-u2" }), SCATTER),
+      u1: applySoftScatter(
+        applySurfaceFinish(
+          roleMat("protein", C.u1, { roughness: 0.56, transparent: true, opacity: 0 }),
+          finishFor("processing: U1 snRNP", g.u1),
+          { name: "pr-u1" }
+        ),
+        SCATTER
+      ),
+      u2: applySoftScatter(
+        applySurfaceFinish(
+          roleMat("protein", C.u2, { roughness: 0.56, transparent: true, opacity: 0 }),
+          finishFor("processing: U2 snRNP", g.u2),
+          { name: "pr-u2" }
+        ),
+        SCATTER
+      ),
       // Task 04: spliceosome body takes the machinery finish + cavity shading on its front pocket (alpha / depth policy untouched).
-      splBody: applySoftScatter(applySurfaceFinish(roleMat("protein", C.machineryAlt, { roughness: 0.62, vertexColors: true, transparent: true, opacity: 0, depthWrite: false }), finishFor("spliceosome body", g.body), { name: "spliceosome-body" }), SCATTER),
+      splBody: applySoftScatter(
+        applySurfaceFinish(
+          roleMat("protein", C.machineryAlt, {
+            roughness: 0.62,
+            vertexColors: true,
+            transparent: true,
+            opacity: 0,
+            depthWrite: false,
+          }),
+          finishFor("spliceosome body", g.body),
+          { name: "spliceosome-body" }
+        ),
+        SCATTER
+      ),
       flash: catalyticGlowMaterial(),
     }),
-    [g],
+    [g]
   )
   useEffect(() => () => disposeResources(g), [g])
   useEffect(() => () => disposeResources(m), [m])
@@ -285,13 +369,17 @@ export function ProcessingScene() {
       M: new THREE.Matrix4(),
       Z: new THREE.Matrix4().makeScale(0, 0, 0),
     }),
-    [],
+    []
   )
 
   const focusState = useRef({ tailPos: new THREE.Vector3(), tailOn: false })
 
   useEffect(() => {
-    const labelOrActive = (id: string, pin: { current: THREE.Object3D | null }, geomVisible: () => boolean) => {
+    const labelOrActive = (
+      id: string,
+      pin: { current: THREE.Object3D | null },
+      geomVisible: () => boolean
+    ) => {
       if (!geomVisible()) return false
       if (pin.current && worldVisible(pin.current)) return true
       const s = store.get()
@@ -302,7 +390,7 @@ export function ProcessingScene() {
       pin: { current: THREE.Object3D | null },
       focusRadius: number,
       getPos: (out: THREE.Vector3) => THREE.Vector3,
-      geomVisible: () => boolean,
+      geomVisible: () => boolean
     ): Target => ({
       focusRadius,
       getWorldPosition: getPos,
@@ -310,21 +398,33 @@ export function ProcessingScene() {
       isVisible: () => labelOrActive(id, pin, geomVisible),
       canFocus: geomVisible,
     })
-    const capT = mk("pr.cap", an.cap, 0.38, (out) => (capRef.current ? capRef.current.getWorldPosition(out) : out.set(0, -999, 0)), () => !!capRef.current && worldVisible(capRef.current))
-    const exonT = mk("pr.exon", an.exon, 0.95, (out) => out.copy(t.ePos[5]), () => !!exonRef.current && worldVisible(exonRef.current))
+    const capT = mk(
+      "pr.cap",
+      an.cap,
+      0.38,
+      (out) => (capRef.current ? capRef.current.getWorldPosition(out) : out.set(0, -999, 0)),
+      () => !!capRef.current && worldVisible(capRef.current)
+    )
+    const exonT = mk(
+      "pr.exon",
+      an.exon,
+      0.95,
+      (out) => out.copy(t.ePos[5]),
+      () => !!exonRef.current && worldVisible(exonRef.current)
+    )
     const tailT = mk(
       "pr.tail",
       an.tail,
       0.7,
       (out) => out.copy(focusState.current.tailPos),
-      () => !!tailRef.current && worldVisible(tailRef.current) && focusState.current.tailOn,
+      () => !!tailRef.current && worldVisible(tailRef.current) && focusState.current.tailOn
     )
     const adT = mk(
       "pr.adaptor",
       an.adaptor,
       0.4,
       (out) => (adRefs.current[1] ? adRefs.current[1].getWorldPosition(out) : out.set(0, -999, 0)),
-      () => !!adRefs.current[1] && worldVisible(adRefs.current[1]),
+      () => !!adRefs.current[1] && worldVisible(adRefs.current[1])
     )
     const offs = [
       registerResolver("pr.cap", () => capT),
@@ -339,8 +439,14 @@ export function ProcessingScene() {
   useFrame((state) => {
     const s = store.get()
     if (s.chapter !== IDX) return
-    const ex = exonRef.current, it = intronRef.current, it2 = intronAltRef.current, tl = tailRef.current, mk = markerRef.current
-    const el = exonLinkRef.current, il = intronLinkRef.current, tll = tailLinkRef.current
+    const ex = exonRef.current,
+      it = intronRef.current,
+      it2 = intronAltRef.current,
+      tl = tailRef.current,
+      mk = markerRef.current
+    const el = exonLinkRef.current,
+      il = intronLinkRef.current,
+      tll = tailLinkRef.current
     if (!ex || !it || !it2 || !tl || !mk || !el || !il || !tll) return
     const { P, A0, B0, A, B, S, L, C: Cc, K, first, last, ePos, beads, tPos, M, Z, rp } = t
     const p = store.getProgress()
@@ -376,7 +482,9 @@ export function ProcessingScene() {
     // Lift the freed 3′ intron tail up-and-back out of the exon plane as Cut 2 ligates the exons (zero exon-tail overlap).
     B0.set(xb, wave(xb) + 0.3 * ph.join, -0.24 * ph.join)
     const Rl = (LOOP_FRAC * (NI + 1) * SPC) / (2 * Math.PI)
-    Cc.addVectors(A0, B0).multiplyScalar(0.5).add(L.set(0, Rl + 0.16, 0.24 - 0.12 * ph.join))
+    Cc.addVectors(A0, B0)
+      .multiplyScalar(0.5)
+      .add(L.set(0, Rl + 0.16, 0.24 - 0.12 * ph.join))
     K.copy(Cc).add(L.set(0, -Rl, 0))
     const gone = ph.depart >= 0.999
     for (let j = 0; j < NI; j++) {
@@ -392,7 +500,7 @@ export function ProcessingScene() {
       lift(P, ph.depart)
       beads[j].copy(P)
       const sc = isMarker(j) || gone ? 0 : j % 2 === 0 ? 0.088 : 0.07
-        ; (j % 2 === 0 ? it : it2).setMatrixAt(j >> 1, sc > 0 ? sphereMatrix(P, sc, M) : Z)
+      ;(j % 2 === 0 ? it : it2).setMatrixAt(j >> 1, sc > 0 ? sphereMatrix(P, sc, M) : Z)
     }
     publishInstanceMatrices(it)
     publishInstanceMatrices(it2)
@@ -401,21 +509,25 @@ export function ProcessingScene() {
     m.intron.depthWrite = m.intronAlt.depthWrite = fadeI > 0.9
 
     // Splice signals: slightly larger pale beads that pulse while they are being recognised.
-    MARKERS.forEach((j, n) => mk.setMatrixAt(n, gone ? Z : sphereMatrix(beads[j], 0.07 + 0.03 * ph.signals, M)))
+    MARKERS.forEach((j, n) =>
+      mk.setMatrixAt(n, gone ? Z : sphereMatrix(beads[j], 0.07 + 0.03 * ph.signals, M))
+    )
     mk.instanceMatrix.needsUpdate = true
     m.marker.opacity = fadeI
     m.marker.emissiveIntensity = 0.55 * Math.sin(Math.PI * seg(p, 0.07, 0.24))
 
     // Links: exon backbone + junction bonds that exist in the current reaction state.
     let e = 0
-    const linkE = (a: THREE.Vector3, b: THREE.Vector3) => el.setMatrixAt(e++, cylinderMatrix(a, b, LINK_R, M))
+    const linkE = (a: THREE.Vector3, b: THREE.Vector3) =>
+      el.setMatrixAt(e++, cylinderMatrix(a, b, LINK_R, M))
     for (let i = 0; i < E1 - 1; i++) linkE(ePos[i], ePos[i + 1])
     for (let i = E1; i < E1 + E2 - 1; i++) linkE(ePos[i], ePos[i + 1])
     if (ph.ligated) linkE(A, B)
     while (e < el.count) el.setMatrixAt(e++, Z)
     publishInstanceMatrices(el)
     let q = 0
-    const linkI = (a: THREE.Vector3, b: THREE.Vector3) => il.setMatrixAt(q++, cylinderMatrix(a, b, LINK_R * 0.9, M))
+    const linkI = (a: THREE.Vector3, b: THREE.Vector3) =>
+      il.setMatrixAt(q++, cylinderMatrix(a, b, LINK_R * 0.9, M))
     if (!gone) {
       for (let j = 0; j < NI - 1; j++) linkI(beads[j], beads[j + 1])
       if (!ph.cut1) linkI(A, beads[0])
@@ -431,7 +543,10 @@ export function ProcessingScene() {
     if (u1) {
       // U1 lets go of the 5′ site only once the full machine has assembled (activation, before cut 1):
       // it stays solid while it clearly drifts away, fading only at the end of its exit.
-      u1.position.copy(beads[0]).add(L.set(-0.05, 0.05, -0.37)).add(P.set(-0.9, 1.5, 0.9).multiplyScalar(ph.u1Out))
+      u1.position
+        .copy(beads[0])
+        .add(L.set(-0.05, 0.05, -0.37))
+        .add(P.set(-0.9, 1.5, 0.9).multiplyScalar(ph.u1Out))
       u1.scale.setScalar(Math.max(0.001, ph.u1In))
       m.u1.opacity = ph.u1In * (1 - seg(ph.u1Out, 0.55, 1))
       m.u1.depthWrite = m.u1.opacity > 0.9
@@ -489,7 +604,11 @@ export function ProcessingScene() {
       capRef.current.position.set(cx, wave(cx), first.z)
       if (capLinkRef.current) {
         cylinderMatrix(capRef.current.position, first, LINK_R * 0.95, M)
-        M.decompose(capLinkRef.current.position, capLinkRef.current.quaternion, capLinkRef.current.scale)
+        M.decompose(
+          capLinkRef.current.position,
+          capLinkRef.current.quaternion,
+          capLinkRef.current.scale
+        )
       }
     }
 
@@ -511,7 +630,10 @@ export function ProcessingScene() {
     const pap = papRef.current
     if (pap) {
       pap.visible = ph.pap > 0.01
-      pap.position.copy(newest >= 0 ? tPos[newest] : last).add(L.set(0.18, 0.32, -0.04)).add(P.set(0.4, 0.9, 0.6).multiplyScalar(1 - ph.pap))
+      pap.position
+        .copy(newest >= 0 ? tPos[newest] : last)
+        .add(L.set(0.18, 0.32, -0.04))
+        .add(P.set(0.4, 0.9, 0.6).multiplyScalar(1 - ph.pap))
       pap.scale.setScalar(Math.max(0.001, 0.5 + 0.5 * ph.pap))
     }
 
@@ -521,14 +643,20 @@ export function ProcessingScene() {
       if (ad) {
         const a = ph.adaptor(n)
         ad.visible = a > 0.01
-        ad.position.copy(rp[n]).add(L.set(0, 0.21, 0.05)).add(P.set(-0.3 * (1 - a), 1.0 * (1 - a), 0.7 * (1 - a)))
+        ad.position
+          .copy(rp[n])
+          .add(L.set(0, 0.21, 0.05))
+          .add(P.set(-0.3 * (1 - a), 1.0 * (1 - a), 0.7 * (1 - a)))
         ad.scale.setScalar(Math.max(0.001, 0.5 + 0.5 * a))
       }
       const rm = recRefs.current[n]
       if (rm) {
         const b = ph.receptor(n)
         rm.visible = b > 0.01
-        rm.position.copy(rp[n]).add(L.set(0.04, 0.525, 0.18)).add(P.set((n - 1) * 0.5 * (1 - b), 1.3 * (1 - b), 0.9 * (1 - b)))
+        rm.position
+          .copy(rp[n])
+          .add(L.set(0.04, 0.525, 0.18))
+          .add(P.set((n - 1) * 0.5 * (1 - b), 1.3 * (1 - b), 0.9 * (1 - b)))
         rm.scale.setScalar(Math.max(0.001, 0.45 + 0.55 * b))
         rm.rotation.set(0.06 * Math.sin(amb * 0.4 + n), 0.16 * (n - 1), 0)
       }
@@ -548,9 +676,16 @@ export function ProcessingScene() {
     place(an.site3.current, beads[NI - 1], sigOn)
     if (u1) place(an.u1.current, u1.position, ph.u1In > 0.5 && ph.u1Out < 0.3 && !sigOn, 0.25)
     if (u2) place(an.u2.current, u2.position, ph.u2 > 0.5 && p < PR.REACTION2 && !sigOn, 0.27)
-    if (body) place(an.spl.current, P.copy(body.position).add(L.set(-0.3, 0.64, 0.05)), ph.body > 0.5 && ph.depart < 0.5 && p >= PR.ACTIVATION, 0)
+    if (body)
+      place(
+        an.spl.current,
+        P.copy(body.position).add(L.set(-0.3, 0.64, 0.05)),
+        ph.body > 0.5 && ph.depart < 0.5 && p >= PR.ACTIVATION,
+        0
+      )
     place(an.intron.current, beads[5], p >= PR.REACTION1 && ph.depart < 0.6, 0.085)
-    if (capRef.current) place(an.cap.current, capRef.current.position, p < PR.RECOGNITION || p >= PR.MATURE, 0.16)
+    if (capRef.current)
+      place(an.cap.current, capRef.current.position, p < PR.RECOGNITION || p >= PR.MATURE, 0.16)
     focusState.current.tailOn = newest >= 0
     if (newest >= 0) focusState.current.tailPos.copy(tPos[Math.floor(newest / 2)])
     place(an.tail.current, tPos[Math.max(0, newest)], newest >= 3 && p < PR.RECRUIT, 0.12)
@@ -573,13 +708,29 @@ export function ProcessingScene() {
       <pointLight color="#ffc777" intensity={1.1} distance={4} decay={2} position={[0, 1.2, 1.2]} />
       <group {...h("pr.exon")}>
         <instancedMesh ref={exonRef} args={[g.bead, m.exon, E1 + E2]} frustumCulled={false} />
-        <instancedMesh ref={exonLinkRef} args={[g.link, m.exon, E1 + E2 - 1]} frustumCulled={false} />
+        <instancedMesh
+          ref={exonLinkRef}
+          args={[g.link, m.exon, E1 + E2 - 1]}
+          frustumCulled={false}
+        />
       </group>
       <group {...h("pr.intron")}>
         <instancedMesh ref={intronRef} args={[g.bead, m.intron, NI / 2]} frustumCulled={false} />
-        <instancedMesh ref={intronAltRef} args={[g.bead, m.intronAlt, NI / 2]} frustumCulled={false} />
-        <instancedMesh ref={markerRef} args={[g.bead, m.marker, MARKERS.length]} frustumCulled={false} />
-        <instancedMesh ref={intronLinkRef} args={[g.link, m.intron, NI + 2]} frustumCulled={false} />
+        <instancedMesh
+          ref={intronAltRef}
+          args={[g.bead, m.intronAlt, NI / 2]}
+          frustumCulled={false}
+        />
+        <instancedMesh
+          ref={markerRef}
+          args={[g.bead, m.marker, MARKERS.length]}
+          frustumCulled={false}
+        />
+        <instancedMesh
+          ref={intronLinkRef}
+          args={[g.link, m.intron, NI + 2]}
+          frustumCulled={false}
+        />
       </group>
       <group {...h("pr.tail")}>
         <instancedMesh ref={tailRef} args={[g.bead, m.tail, NT]} frustumCulled={false} />
@@ -620,10 +771,41 @@ export function ProcessingScene() {
       {/* Spliceosome (stylized): U1 (indigo) and U2 (moss) parts, then the assembled machine behind the loop */}
       <mesh ref={u1Ref} geometry={g.u1} material={m.u1} visible={false} {...h("pr.u1")} />
       <mesh ref={u2Ref} geometry={g.u2} material={m.u2} visible={false} {...h("pr.u2")} />
-      <mesh ref={bodyRef} geometry={g.body} material={m.splBody} visible={false} renderOrder={1} {...h("pr.spliceosome")} />
-      <mesh ref={flash1} userData={{ noAO: true }} geometry={g.bead} material={m.flash} visible={false} raycast={noRaycast} renderOrder={5} />
-      <mesh ref={flash2} userData={{ noAO: true }} geometry={g.bead} material={m.flash} visible={false} raycast={noRaycast} renderOrder={5} />
-      <mesh ref={flash3} userData={{ noAO: true }} geometry={g.bead} material={m.flash} visible={false} raycast={noRaycast} renderOrder={5} />
+      <mesh
+        ref={bodyRef}
+        geometry={g.body}
+        material={m.splBody}
+        visible={false}
+        renderOrder={1}
+        {...h("pr.spliceosome")}
+      />
+      <mesh
+        ref={flash1}
+        userData={{ noAO: true }}
+        geometry={g.bead}
+        material={m.flash}
+        visible={false}
+        raycast={noRaycast}
+        renderOrder={5}
+      />
+      <mesh
+        ref={flash2}
+        userData={{ noAO: true }}
+        geometry={g.bead}
+        material={m.flash}
+        visible={false}
+        raycast={noRaycast}
+        renderOrder={5}
+      />
+      <mesh
+        ref={flash3}
+        userData={{ noAO: true }}
+        geometry={g.bead}
+        material={m.flash}
+        visible={false}
+        raycast={noRaycast}
+        renderOrder={5}
+      />
 
       <object3D ref={pin("pr.exon", an.exon)} />
       <object3D ref={pin("pr.intron", an.intron)} />
