@@ -8,3 +8,10 @@ dist
 .env
 .env.*
 !.env.example
+
+# Local agent skill and workflow installations
+/.agent/skills/
+/.agent/workflows/
+/.agents/skills/
+/.claude/skills/
+/skills-lock.json

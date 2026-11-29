@@ -8,10 +8,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "add:three-r18": "pnpm --filter @vibe/app-vite run add:three-r18",
-    "add:p5": "pnpm --filter @vibe/app-vite run add:p5",
-    "mobile:dev": "pnpm --filter @vibe/app-mobile run dev",
-    "mobile:ios": "pnpm --filter @vibe/app-mobile run ios",
-    "mobile:android": "pnpm --filter @vibe/app-mobile run android"
+    "add:p5": "pnpm --filter @vibe/app-vite run add:p5"
   },
   "devDependencies": {
     "prettier": "^3.3.0",
