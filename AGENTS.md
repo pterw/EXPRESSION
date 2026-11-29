@@ -43,7 +43,7 @@ Run the verification commands from the workspace root.
 
 ### Core business logic
 
-These rules define the instructional model and are the contract: a behavior they state is intended. Change the rule, the implementation, and the verification together.
+These rules define the instructional model and are the contract: a behavior they state is intended. Change the rule, the implementation, and the verification together. A behavior that looks like a defect may be one these rules require: check them before reporting it.
 
 1. **Journey order.** The cell chapter gives an overview and previews a finished message reaching a ribosome. The detailed journey then follows transcription, RNA processing, nuclear export, and translation, in that order.
 2. **Message continuity.** Use the single illustrative message defined in `message.ts`. Preserve polarity, feature colors, and the order of the regions that remain at each stage. The first copy starts with two exons separated by an intron. Export and translation use the joined, capped, tailed message. Bead counts represent different sampling at different scene scales.
@@ -62,11 +62,22 @@ These rules define the instructional model and are the contract: a behavior they
 
 ## Design and test rules
 
-- Keep each change focused and simple. Fix by removing or consolidating code that serves the same purpose before adding branches or abstractions. When these pull against keeping decisions in their owning modules or sharing one calculation, the plainest reading wins and the commit body says which gave way.
+These principles bind every contributor and coding agent; they keep the code readable, its branching shallow, and its cost of change low.
+
+- **KISS.** Keep each change focused, and write the plainest code that meets the rule. When a function would need another flag, mode or nested branch, look for a simpler shape first. Use no algorithm worse than linear in a growing input (instances, beads, frames) unless a comment says why.
+- **YAGNI.** Add no option, prop, flag, parameter, config key, mode or abstraction that no current caller uses.
+- **Separation of concerns.** In new or changed code, a function that decides takes facts and returns a result: it does not read the DOM, the renderer, the store or the clock. Effects (rendering, store writes, timers, listeners) stay with the component or hook that owns them.
+- **DRY.** Each decision is made in one place, and every consumer calls that place; never copy a threshold or a check into a second module. Never merge two things only because they look alike.
+- **When these conflict,** the plainest reading of the decision wins, and the commit body says which principle gave way.
+- **Fix by subtraction first.** A fix that deletes or merges code, or adds a case to an existing test, beats one that adds a branch, a module or a test.
 - Keep decisions in their owning modules. [chapters.ts](apps/vite/client/components/expression/chapters.ts) owns chapter copy, hotspots, and legends. [message.ts](apps/vite/client/components/expression/message.ts) and [timeline.ts](apps/vite/client/components/expression/timeline.ts) own deterministic phases and timing. [sceneEvents.ts](apps/vite/client/components/expression/sceneEvents.ts) derives captions from those phases. Review the scene, caption, codon strip, and camera cue together when timing changes.
-- Keep phase calculations independent of the DOM, renderer, and wall clock. Reuse a shared calculation when several consumers need the same decision. Add an abstraction only when it simplifies a current use.
-- Assert the intended result using expectations derived independently of the code under test. Check just before, at, and after changed phase boundaries, including backward seeks. Use distinguishable cases, such as two instances of the same structure type, so a swapped input or collapsed identity causes a failure.
-- Extend the closest existing check before creating a new one. Group cases that exercise the same rule with different data. For timing changes, use `runPhaseAudit()` in `message.ts` alongside checks of the actual scene and caption. Use deterministic captures for visual comparisons at the same chapter, view, and progress.
+- Keep phase calculations independent of the DOM, renderer, and wall clock.
+- **Intended behavior.** A test asserts what a rule in this file intends, with expectations derived independently of the code under test, never the code as written. A false green is worse than a true red.
+- **Boundaries.** Check just before, at, and after changed phase boundaries, including backward seeks.
+- **Distinct inputs.** Use distinguishable cases, such as two instances of the same structure type, so a swapped input or collapsed identity causes a failure, and assert inside the test that the cases differ.
+- **One test per behavior.** Cases that exercise the same rule with different data are one table-driven test. A rule with edge cases is not tested by its happy path alone. Remove a test that only pins wording or a constant, repeats another test, or cannot fail.
+- **Fixes.** Extend the closest existing check before creating a new one.
+- For timing changes, use `runPhaseAudit()` in `message.ts` alongside checks of the actual scene and caption. Use deterministic captures for visual comparisons at the same chapter, view, and progress.
 - When working from a task brief, change only the files it names.
 - When a brief and a rule here disagree, stop and ask; do not pick one.
 - Search before reporting that behavior is missing, then run the tests the change touches.
@@ -78,6 +89,7 @@ These rules define the instructional model and are the contract: a behavior they
 - Treating an instance pick as a type-only toggle, or moving the playhead as a side effect of camera focus. Keep structure identity, camera state, and playback separate.
 - Rebuilding geometry on every frame, mounting every chapter at startup, or swallowing a renderer failure and leaving a blank stage. Preserve first-visit mounting and the fallback.
 - Depending on an untracked source file to build, or treating a successful render as proof that a phase boundary or interaction works.
+- A helper that only forwards to another, a field or flag that carries two meanings, or a function that grows a branch for each new caller. These raise complexity without adding behavior.
 
 ### Maintenance matrix
 
