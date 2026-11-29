@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="183" height="20" viewBox="0 0 183 20">
+  <title>Live demo: xpression-lab.vercel.app</title>
+  <clipPath id="outline"><rect width="183" height="20" rx="3"/></clipPath>
+  <g clip-path="url(#outline)">
+    <rect width="183" height="20" fill="#343D46"/>
+    <rect x="34" width="149" height="20" fill="#2F6F6A"/>
+  </g>
+  <g fill="#FFF" font-family="Verdana, DejaVu Sans, sans-serif" font-size="11" text-anchor="middle">
+    <text x="17" y="14">Live</text>
+    <text x="108.5" y="14">xpression-lab.vercel.app</text>
+  </g>
+</svg>
