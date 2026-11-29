@@ -15,3 +15,6 @@ dist
 /.agents/skills/
 /.claude/skills/
 /skills-lock.json
+
+# Local Claude Code instructions
+/CLAUDE.md
