@@ -6,17 +6,14 @@ EXPRESSION is an interactive, browser-based guide to gene expression. Each chapt
 
 - Start with `git status --short --branch`. Read the task brief and the relevant source before editing. Preserve existing changes and untracked work. Treat attached examples as references unless the user adopts their rules.
 - Keep each change focused. Prefer removing or consolidating code that serves the same purpose before adding branches or abstractions. Search before reporting that behavior is missing.
-- Keep scratch files under one directory you create and remove it when finished. Include that instruction in every dispatch, workspace `constraints.md`, and prompt for an outside model. List scratch you did not create and ask before deleting it.
-- Never use `sed -i`. Specify `git --no-pager` for every Git command allowed in an outside prompt. An agent stopped by the owner is paused unless the owner explicitly cancels it.
-- Before proposing an irreversible action, ask whether the rule or requirement calling for it has the right scope. Offer the option that preserves data first. Report what you observed, in which context, and what you infer, in that order.
+- Keep scratch files under one directory you create and remove it when finished.
+- Before proposing an irreversible action, ask whether the rule or requirement calling for it has the right scope. Offer the option that preserves data first.
 - For skills that track issues or consult domain docs, see [issue tracker](docs/agents/issue-tracker.md), [triage labels](docs/agents/triage-labels.md), and [domain docs](docs/agents/domain.md).
 
 ### Code discovery
 
 - Prefer codebase-memory-mcp for structural discovery. Confirm the project and index generation with `list_projects` or `index_status`. Index the current checkout if needed. Use Scout for provisional lookups, Verify by default, and Auditor for exhaustive claims.
 - Use `search_graph` for symbols, `trace_path` for relationships, and `get_code_snippet` for exact definitions. Check every evidence path with `check_index_coverage`, including related scopes for negative or exhaustive claims. Read current source for stale or incomplete results and inspect the reported missed ranges. Use `rg` for literals, configs, documentation, and source fallback.
-- When delegating code discovery, send the project and generation, scope, queries, material paths and relationships, coverage gaps, and source you checked. An agent without graph access must verify the supplied evidence against source.
-
 ## Stack and repository map
 
 Use Node.js 24 LTS to match CI. Node.js 22 is the minimum for local development. Use the pnpm version pinned in the root [package.json](package.json). The workspace uses pnpm and Turborepo. The Vite app uses React 18, strict TypeScript, React Router, Tailwind CSS 4, Three.js, React Three Fiber 8, and drei 9. Check the manifests before changing dependency versions.
