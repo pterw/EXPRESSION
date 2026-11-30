@@ -85,8 +85,9 @@ read, never changed. The app `test` script glob already picks the file up.
 Acceptance checks:
 
 1. `pnpm --filter @vibe/app-vite test` runs both test files and exits 0.
-2. Temporarily changing one table value (an `EX_EVENT_HEAD` entry or `TX.CLEAVE`) makes the test fail with the
-   row name in the message; the edit is reverted before the commit.
+2. The test fails, naming the row, when two adjacent boundaries swap order, or when a table value and a phase
+   decision that should follow it disagree (`TX.CLEAVE` moved past the `0.78` switch, or `TX.ASSEMBLE_END` moved
+   away from the `0.11` switch).
 3. Every boundary row's before and after inputs differ, and the test asserts that.
 
 ## Task 3: ESLint preconfig
