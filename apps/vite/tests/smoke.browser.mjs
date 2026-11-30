@@ -86,31 +86,28 @@ async function checkStage(browser, baseUrl) {
     const probe = document.createElement("canvas")
     return Boolean(probe.getContext("webgl2") ?? probe.getContext("webgl"))
   })
+  let ready = false
   if (!hasWebGL) {
     findings.push("- SKIP: WebGL unavailable, canvas check not run")
   } else {
-    const ready = await appears(page.locator('.xp-canvas[data-ready="true"]'))
+    ready = await appears(page.locator('.xp-canvas[data-ready="true"]'))
     check(ready, "the stage reports ready")
-    if (ready) {
-      const canvas = page.locator(".xp-canvas canvas").first()
-      await page.evaluate(
-        () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
-      )
-      await page.screenshot({ path: join(outDir, "stage-page.png") })
-      await page.addStyleTag({ content: CANVAS_ONLY_CSS })
-      // The stage animates, so the element never counts as "stable" for
-      // locator.screenshot; clip a page screenshot to its box instead.
-      const clip = await canvas.boundingBox()
-      const png = await page.screenshot({ path: join(outDir, "stage-canvas.png"), clip })
-      const stddev = await canvasStdDev(page, png)
-      console.log(`canvas luminance stddev: ${stddev.toFixed(2)}`)
-      check(
-        stddev > MIN_STDDEV,
-        `canvas is not blank (stddev ${stddev.toFixed(2)} > ${MIN_STDDEV})`
-      )
-    }
   }
-  if (!hasWebGL) await page.screenshot({ path: join(outDir, "stage-page.png") })
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+  )
+  // Saved on every path, so a failed or skipped check still leaves a picture.
+  await page.screenshot({ path: join(outDir, "stage-page.png") })
+  if (ready) {
+    await page.addStyleTag({ content: CANVAS_ONLY_CSS })
+    // The stage animates, so the element never counts as "stable" for
+    // locator.screenshot; clip a page screenshot to its box instead.
+    const clip = await page.locator(".xp-canvas canvas").first().boundingBox()
+    const png = await page.screenshot({ path: join(outDir, "stage-canvas.png"), clip })
+    const stddev = await canvasStdDev(page, png)
+    console.log(`canvas luminance stddev: ${stddev.toFixed(2)}`)
+    check(stddev > MIN_STDDEV, `canvas is not blank (stddev ${stddev.toFixed(2)} > ${MIN_STDDEV})`)
+  }
   await page.close()
   return errors
 }
