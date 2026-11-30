@@ -8,6 +8,7 @@ export const easeOut = (t: number) => 1 - Math.pow(1 - t, 3)
 export const smooth = (t: number) => t * t * (3 - 2 * t)
 
 // Translation: load and scan to AUG, join, elongate, release the chain, then recycle the subunits.
+// The stop codon adds no amino acid. The final state holds from TL.SPLIT[1] (0.89).
 export const TL = {
   LOAD: [0.035, 0.1],
   SCAN: [0.1, 0.17],
@@ -18,6 +19,7 @@ export const TL = {
   ARRIVE: [0, 0.4],
   TRANSFER: [0.4, 0.6],
   MOVE: [0.6, 0.9],
+  /** Eased transfer fraction past which the new peptide bond exists. */
   BOND: 0.5,
   FACTOR_IN: [0.645, 0.69],
   E_EXIT: [0.655, 0.72],
@@ -26,6 +28,7 @@ export const TL = {
   FACTOR_OUT: [0.765, 0.81],
   SPLIT: [0.82, 0.89],
   P_EXIT: [0.82, 0.88],
+  /** Eased split fraction past which neither ribosome site holds a codon. */
   UNSEAT: 0.5,
 } as const
 
@@ -60,7 +63,9 @@ export const tlFactorIn = (p: number) => easeOut(seg(p, ...TL.FACTOR_IN))
 export const tlFactorOut = (p: number) => ease(seg(p, ...TL.FACTOR_OUT))
 /** Released chain moves out to an unobstructed presentation pose beside the ribosome. */
 export const tlPresent = (p: number) => ease(seg(p, ...TL.PRESENT))
-/** Departure of the tRNAs left in the E and P sites. */
+/**
+ * Exit of tRNA index j. TL.CYCLES - 1 leaves the E site and TL.CYCLES leaves the P site.
+ */
 export const tlTerminalExit = (j: number, p: number) =>
   j === TL.CYCLES - 1
     ? ease(seg(p, ...TL.E_EXIT))
@@ -96,9 +101,13 @@ export type ChainHolder = { kind: "none" } | { kind: "trna"; codon: number } | {
 export interface TlPhase {
   id: TlPhaseId
   cycle: number
+  /** P-site codon index, or -1 before the scan reaches AUG or after unseating during separation. */
   pSite: number
+  /** A-site codon index, or -1 before the large subunit joins or after unseating. */
   aSite: number
+  /** Amino acids in the chain, counting Met from its arrival. */
   residues: number
+  /** The tRNA holding the chain, or the state before the chain forms or after release. */
   holder: ChainHolder
 }
 
