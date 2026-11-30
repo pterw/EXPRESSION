@@ -3,11 +3,11 @@ import { ArrowRight, ChevronDown, ChevronRight, Crosshair, Home, RotateCcw, X } 
 import { CHAPTERS, END_COPY, type Hotspot } from "./chapters"
 import { canFocus, representative } from "./labels"
 import { actions, useProgress, useXState } from "./store"
-import { CODONS, pSiteCodon, readingCodon } from "./timeline"
+import { CODONS, tlPhase } from "./timeline"
 
 function CodonStrip() {
-  const aIdx = useProgress(readingCodon)
-  const pIdx = useProgress(pSiteCodon)
+  const aIdx = useProgress((p) => tlPhase(p).aSite)
+  const pIdx = useProgress((p) => tlPhase(p).pSite)
   return (
     <details className="rounded-lg border border-border/50 bg-background/30 p-ds-md">
       <summary className="cursor-pointer font-label text-label font-medium text-foreground">

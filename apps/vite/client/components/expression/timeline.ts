@@ -68,21 +68,6 @@ export const tlTerminalExit = (j: number, p: number) =>
       ? ease(seg(p, ...TL.P_EXIT))
       : 0
 
-/**
- * Codon currently in the P site (0 = AUG initiator), or −1 when no ribosome sits on a codon: before
- * scanning reaches AUG and after the subunits have separated.
- */
-export const pSiteCodon = (p: number) =>
-  p < TL.SCAN[1] || tlSplit(p) > TL.UNSEAT
-    ? -1
-    : Math.min(CODONS.length - 2, Math.round(tlShift(p)))
-
-/** Codon in the reading (A) site, or −1 until the large subunit has joined and after separation. */
-export const readingCodon = (p: number) =>
-  p < TL.JOIN[1] || tlSplit(p) > TL.UNSEAT
-    ? -1
-    : Math.min(CODONS.length - 1, Math.round(tlShift(p)) + 1)
-
 export const CODONS = [
   { codon: "AUG", aa: "Met" },
   { codon: "GCU", aa: "Ala" },
@@ -118,6 +103,7 @@ export interface TlPhase {
 }
 
 export function tlPhase(p: number): TlPhase {
+  const split = tlSplit(p)
   let id: TlPhaseId
   let cycle = 0
   if (p < TL.LOAD[0]) id = "free"
@@ -133,8 +119,13 @@ export function tlPhase(p: number): TlPhase {
     const present = tlPresent(p)
     if (present <= 0) id = "release"
     else if (present < 1) id = "drift"
-    else id = tlSplit(p) < 1 ? "separate" : "done"
+    else id = split < 1 ? "separate" : "done"
   }
+
+  const unseated = split > TL.UNSEAT
+  const shift = Math.round(tlShift(p))
+  const pSite = p < TL.SCAN[1] || unseated ? -1 : Math.min(CODONS.length - 2, shift)
+  const aSite = p < TL.JOIN[1] || unseated ? -1 : Math.min(CODONS.length - 1, shift + 1)
 
   let residues = 0
   let codon = 0
@@ -152,5 +143,5 @@ export function tlPhase(p: number): TlPhase {
       : residues === 0
         ? { kind: "none" }
         : { kind: "trna", codon }
-  return { id, cycle, pSite: pSiteCodon(p), aSite: readingCodon(p), residues, holder }
+  return { id, cycle, pSite, aSite, residues, holder }
 }
