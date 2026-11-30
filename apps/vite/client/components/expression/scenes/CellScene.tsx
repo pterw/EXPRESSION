@@ -515,7 +515,7 @@ export function CellScene() {
         depthWrite: false,
       }),
     }
-  }, [g, gl, mitoClip, uViewMix, uCytoGrow])
+  }, [g, gl, mitoClip, uViewMix, uCytoGrow, FINISH_M])
   useEffect(() => () => disposeResources(g), [g])
   useEffect(() => () => disposeResources(m), [m])
 
