@@ -4,7 +4,7 @@
 // Representation: a single logical example (5′ cap · exon 1 · intron · exon 2 · poly(A) tail, then a
 // short coding window). Each scene samples it at its own scale, so one rendered bead is NOT one
 // nucleotide outside the translation close-up. Region order, polarity, cap, tail and colours stay fixed.
-import { clamp01, ease, easeOut, lerp, seg } from "./timeline"
+import { clamp01, ease, easeOut, lerp, seg, TL, tlFactorIn, tlPhase } from "./timeline"
 
 /* ---------- logical message ---------- */
 export type RegionId = "exon1" | "intron" | "exon2"
@@ -494,6 +494,96 @@ export function runPhaseAudit(): string[] {
     if (r.ligated && !r.cut2) fails.push(`ligation before cut 2 at ${i / 400}`)
     if (r.branchBond && !r.cut1) fails.push(`branch bond before cut 1 at ${i / 400}`)
   }
+
+  function auditTranslation() {
+    const free = tlPhase(0)
+    if (
+      free.id !== "free" ||
+      free.residues !== 0 ||
+      free.holder.kind !== "none" ||
+      free.pSite !== -1 ||
+      free.aSite !== -1
+    )
+      fails.push("translation: initial message is not free")
+
+    const join = tlPhase(TL.JOIN[0])
+    if (TL.SCAN[1] > TL.JOIN[0] || join.pSite !== 0 || join.aSite !== -1 || join.residues !== 1)
+      fails.push("translation: Met is not seated at AUG before the large subunit joins")
+    if (TL.JOIN[1] > TL.CYCLE_START)
+      fails.push("translation: large subunit joins after the first cycle starts")
+    if (tlFactorIn(TL.RELEASE[0]) !== 1)
+      fails.push("translation: release factor is not bound when the chain is released")
+    if (TL.RELEASE[1] > TL.SPLIT[0])
+      fails.push("translation: subunits separate before chain release finishes")
+
+    const done = tlPhase(1)
+    if (
+      done.id !== "done" ||
+      done.residues !== 5 ||
+      done.holder.kind !== "released" ||
+      done.pSite !== -1 ||
+      done.aSite !== -1
+    )
+      fails.push(
+        "translation: final state lacks a released five-residue chain or has occupied sites"
+      )
+
+    const cycleStarts = Array.from(
+      { length: TL.CYCLES + 1 },
+      (_, i) => TL.CYCLE_START + i * TL.CYCLE_LEN
+    )
+    const order = ["free:0", "load:0", "scan:0", "join:0"]
+    const samples = new Set([
+      ...Array.from({ length: 401 }, (_, i) => i / 400),
+      ...TL.LOAD,
+      ...TL.SCAN,
+      ...TL.JOIN,
+      ...TL.FACTOR_IN,
+      ...TL.E_EXIT,
+      ...TL.RELEASE,
+      ...TL.PRESENT,
+      ...TL.FACTOR_OUT,
+      ...TL.SPLIT,
+      ...TL.P_EXIT,
+      (TL.SPLIT[0] + TL.SPLIT[1]) / 2,
+      ...cycleStarts,
+    ])
+    for (let k = 1; k <= TL.CYCLES; k++) {
+      const start = cycleStarts[k - 1]
+      if (tlPhase(start).residues !== k || tlPhase(cycleStarts[k]).residues !== k + 1)
+        fails.push(`translation: cycle ${k} does not add one residue`)
+      order.push(`arrive:${k}`, `bond:${k}`, `move:${k}`)
+      for (const u of [...TL.ARRIVE, ...TL.TRANSFER, ...TL.MOVE])
+        samples.add(start + u * TL.CYCLE_LEN)
+      samples.add(start + (TL.CYCLE_LEN * (TL.TRANSFER[0] + TL.TRANSFER[1])) / 2)
+    }
+    order.push("stop:0", "release:0", "drift:0", "separate:0", "done:0")
+    const ranks = new Map(order.map((key, rank) => [key, rank]))
+    const seen = new Set<string>()
+    let lastRank = 0
+    let lastResidues = 0
+    for (const p of [...samples].sort((a, b) => a - b)) {
+      const { id, cycle, residues, aSite } = tlPhase(p)
+      const key = `${id}:${cycle}`
+      const rank = ranks.get(key) ?? -1
+      if (rank < lastRank) fails.push(`translation: phase order goes backwards at ${p}`)
+      lastRank = Math.max(lastRank, rank)
+      seen.add(key)
+      if (residues < lastResidues || residues > lastResidues + 1)
+        fails.push(`translation: chain length changes out of order at ${p}`)
+      lastResidues = residues
+      if (
+        (id === "arrive" && residues !== cycle) ||
+        (id === "move" && residues !== cycle + 1) ||
+        (id === "bond" && residues !== cycle && residues !== cycle + 1)
+      )
+        fails.push(`translation: chain length disagrees with cycle ${cycle} ${id} at ${p}`)
+      if (id === "stop" && (aSite !== 5 || residues !== 5))
+        fails.push(`translation: stop lacks UAA in the A site or changes chain length at ${p}`)
+    }
+    for (const key of order) if (!seen.has(key)) fails.push(`translation: missing phase ${key}`)
+  }
+  auditTranslation()
   return fails
 }
 export const clampUnit = clamp01
