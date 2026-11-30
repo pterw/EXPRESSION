@@ -418,12 +418,10 @@ export function AOComposer() {
       b.composer.dispose()
       b.rt.dispose()
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gl, scene, camera])
 
   useEffect(() => {
     if (ref.current) applySize(ref.current)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [size.width, size.height, dpr])
 
   // Priority 1 takes over the frame; EVERY branch renders, so the stage is never left blank.
