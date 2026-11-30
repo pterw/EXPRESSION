@@ -21,7 +21,6 @@ const distDir = resolve(process.argv[2] ?? join(appRoot, "dist"))
 const outDir = resolve(process.env.SMOKE_OUT ?? join(tmpdir(), "expression-smoke"))
 // Below this standard deviation of luminance (0-255) the canvas counts as blank.
 const MIN_STDDEV = 2
-const SETTLE_MS = 2000
 const STEP_TIMEOUT_MS = 30000
 
 const findings = []
@@ -42,6 +41,19 @@ function watchErrors(page, label) {
     errors.push(`${label} console.error: ${message.text()}`)
   })
   return errors
+}
+
+// Hides everything but canvases over a solid page, so only WebGL pixels count.
+const CANVAS_ONLY_CSS =
+  "html, body { background: #000 !important }" +
+  " body * { visibility: hidden !important }" +
+  " canvas { visibility: visible !important }"
+
+function appears(locator) {
+  return locator
+    .waitFor({ state: "visible", timeout: STEP_TIMEOUT_MS })
+    .then(() => true)
+    .catch(() => false)
 }
 
 // Standard deviation of the screenshot's luminance, measured in the page.
@@ -77,14 +89,15 @@ async function checkStage(browser, baseUrl) {
   if (!hasWebGL) {
     findings.push("- SKIP: WebGL unavailable, canvas check not run")
   } else {
-    const canvas = page.locator("canvas").first()
-    const found = await canvas
-      .waitFor({ state: "visible", timeout: STEP_TIMEOUT_MS })
-      .then(() => true)
-      .catch(() => false)
-    check(found, "the stage canvas is visible")
-    if (found) {
-      await page.waitForTimeout(SETTLE_MS)
+    const ready = await appears(page.locator('.xp-canvas[data-ready="true"]'))
+    check(ready, "the stage reports ready")
+    if (ready) {
+      const canvas = page.locator(".xp-canvas canvas").first()
+      await page.evaluate(
+        () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+      )
+      await page.screenshot({ path: join(outDir, "stage-page.png") })
+      await page.addStyleTag({ content: CANVAS_ONLY_CSS })
       // The stage animates, so the element never counts as "stable" for
       // locator.screenshot; clip a page screenshot to its box instead.
       const clip = await canvas.boundingBox()
@@ -97,7 +110,7 @@ async function checkStage(browser, baseUrl) {
       )
     }
   }
-  await page.screenshot({ path: join(outDir, "stage-page.png") })
+  if (!hasWebGL) await page.screenshot({ path: join(outDir, "stage-page.png") })
   await page.close()
   return errors
 }
@@ -107,10 +120,7 @@ async function checkFallback(browser, baseUrl) {
   const errors = watchErrors(page, "fallback")
   await page.goto(`${baseUrl}?xp-fallback=1`, { waitUntil: "load", timeout: STEP_TIMEOUT_MS })
   const view = page.getByRole("img", { name: /^Illustrated view/ }).first()
-  const found = await view
-    .waitFor({ state: "visible", timeout: STEP_TIMEOUT_MS })
-    .then(() => true)
-    .catch(() => false)
+  const found = await appears(view)
   check(found, "?xp-fallback=1 renders the illustrated view")
   await page.screenshot({ path: join(outDir, "fallback-page.png") })
   await page.close()
@@ -146,8 +156,11 @@ async function main() {
   } catch (error) {
     check(false, `smoke run aborted: ${error.message}`)
   } finally {
-    await browser?.close()
-    await server.close()
+    try {
+      await browser?.close()
+    } finally {
+      await server.close()
+    }
   }
   findings.push(`- Screenshots: ${outDir}`)
   report()
