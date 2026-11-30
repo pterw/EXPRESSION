@@ -75,7 +75,7 @@ Acceptance checks:
 Behaviour: one table-driven `node --test` file that loads `message.ts` the same way
 `instanceMatrices.test.mjs` does (Vite `createServer` in middleware mode plus `ssrLoadModule`), runs
 `runPhaseAudit()` and asserts it returns an empty list. Add boundary rows only where the `TX`, `PR` and `EXPORT`
-tables define a boundary: just before, at and just after it, evaluated forward and backward, asserting the
+tables define a boundary: just before, at and just after it, asserting the
 documented phase on each side (for example `exportPhaseId` at the `exportEventP` events, `txPhase` at `TX.START`
 and `TX.CLEAVE`). No snapshots, no copied numbers beyond the table values imported from the module.
 
