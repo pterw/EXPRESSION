@@ -63,6 +63,7 @@ pnpm --filter @vibe/app-vite test
 pnpm --filter @vibe/app-vite typecheck
 pnpm --filter @vibe/ui exec tsc --noEmit
 pnpm --filter @vibe/app-vite build:client
+node scripts/check-dist.mjs
 ```
 
 Serve the build locally with `pnpm --filter @vibe/app-vite preview`. Add `?xp-fallback=1` to the URL to check the illustrated view.
