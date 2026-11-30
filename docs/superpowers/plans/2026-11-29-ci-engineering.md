@@ -200,7 +200,8 @@ Acceptance checks:
   under `apps/vite/tests/` outside the `*.test.mjs` glob (for example `smoke.browser.mjs`), `.github/workflows/ci.yml`.
 
 Behaviour: job `browser-smoke` needs `build`, sets up the workspace as `checks` does, installs Chromium with
-`pnpm exec playwright install --with-deps chromium`, downloads `expression-dist` into `apps/vite/dist`, and
+`pnpm --filter @vibe/app-vite exec playwright install --with-deps chromium` (Playwright is an app
+devDependency, so a root `pnpm exec` cannot see it), downloads `expression-dist` into `apps/vite/dist`, and
 runs the smoke script. The script starts the server with `preview()` from `vite` on a free port, drives
 headless Chromium through Playwright, and closes the server in a `finally`. The step has `timeout-minutes: 10`.
 It asserts: the canvas is not blank (screenshot the canvas element and measure pixel variance above a small
@@ -208,13 +209,16 @@ floor inside the page, never pixel equality); no uncaught page errors and no con
 network loads; `?xp-fallback=1` renders the illustrated view (an element with role `img` whose name starts
 with "Illustrated view"). It does not assert the phase-audit message: that message logs only in dev builds,
 and Task 2, in the blocking tier, covers the phase contracts. No app code or build mode is added. Screenshots
-upload for 14 days with `if-no-files-found: ignore`. The smoke step has `continue-on-error: true` and writes
-its findings to the job summary; the job is not in the gate job's `needs`. A first step skips the browser work
-when a pull request changes only Markdown, and runs it when the detection itself fails.
+upload for 14 days with `if-no-files-found: ignore`. The job and the smoke step both have
+`continue-on-error: true`, so a setup failure cannot fail the run either; the smoke step writes its findings to
+the job summary, and the job is not in the gate job's `needs`. The job runs on every pull request: as an
+advisory job it needs no Markdown-only skip.
 
-The commit lands with the canvas assertion. The first hosted run is the WebGL proof. Only if WebGL is unavailable
-there, after trying the Chromium arguments `--use-angle=swiftshader` and `--enable-unsafe-swiftshader`, a
-follow-up commit drops the canvas assertion and records why in its body.
+The commit lands with the canvas assertion. Chromium launches with `--use-gl=angle --use-angle=swiftshader-webgl`
+from the first run, because Chromium has deprecated its automatic SwiftShader fallback for WebGL (Playwright
+already passes `--enable-unsafe-swiftshader`). The first hosted run is the WebGL proof; when no WebGL context
+exists the script reports "WebGL unavailable" in the summary. Only if WebGL stays unavailable there does a
+follow-up commit drop the canvas assertion and record why in its body.
 
 If the first run exceeds the task budget, split the task in two: the smoke script and dependency, then the
 `browser-smoke` job.
@@ -227,8 +231,8 @@ Acceptance checks:
 1. Locally, against a fresh `build:client` output, the smoke script exits 0; pointed at a scratch page that
    throws on load, it exits non-zero.
 2. Locally, the screenshots are written and the canvas variance is printed.
-3. Hosted, checked by whoever pushes the branch: a green run uploads screenshots, a Markdown-only pull request
-   skips the browser steps, and a failing smoke step leaves the run and `build-and-typecheck` green.
+3. Hosted, checked by whoever pushes the branch: a green run uploads screenshots, and a failing smoke step leaves
+   the run and `build-and-typecheck` green.
 
 ## Dispatch
 
