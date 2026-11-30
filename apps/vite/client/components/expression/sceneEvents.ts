@@ -1,19 +1,7 @@
 // Discrete one-line captions derived only from chapter + progress (same p → same caption).
-// Captions read the same phase descriptors as the scenes (message.ts / timeline.ts), so a caption can
-// never announce an event the animation has not reached.
+// Captions read the deterministic phase descriptors in message.ts and timeline.ts.
 import { exportPhaseId, processingPhase, txPhase } from "./message"
-import {
-  CODONS,
-  CYCLE_LEN,
-  CYCLE_START,
-  TL_CYCLES_END,
-  TL_INIT_TRNA,
-  TL_RELEASE_START,
-  TL_SCAN,
-  tlPresent,
-  tlSplit,
-  tlU,
-} from "./timeline"
+import { CODONS, tlPhase, type TlPhaseId } from "./timeline"
 
 const TX_CAPTION = {
   assemble: "RNA polymerase and its helper factors engage the start of the gene",
@@ -45,6 +33,21 @@ const EX_CAPTION = {
   free: "The mRNA is free to meet a ribosome",
 } as const
 
+const TL_CAPTION: Record<TlPhaseId, string | ((codon: (typeof CODONS)[number]) => string)> = {
+  free: "The same capped, tailed message, free in the cytoplasm: no ribosome or tRNA bound yet",
+  load: "A small ribosomal subunit carrying the initiator tRNA (Met) binds at the 5′ cap",
+  scan: "The small subunit scans along the message to the AUG start codon",
+  join: "The large subunit locks on: AUG and Met sit in the P site",
+  arrive: ({ codon, aa }) => `A tRNA matching ${codon} brings ${aa}`,
+  bond: ({ aa }) => `A peptide bond adds ${aa} to the chain`,
+  move: "The ribosome moves one codon along; the empty tRNA exits",
+  stop: "Stop codon UAA codes for no amino acid; a release factor binds instead",
+  release: "The release factor frees the finished chain",
+  drift: "The release factor leaves; the freed chain drifts out of the tunnel",
+  separate: "The subunits separate, releasing the empty tRNA and the message for reuse",
+  done: "Released polypeptide: five amino acids, ready to fold",
+}
+
 export function eventCaption(chapter: number, p: number): string {
   switch (chapter) {
     case 0:
@@ -58,27 +61,9 @@ export function eventCaption(chapter: number, p: number): string {
     case 3:
       return EX_CAPTION[exportPhaseId(p)]
     default: {
-      if (p < TL_INIT_TRNA[0])
-        return "The same capped, tailed message, free in the cytoplasm: no ribosome or tRNA bound yet"
-      if (p < TL_SCAN[0])
-        return "A small ribosomal subunit carrying the initiator tRNA (Met) binds at the 5′ cap"
-      if (p < TL_SCAN[1]) return "The small subunit scans along the message to the AUG start codon"
-      if (p < CYCLE_START) return "The large subunit locks on: AUG and Met sit in the P site"
-      if (p < TL_CYCLES_END) {
-        const k = Math.min(4, Math.floor((p - CYCLE_START) / CYCLE_LEN) + 1)
-        const u = tlU(k, p)
-        if (u < 0.4) return `A tRNA matching ${CODONS[k].codon} brings ${CODONS[k].aa}`
-        if (u < 0.6) return `A peptide bond adds ${CODONS[k].aa} to the chain`
-        return "The ribosome moves one codon along; the empty tRNA exits"
-      }
-      if (p < TL_RELEASE_START)
-        return "Stop codon UAA codes for no amino acid; a release factor binds instead"
-      if (tlPresent(p) <= 0) return "The release factor frees the finished chain"
-      if (tlPresent(p) < 1)
-        return "The release factor leaves; the freed chain drifts out of the tunnel"
-      if (tlSplit(p) < 1)
-        return "The subunits separate, releasing the empty tRNA and the message for reuse"
-      return "Released polypeptide: five amino acids, ready to fold"
+      const { id, cycle } = tlPhase(p)
+      const caption = TL_CAPTION[id]
+      return typeof caption === "string" ? caption : caption(CODONS[cycle])
     }
   }
 }

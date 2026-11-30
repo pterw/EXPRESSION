@@ -6,6 +6,7 @@ const EPS = 1e-6
 
 let server
 let message
+let timeline
 
 before(async () => {
   server = await createServer({
@@ -14,15 +15,20 @@ before(async () => {
     optimizeDeps: { noDiscovery: true, include: [] },
   })
   message = await server.ssrLoadModule("/client/components/expression/message.ts")
+  timeline = await server.ssrLoadModule("/client/components/expression/timeline.ts")
 })
 
 after(() => server?.close())
 
 /** Boundary rows: [name, boundary p, observe(p), expected pre, at, post]. */
-function boundaryRows(m) {
+function boundaryRows(m, t) {
   const tx = (k) => (p) => m.txPhase(p)[k]
   const pr = (k) => (p) => m.processingPhase(p)[k]
   const ex = m.exportPhaseId
+  const tl = (k) => (p) => t.tlPhase(p)[k]
+  const { TL } = t
+  const cycles = Array.from({ length: TL.CYCLES }, (_, i) => i + 1)
+  const transferMidpoint = (TL.CYCLE_LEN * (TL.TRANSFER[0] + TL.TRANSFER[1])) / 2
   return [
     // These two pin the phase id to the bounds of the open animation.
     ["TX open start id", m.TX.ASSEMBLE_END - 0.01, tx("id"), "assemble", "open", "open"],
@@ -50,6 +56,50 @@ function boundaryRows(m) {
     ["EXPORT emerge", m.exportEventP("emerge"), ex, "channel", "emerge", "emerge"],
     ["EXPORT release", m.exportEventP("release"), ex, "emerge", "release", "release"],
     ["EXPORT free", m.exportEventP("free"), ex, "release", "free", "free"],
+    ["TL free message", TL.LOAD[0], tl("id"), "free", "load", "load"],
+    ["TL Met arrives", TL.LOAD[0], tl("residues"), 0, 0, 1],
+    ["TL scan starts", TL.SCAN[0], tl("id"), "load", "scan", "scan"],
+    ["TL AUG in P site", TL.SCAN[1], tl("pSite"), -1, 0, 0],
+    ["TL large subunit joins", TL.JOIN[0], tl("id"), "scan", "join", "join"],
+    ["TL A site forms", TL.JOIN[1], tl("aSite"), -1, 1, 1],
+    ["TL first cycle starts", TL.CYCLE_START, tl("id"), "join", "arrive", "arrive"],
+    // Rounding through seg/ease decides the exact cycle boundary and unseat midpoint samples.
+    ...cycles.flatMap((k) => {
+      const start = TL.CYCLE_START + (k - 1) * TL.CYCLE_LEN
+      return [
+        [
+          `TL cycle ${k} bond starts`,
+          start + TL.ARRIVE[1] * TL.CYCLE_LEN,
+          tl("id"),
+          "arrive",
+          undefined,
+          "bond",
+        ],
+        [`TL transfer ${k} bonds`, start + transferMidpoint, tl("residues"), k, undefined, k + 1],
+        [
+          `TL cycle ${k} move starts`,
+          start + TL.TRANSFER[1] * TL.CYCLE_LEN,
+          tl("id"),
+          "bond",
+          undefined,
+          "move",
+        ],
+      ]
+    }),
+    ["TL stop codon", TL.CYCLE_START + TL.CYCLES * TL.CYCLE_LEN, tl("id"), "move", "stop", "stop"],
+    ["TL chain release starts", TL.RELEASE[0], tl("id"), "stop", "release", "release"],
+    [
+      "TL chain released",
+      TL.RELEASE[0],
+      tl("holder"),
+      { kind: "trna", codon: 4 },
+      { kind: "released" },
+      { kind: "released" },
+    ],
+    ["TL release factor leaves", TL.PRESENT[0], tl("id"), "release", "release", "drift"],
+    ["TL subunits separate", TL.SPLIT[0], tl("id"), "drift", "separate", "separate"],
+    ["TL ribosome leaves codons", (TL.SPLIT[0] + TL.SPLIT[1]) / 2, tl("pSite"), 4, undefined, -1],
+    ["TL final state", TL.SPLIT[1], tl("id"), "separate", "done", "done"],
   ]
 }
 
@@ -58,7 +108,7 @@ test("the phase audit reports no failures", () => {
 })
 
 test("each table boundary switches to the documented phase", () => {
-  for (const [name, b, observe, pre, at, post] of boundaryRows(message)) {
+  for (const [name, b, observe, pre, at, post] of boundaryRows(message, timeline)) {
     const cases = [
       [b - EPS, pre],
       [b, at],
@@ -66,6 +116,7 @@ test("each table boundary switches to the documented phase", () => {
     ]
     assert.notDeepEqual(pre, post, `${name}: the row must describe a change`)
     for (const [p, expected] of cases) {
+      if (expected === undefined) continue
       assert.deepEqual(observe(p), expected, `${name} at p=${p}`)
     }
   }
