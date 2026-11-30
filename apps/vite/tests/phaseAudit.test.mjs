@@ -63,16 +63,31 @@ function boundaryRows(m, t) {
     ["TL large subunit joins", TL.JOIN[0], tl("id"), "scan", "join", "join"],
     ["TL A site forms", TL.JOIN[1], tl("aSite"), -1, 1, 1],
     ["TL first cycle starts", TL.CYCLE_START, tl("id"), "join", "arrive", "arrive"],
-    // Rounding through seg/ease decides the exact transfer and unseat midpoint samples.
-    ...cycles.map((k) => [
-      `TL transfer ${k} bonds`,
-      TL.CYCLE_START + (k - 1) * TL.CYCLE_LEN + transferMidpoint,
-      tl("residues"),
-      k,
-      undefined,
-      k + 1,
-    ]),
+    // Rounding through seg/ease decides the exact cycle boundary and unseat midpoint samples.
+    ...cycles.flatMap((k) => {
+      const start = TL.CYCLE_START + (k - 1) * TL.CYCLE_LEN
+      return [
+        [
+          `TL cycle ${k} bond starts`,
+          start + TL.ARRIVE[1] * TL.CYCLE_LEN,
+          tl("id"),
+          "arrive",
+          undefined,
+          "bond",
+        ],
+        [`TL transfer ${k} bonds`, start + transferMidpoint, tl("residues"), k, undefined, k + 1],
+        [
+          `TL cycle ${k} move starts`,
+          start + TL.TRANSFER[1] * TL.CYCLE_LEN,
+          tl("id"),
+          "bond",
+          undefined,
+          "move",
+        ],
+      ]
+    }),
     ["TL stop codon", TL.CYCLE_START + TL.CYCLES * TL.CYCLE_LEN, tl("id"), "move", "stop", "stop"],
+    ["TL chain release starts", TL.RELEASE[0], tl("id"), "stop", "release", "release"],
     [
       "TL chain released",
       TL.RELEASE[0],
@@ -81,6 +96,7 @@ function boundaryRows(m, t) {
       { kind: "released" },
       { kind: "released" },
     ],
+    ["TL release factor leaves", TL.PRESENT[0], tl("id"), "release", "release", "drift"],
     ["TL subunits separate", TL.SPLIT[0], tl("id"), "drift", "separate", "separate"],
     ["TL ribosome leaves codons", (TL.SPLIT[0] + TL.SPLIT[1]) / 2, tl("pSite"), 4, undefined, -1],
     ["TL final state", TL.SPLIT[1], tl("id"), "separate", "done", "done"],
