@@ -6,12 +6,14 @@ import { store, useXState } from "../store"
 import {
   clamp01,
   smooth,
+  TL,
   tlArrive,
   tlFactorIn,
   tlFactorOut,
   tlInitArrive,
   tlJoin,
   tlMove,
+  tlPhase,
   tlPresent,
   tlRelease,
   tlScan,
@@ -747,6 +749,7 @@ export function TranslationScene() {
     if (!cod || !utr) return
     const { P, B, M, pose, acc, dock, accDock, sc, Q, Z } = t
     const p = store.getProgress()
+    const phase = tlPhase(p)
     // Before elongation the mRNA is displaced upstream: the cap starts at the small subunit and the
     // complex scans to AUG (tlShift itself stays 0 → 4 for the codon strip).
     const shift = tlShift(p) - SCAN_CODONS * (1 - tlScan(p))
@@ -855,8 +858,8 @@ export function TranslationScene() {
     }
 
     // Peptide chain: hops onto the newest amino acid, grows out of the exit tunnel, released at stop.
-    let h = 0
-    for (let k = 1; k <= 4; k++) if (tlTransfer(k, p) > 0) h = k
+    const { holder } = phase
+    const h = holder.kind === "trna" ? holder.codon : holder.kind === "released" ? TL.CYCLES : 0
     const tau = h > 0 ? tlTransfer(h, p) : 1
     const rel = tlRelease(p)
     // The chain hangs from the docked attachment point, so departing tRNAs never drag it away.
@@ -897,7 +900,7 @@ export function TranslationScene() {
       for (let r = 0; r < NT - 1; r++) {
         const a = resRefs.current[r]
         const b = resRefs.current[r + 1]
-        const linked = r + 1 < h || (r + 1 === h && tau > 0.5)
+        const linked = r + 1 < phase.residues
         bonds.setMatrixAt(r, linked && a && b ? cylinderMatrix(a.position, b.position, 0.05, M) : Z)
       }
       bonds.instanceMatrix.needsUpdate = true
@@ -955,7 +958,7 @@ export function TranslationScene() {
     }
     const pa = pepAnchor.current
     if (pa) {
-      pa.visible = (h >= 1 && tau > 0.5) || rel > 0
+      pa.visible = (h >= 1 && phase.residues > h) || rel > 0
       const rr = resRefs.current[pres > 0.5 ? 2 : 0]
       if (rr) pa.position.copy(rr.position).add(P.set(0, 0.27, 0))
     }
