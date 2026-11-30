@@ -21,7 +21,7 @@ test("publishes moved instance matrices and invalidates stale raycast bounds", a
   t.after(() => server.close())
 
   const { publishInstanceMatrices } = await server.ssrLoadModule(
-    "/client/components/expression/three/instanceMatrices.ts",
+    "/client/components/expression/three/instanceMatrices.ts"
   )
 
   const geometry = new BoxGeometry(1, 1, 1)
@@ -49,7 +49,11 @@ test("publishes moved instance matrices and invalidates stale raycast bounds", a
 
   assert.deepEqual(hitIdsAt(0), [0])
   assert.deepEqual(hitIdsAt(3), [1])
-  for (const [from, to] of [[0, 10], [10, 0], [0, -10]]) {
+  for (const [from, to] of [
+    [0, 10],
+    [10, 0],
+    [0, -10],
+  ]) {
     setInstanceX(0, to)
     assert.deepEqual(hitIdsAt(to), [], `stale bounds at ${from} should miss ${to}`)
 

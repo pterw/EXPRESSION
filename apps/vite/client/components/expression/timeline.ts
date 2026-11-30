@@ -30,9 +30,12 @@ export function tlU(k: number, p: number) {
   const s = CYCLE_START + (k - 1) * CYCLE_LEN
   return seg(p, s, s + CYCLE_LEN)
 }
-export const tlArrive = (k: number, p: number) => (k < 1 || k > 4 ? 0 : easeOut(seg(tlU(k, p), 0, 0.4)))
-export const tlTransfer = (k: number, p: number) => (k < 1 || k > 4 ? 0 : ease(seg(tlU(k, p), 0.4, 0.6)))
-export const tlMove = (k: number, p: number) => (k < 1 || k > 4 ? 0 : ease(seg(tlU(k, p), 0.6, 0.9)))
+export const tlArrive = (k: number, p: number) =>
+  k < 1 || k > 4 ? 0 : easeOut(seg(tlU(k, p), 0, 0.4))
+export const tlTransfer = (k: number, p: number) =>
+  k < 1 || k > 4 ? 0 : ease(seg(tlU(k, p), 0.4, 0.6))
+export const tlMove = (k: number, p: number) =>
+  k < 1 || k > 4 ? 0 : ease(seg(tlU(k, p), 0.6, 0.9))
 export function tlShift(p: number) {
   let s = 0
   for (let k = 1; k <= 4; k++) s += tlMove(k, p)
@@ -56,10 +59,12 @@ export const tlTerminalExit = (j: number, p: number) =>
  * Codon currently in the P site (0 = AUG initiator), or −1 when no ribosome sits on a codon: before
  * scanning reaches AUG and after the subunits have separated.
  */
-export const pSiteCodon = (p: number) => (p < TL_SCAN[1] || tlSplit(p) > 0.5 ? -1 : Math.min(4, Math.round(tlShift(p))))
+export const pSiteCodon = (p: number) =>
+  p < TL_SCAN[1] || tlSplit(p) > 0.5 ? -1 : Math.min(4, Math.round(tlShift(p)))
 
 /** Codon (0–5) in the reading (A) site; −1 until the large subunit has joined and after separation. */
-export const readingCodon = (p: number) => (p < TL_JOIN[1] || tlSplit(p) > 0.5 ? -1 : Math.min(5, Math.round(tlShift(p)) + 1))
+export const readingCodon = (p: number) =>
+  p < TL_JOIN[1] || tlSplit(p) > 0.5 ? -1 : Math.min(5, Math.round(tlShift(p)) + 1)
 
 export const CODONS = [
   { codon: "AUG", aa: "Met" },

@@ -33,7 +33,11 @@ export const XP_SCATTER_KEY_DIR = { value: new THREE.Vector3(-6, 9, 8).normalize
 export const XP_SCATTER_KEY = { value: new THREE.Color(1, 1, 1).multiplyScalar(2) }
 
 /** Called by the rig whenever the key changes (never per frame). */
-export function publishScatterKey(color: THREE.Color, intensity: number, position: [number, number, number]) {
+export function publishScatterKey(
+  color: THREE.Color,
+  intensity: number,
+  position: [number, number, number]
+) {
   XP_SCATTER_KEY.value.copy(color).multiplyScalar(Math.max(0, intensity))
   XP_SCATTER_KEY_DIR.value.set(...position).normalize()
 }
@@ -65,7 +69,10 @@ if (uXpScatterAmp > 0.0) {
  * Chains after the material's existing hook(s) (lumen, surface finish, …) and extends its cache key.
  * Idempotent per material. Skips (with a warning) if the r170 anchors are missing.
  */
-export function applySoftScatter<T extends THREE.MeshPhysicalMaterial>(material: T, profile: ScatterProfile): T {
+export function applySoftScatter<T extends THREE.MeshPhysicalMaterial>(
+  material: T,
+  profile: ScatterProfile
+): T {
   const ud = material.userData as { xpScatter?: boolean }
   if (ud.xpScatter) return material
   ud.xpScatter = true
@@ -74,7 +81,9 @@ export function applySoftScatter<T extends THREE.MeshPhysicalMaterial>(material:
     uXpScatterAmp: XP_SCATTER_AMP,
     uXpScatterKey: XP_SCATTER_KEY,
     uXpScatterKeyDir: XP_SCATTER_KEY_DIR,
-    uXpScatterStrength: { value: Number.isFinite(profile.strength) ? Math.min(0.2, Math.max(0, profile.strength)) : 0 },
+    uXpScatterStrength: {
+      value: Number.isFinite(profile.strength) ? Math.min(0.2, Math.max(0, profile.strength)) : 0,
+    },
     uXpScatterThin: { value: 1 - clamp01(profile.thickness) },
     uXpScatterTint: { value: profile.tint.clone() },
   }
@@ -83,8 +92,15 @@ export function applySoftScatter<T extends THREE.MeshPhysicalMaterial>(material:
   material.onBeforeCompile = (shader, renderer) => {
     prevHook.call(material, shader, renderer)
     const f = shader.fragmentShader
-    if (!f.includes("#include <common>") || !f.includes("#include <opaque_fragment>") || !f.includes("vec3 outgoingLight") || f.includes("uXpScatterAmp")) {
-      console.warn("[EXPRESSION] soft scattering skipped: shader anchors missing or already patched")
+    if (
+      !f.includes("#include <common>") ||
+      !f.includes("#include <opaque_fragment>") ||
+      !f.includes("vec3 outgoingLight") ||
+      f.includes("uXpScatterAmp")
+    ) {
+      console.warn(
+        "[EXPRESSION] soft scattering skipped: shader anchors missing or already patched"
+      )
       return
     }
     Object.assign(shader.uniforms, uniforms)
@@ -103,6 +119,10 @@ export function applySoftScatter<T extends THREE.MeshPhysicalMaterial>(material:
  * each element keeps its own hue and gets the same relative lift: at full backlight about 0.15 × 0.7 ×
  * key (≈ 2.2) ≈ 0.23 of its albedo (cap 0.3 not reached). Neutral warm tint (no per-element hue shift).
  */
-export const SCATTER: ScatterProfile = { strength: 0.15, thickness: 0.3, tint: new THREE.Color("#FFE9DC") }
+export const SCATTER: ScatterProfile = {
+  strength: 0.15,
+  thickness: 0.3,
+  tint: new THREE.Color("#FFE9DC"),
+}
 /** Kept for reference: the Golgi now uses SCATTER like every other opted-in element. */
 export const GOLGI_SCATTER = SCATTER

@@ -1,8 +1,24 @@
 // Continuous-membrane builders for the cell scene: nuclear envelope with genuine pores, the Golgi
 // stack, the mitochondrial inner membrane and the smooth ER network. Pure geometry (no React).
 import * as THREE from "three"
-import { mat, mergeAndDispose, noise3, shellPoint, shellRimGeometry, smoothstep, type ShellOptions } from "../three/helpers"
-import { capsulePrim, curvePrims, meshImplicit, smax, smin, spherePrim, type Prim } from "../three/implicit"
+import {
+  mat,
+  mergeAndDispose,
+  noise3,
+  shellPoint,
+  shellRimGeometry,
+  smoothstep,
+  type ShellOptions,
+} from "../three/helpers"
+import {
+  capsulePrim,
+  curvePrims,
+  meshImplicit,
+  smax,
+  smin,
+  spherePrim,
+  type Prim,
+} from "../three/implicit"
 import { rng } from "../three/helpers"
 
 type V3 = THREE.Vector3
@@ -117,15 +133,21 @@ export function createMembraneTextures(seed: number, anisotropy = 4, size = 256)
       const idx = (y * size + x) * 4
       // Subtle ±7% organic luminance modulation near white so vertex colours stay faithful.
       const lum = Math.round(THREE.MathUtils.clamp((0.93 + 0.12 * fbm) * 255, 224, 255))
-      const warm = Math.round(THREE.MathUtils.clamp((0.92 + 0.13 * (fbm * 0.8 + n1 * 0.2)) * 255, 222, 255))
-      const cool = Math.round(THREE.MathUtils.clamp((0.94 + 0.11 * (fbm * 0.8 + (1 - n1) * 0.2)) * 255, 226, 255))
+      const warm = Math.round(
+        THREE.MathUtils.clamp((0.92 + 0.13 * (fbm * 0.8 + n1 * 0.2)) * 255, 222, 255)
+      )
+      const cool = Math.round(
+        THREE.MathUtils.clamp((0.94 + 0.11 * (fbm * 0.8 + (1 - n1) * 0.2)) * 255, 226, 255)
+      )
       colorData[idx] = warm
       colorData[idx + 1] = lum
       colorData[idx + 2] = cool
       colorData[idx + 3] = 255
 
       // Scalar roughness multiplier in [0.76, 1.00] (soft satin ridges, velvetier troughs).
-      const rough = Math.round(THREE.MathUtils.clamp((0.76 + 0.24 * (1 - fbm * 0.7 - fine * 0.3)) * 255, 185, 255))
+      const rough = Math.round(
+        THREE.MathUtils.clamp((0.76 + 0.24 * (1 - fbm * 0.7 - fine * 0.3)) * 255, 185, 255)
+      )
       roughData[idx] = roughData[idx + 1] = roughData[idx + 2] = rough
       roughData[idx + 3] = 255
 
@@ -174,7 +196,13 @@ export interface PoreDims {
   /** Azimuthal samples per ring (multiple of 8). */
   M: number
 }
-export const poreDims = (kIn: number): PoreDims => ({ aCh: 0.019, w: (1 - kIn) / 2, aOut: 0.064, aRm: 0.08, M: 24 })
+export const poreDims = (kIn: number): PoreDims => ({
+  aCh: 0.019,
+  w: (1 - kIn) / 2,
+  aOut: 0.064,
+  aRm: 0.08,
+  M: 24,
+})
 
 export interface PoreFrame {
   /** Mid-plane centre of the pore (between the leaflets). */
@@ -187,7 +215,13 @@ export interface PoreFrame {
 }
 
 function surf(o: ShellOptions, dir: V3, k: number, out: V3) {
-  return shellPoint(o, Math.atan2(dir.z, dir.x), Math.acos(THREE.MathUtils.clamp(dir.y, -1, 1)), k, out)
+  return shellPoint(
+    o,
+    Math.atan2(dir.z, dir.x),
+    Math.acos(THREE.MathUtils.clamp(dir.y, -1, 1)),
+    k,
+    out
+  )
 }
 function poreBasis(d: V3) {
   const e1 = V(0, 1, 0).cross(d)
@@ -241,7 +275,7 @@ export function buildEnvelope(
   o: ShellOptions,
   kIn: number,
   dirs: V3[],
-  colors: { outer: string; inner: string; rim: string; lip: string },
+  colors: { outer: string; inner: string; rim: string; lip: string }
 ) {
   const D = poreDims(kIn)
   const { segU = 96, segV = 64, gapStart = 0, gapLength = 0 } = o
@@ -343,7 +377,8 @@ export function buildEnvelope(
         Q.copy(rd).multiplyScalar(Math.cos(r.t)).addScaledVector(T, -Math.sin(r.t))
         ref.push(Q.x, Q.y, Q.z)
         const s = Math.sin(r.t)
-        if (r.t <= Math.PI / 2) cc.copy(cO).lerp(cR, Math.max(s, r.t === 0 ? 0.25 * smoothstep(D.aOut, aC, r.a) : 0))
+        if (r.t <= Math.PI / 2)
+          cc.copy(cO).lerp(cR, Math.max(s, r.t === 0 ? 0.25 * smoothstep(D.aOut, aC, r.a) : 0))
         else cc.copy(cI).lerp(cR, s)
         col.push(cc.r, cc.g, cc.b)
       }
@@ -366,15 +401,19 @@ export function buildEnvelope(
       ang,
       loop.map((gi) => gi + nG),
       lAng,
-      tris,
+      tris
     )
 
     // Pore frame: mid-plane centre, surface normal from the actual outer surface.
     const oc = surf(o, d, kMid, V())
     const po = surf(o, d, 1, V())
     const eps = 0.004
-    const p1 = surf(o, dirAt(d, e1, e2, eps, 0, V()), 1, V()).sub(surf(o, dirAt(d, e1, e2, eps, Math.PI, V()), 1, V()))
-    const p2 = surf(o, dirAt(d, e1, e2, eps, Math.PI / 2, V()), 1, V()).sub(surf(o, dirAt(d, e1, e2, eps, -Math.PI / 2, V()), 1, V()))
+    const p1 = surf(o, dirAt(d, e1, e2, eps, 0, V()), 1, V()).sub(
+      surf(o, dirAt(d, e1, e2, eps, Math.PI, V()), 1, V())
+    )
+    const p2 = surf(o, dirAt(d, e1, e2, eps, Math.PI / 2, V()), 1, V()).sub(
+      surf(o, dirAt(d, e1, e2, eps, -Math.PI / 2, V()), 1, V())
+    )
     const n = p1.clone().cross(p2).normalize()
     if (n.dot(d) < 0) n.negate()
     const t = p1.clone().addScaledVector(n, -p1.dot(n)).normalize()
@@ -393,7 +432,10 @@ export function buildEnvelope(
     B.fromArray(pos, b * 3).sub(A)
     C.fromArray(pos, c * 3).sub(A)
     B.cross(C)
-    const r = B.x * (ref[a * 3] + ref[b * 3] + ref[c * 3]) + B.y * (ref[a * 3 + 1] + ref[b * 3 + 1] + ref[c * 3 + 1]) + B.z * (ref[a * 3 + 2] + ref[b * 3 + 2] + ref[c * 3 + 2])
+    const r =
+      B.x * (ref[a * 3] + ref[b * 3] + ref[c * 3]) +
+      B.y * (ref[a * 3 + 1] + ref[b * 3 + 1] + ref[c * 3 + 1]) +
+      B.z * (ref[a * 3 + 2] + ref[b * 3 + 2] + ref[c * 3 + 2])
     if (r < 0) {
       tris[i + 1] = c
       tris[i + 2] = b
@@ -424,7 +466,16 @@ export function buildEnvelope(
 }
 
 /** Lobed torus (ring axis = local z): an eightfold scaffold ring with an elliptical tube section. */
-function lobedRing(R0: number, rT: number, rA: number, z: number, lobes: number, amp: number, segs: number, tube: number) {
+function lobedRing(
+  R0: number,
+  rT: number,
+  rA: number,
+  z: number,
+  lobes: number,
+  amp: number,
+  segs: number,
+  tube: number
+) {
   const pos: number[] = []
   const idx: number[] = []
   for (let i = 0; i < segs; i++) {
@@ -491,12 +542,78 @@ export const GOLGI_CIS: Cis[] = [
   // Golgi stacks are juxtanuclear (beside the nucleus, round the centrosome), 6 organically undulating
   // flattened cisternae: thin central lumen (`tb`) swelling into bulbous, scalloped dilated margins (`rr`),
   // convex cis face toward the ER/nucleus and concave trans face outward toward the plasma membrane.
-  { y: -0.42, a: 0.44, b: 0.34, ox: 0.03, cx: 0.52, cz: 0.21, tb: 0.023, rr: 0.045, holes: 2, seed: 1 },
-  { y: -0.252, a: 0.53, b: 0.39, ox: 0.0, cx: 0.55, cz: 0.21, tb: 0.023, rr: 0.046, holes: 2, seed: 2 },
-  { y: -0.084, a: 0.6, b: 0.42, ox: -0.02, cx: 0.58, cz: 0.22, tb: 0.024, rr: 0.047, holes: 2, seed: 3 },
-  { y: 0.084, a: 0.6, b: 0.41, ox: 0.0, cx: 0.62, cz: 0.22, tb: 0.024, rr: 0.048, holes: 3, seed: 4 },
-  { y: 0.252, a: 0.54, b: 0.37, ox: 0.03, cx: 0.66, cz: 0.23, tb: 0.025, rr: 0.05, holes: 4, seed: 5 },
-  { y: 0.42, a: 0.46, b: 0.32, ox: 0.06, cx: 0.7, cz: 0.24, tb: 0.026, rr: 0.052, holes: 5, seed: 6 },
+  {
+    y: -0.42,
+    a: 0.44,
+    b: 0.34,
+    ox: 0.03,
+    cx: 0.52,
+    cz: 0.21,
+    tb: 0.023,
+    rr: 0.045,
+    holes: 2,
+    seed: 1,
+  },
+  {
+    y: -0.252,
+    a: 0.53,
+    b: 0.39,
+    ox: 0.0,
+    cx: 0.55,
+    cz: 0.21,
+    tb: 0.023,
+    rr: 0.046,
+    holes: 2,
+    seed: 2,
+  },
+  {
+    y: -0.084,
+    a: 0.6,
+    b: 0.42,
+    ox: -0.02,
+    cx: 0.58,
+    cz: 0.22,
+    tb: 0.024,
+    rr: 0.047,
+    holes: 2,
+    seed: 3,
+  },
+  {
+    y: 0.084,
+    a: 0.6,
+    b: 0.41,
+    ox: 0.0,
+    cx: 0.62,
+    cz: 0.22,
+    tb: 0.024,
+    rr: 0.048,
+    holes: 3,
+    seed: 4,
+  },
+  {
+    y: 0.252,
+    a: 0.54,
+    b: 0.37,
+    ox: 0.03,
+    cx: 0.66,
+    cz: 0.23,
+    tb: 0.025,
+    rr: 0.05,
+    holes: 4,
+    seed: 5,
+  },
+  {
+    y: 0.42,
+    a: 0.46,
+    b: 0.32,
+    ox: 0.06,
+    cx: 0.7,
+    cz: 0.24,
+    tb: 0.026,
+    rr: 0.052,
+    holes: 5,
+    seed: 6,
+  },
 ]
 /** Local x beyond which the stack is cut open to show the lumen (a modest end reveal). */
 export const GOLGI_CUT_X = 0.36
@@ -516,7 +633,8 @@ const golgiHz = (c: Cis, x: number, z: number) =>
   2 * c.cz * z -
   0.021 * 3.2 * Math.sin(4.2 * x + c.seed * 1.1) * Math.sin(3.2 * z + c.seed * 0.7) -
   0.009 * 2.2 * Math.cos(2.5 * x - 2.2 * z + c.seed)
-const golgiB = (c: Cis, X: number) => c.b * (1 + 0.11 * Math.sin((3.1 * X) / c.a + c.seed * 1.7)) * (1 - (0.11 * X) / c.a)
+const golgiB = (c: Cis, X: number) =>
+  c.b * (1 + 0.11 * Math.sin((3.1 * X) / c.a + c.seed * 1.7)) * (1 - (0.11 * X) / c.a)
 
 /** Approximate signed planform distance (negative inside) of an organically scalloped superellipse. */
 function planform(c: Cis, x: number, z: number, tgn: boolean) {
@@ -527,7 +645,10 @@ function planform(c: Cis, x: number, z: number, tgn: boolean) {
   let k0 = Math.pow(Math.pow(ex, GN) + Math.pow(ez, GN), 1 / GN)
   const psi = Math.atan2(z / bx, X / c.a)
   const lobeAmp = tgn ? 0.075 : 0.044
-  k0 *= 1 + lobeAmp * Math.sin(5 * psi + c.seed * 1.3) + lobeAmp * 0.45 * Math.cos(3 * psi - c.seed * 0.9)
+  k0 *=
+    1 +
+    lobeAmp * Math.sin(5 * psi + c.seed * 1.3) +
+    lobeAmp * 0.45 * Math.cos(3 * psi - c.seed * 0.9)
   const gx = Math.pow(ex, GN - 1) / c.a
   const gz = Math.pow(ez, GN - 1) / bx
   const g = Math.sqrt(gx * gx + gz * gz) * Math.pow(Math.max(k0, 1e-3), 1 - GN)
@@ -566,7 +687,11 @@ function cisternaPrim(c: Cis, k: number, tgn: boolean): Prim {
   const zMax = c.b * 1.3 + c.rr * 1.25
   return {
     min: [c.ox - c.a - c.rr * 1.3 - 0.03, c.y - c.rr * 1.3 - 0.08, -zMax],
-    max: [c.ox + c.a + c.rr * 1.3 + 0.03, c.y + c.cx * (c.a + 0.12) ** 2 + c.cz * zMax * zMax + c.rr * 1.3 + 0.08, zMax],
+    max: [
+      c.ox + c.a + c.rr * 1.3 + 0.03,
+      c.y + c.cx * (c.a + 0.12) ** 2 + c.cz * zMax * zMax + c.rr * 1.3 + 0.08,
+      zMax,
+    ],
     f: (x, y, z) => {
       const d2 = planform(c, x, z, tgn)
       const hx = golgiHx(c, x, z)
@@ -574,7 +699,9 @@ function cisternaPrim(c: Cis, k: number, tgn: boolean): Prim {
       const dm = (y - golgiH(c, x, z)) / Math.sqrt(1 + hx * hx + hz * hz)
       const psi = Math.atan2(z / Math.max(0.1, c.b), (x - c.ox) / Math.max(0.1, c.a))
       // Pillowy, organically dilated rim swells naturally around the cisternal perimeter.
-      const rrLocal = c.rr * (1 + 0.14 * Math.sin(5 * psi + c.seed * 1.9) + 0.08 * Math.cos(3 * psi - c.seed * 1.3))
+      const rrLocal =
+        c.rr *
+        (1 + 0.14 * Math.sin(5 * psi + c.seed * 1.9) + 0.08 * Math.cos(3 * psi - c.seed * 1.3))
       const slab = Math.max(d2 + rc * 0.55, Math.abs(dm) - c.tb)
       const rim = Math.hypot(d2 + rc, dm) - rrLocal
       let d = smin(slab, rim, 0.026)
@@ -628,7 +755,10 @@ export function buildGolgi() {
     const c = GOLGI_CIS[4]
     for (const psi of [2.15, Math.PI, 4.15]) {
       const { p, out } = rimPoint(c, psi, 0.92)
-      const dir = out.clone().add(V(0, 0.32, 0)).normalize()
+      const dir = out
+        .clone()
+        .add(V(0, 0.32, 0))
+        .normalize()
       groups[4].push(...budPrims(p, dir, 0.022, 0.052, 0.052))
       budCenters.push(p.clone().addScaledVector(dir, 0.052 + 0.052 * 0.82))
     }
@@ -642,9 +772,17 @@ export function buildGolgi() {
     psis.forEach((psi, i) => {
       const { p, out } = rimPoint(c, psi, 0.9)
       const up = V(0, 1, 0)
-      const side = out.clone().cross(up).normalize().multiplyScalar(rv() > 0.5 ? 1 : -1)
+      const side = out
+        .clone()
+        .cross(up)
+        .normalize()
+        .multiplyScalar(rv() > 0.5 ? 1 : -1)
       const p1 = p.clone().addScaledVector(out, 0.085).addScaledVector(up, 0.026)
-      const p2 = p1.clone().addScaledVector(out, 0.065).addScaledVector(side, 0.045).addScaledVector(up, 0.03)
+      const p2 = p1
+        .clone()
+        .addScaledVector(out, 0.065)
+        .addScaledVector(side, 0.045)
+        .addScaledVector(up, 0.03)
       const curve = new THREE.CatmullRomCurve3([p.clone().addScaledVector(out, -0.025), p1, p2])
       groups[5].push(...curvePrims(curve, (t) => 0.03 - 0.004 * t, 0.028))
       tips.push(p2)
@@ -658,7 +796,10 @@ export function buildGolgi() {
       const a = tips[i]
       const b = tips[i + 1]
       if (a.distanceTo(b) > 0.36) continue
-      const m = a.clone().lerp(b, 0.5).add(V(0, 0.036, 0))
+      const m = a
+        .clone()
+        .lerp(b, 0.5)
+        .add(V(0, 0.036, 0))
       groups[5].push(...curvePrims(new THREE.CatmullRomCurve3([a, m, b]), () => 0.026, 0.028))
     }
   }
@@ -703,7 +844,13 @@ export function buildGolgi() {
  * creases). The cutaway wedge is clipped per pixel with the same meridian planes as the outer cut.
  * ===================================================================================== */
 
-export function mitoInnerMembrane(o: ShellOptions, kIn: number, seed: number, colors: { wall: string; crista: string }, voxel = 0.018) {
+export function mitoInnerMembrane(
+  o: ShellOptions,
+  kIn: number,
+  seed: number,
+  colors: { wall: string; crista: string },
+  voxel = 0.018
+) {
   const [sx, sy, sz] = o.scale
   const amp = o.amp ?? 0.06
   const freq = o.freq ?? 1.4
@@ -714,7 +861,10 @@ export function mitoInnerMembrane(o: ShellOptions, kIn: number, seed: number, co
     const qz = z / sz
     const e = Math.sqrt(qx * qx + qy * qy + qz * qz) + 1e-9
     nn.set(qx / e, qy / e, qz / e)
-    const r = (1 + amp * noise3(nn.x * freq, nn.y * freq, nn.z * freq, o.seed ?? 1)) * (o.shape ? o.shape(nn) : 1) * kIn
+    const r =
+      (1 + amp * noise3(nn.x * freq, nn.y * freq, nn.z * freq, o.seed ?? 1)) *
+      (o.shape ? o.shape(nn) : 1) *
+      kIn
     const gl = Math.sqrt((qx / sx) ** 2 + (qy / sy) ** 2 + (qz / sz) ** 2)
     return ((e - r) * e) / Math.max(gl, 1e-6)
   }
@@ -730,7 +880,16 @@ export function mitoInnerMembrane(o: ShellOptions, kIn: number, seed: number, co
     const psi = backPsi + (i % 2 === 0 ? -0.78 : 0.78) + (r() - 0.5) * 0.16
     const R = rxz * Math.sqrt(Math.max(0.08, 1 - (yi / halfL) ** 2))
     const depth = (i % 2 ? 0.56 : 0.66) + (r() - 0.5) * 0.06
-    return { yi, R, ux: Math.cos(psi), uz: Math.sin(psi), c: R * (1 - 2 * depth), tilt: (r() - 0.5) * 0.09, bow: (r() - 0.5) * 0.2, ph: r() * 6 }
+    return {
+      yi,
+      R,
+      ux: Math.cos(psi),
+      uz: Math.sin(psi),
+      c: R * (1 - 2 * depth),
+      tilt: (r() - 0.5) * 0.09,
+      bow: (r() - 0.5) * 0.2,
+      ph: r() * 6,
+    }
   })
   /** 1 at the rounded free crest of the nearest crista → 0 at its junction with the inner boundary wall. */
   let tipK = 0
@@ -807,11 +966,20 @@ export const ER_CUT = { a: 2.55, half: 0.36, fall: 0.34, y0: 0.1, y1: 0.85, bowl
 export function erCutY(a: number) {
   const d = Math.abs(Math.atan2(Math.sin(a - ER_CUT.a), Math.cos(a - ER_CUT.a)))
   const t = Math.min(1, d / ER_CUT.half)
-  return ER_CUT.y0 + ER_CUT.bowl * t * t + (ER_CUT.y1 - ER_CUT.y0) * smoothstep(ER_CUT.half, ER_CUT.half + ER_CUT.fall, d)
+  return (
+    ER_CUT.y0 +
+    ER_CUT.bowl * t * t +
+    (ER_CUT.y1 - ER_CUT.y0) * smoothstep(ER_CUT.half, ER_CUT.half + ER_CUT.fall, d)
+  )
 }
 
 /** ER membrane material: front faces = membrane, back faces = lumen, with the scooped reveal window. */
-export function erCutMaterial(color: string, lumen: string, center: V3, o: THREE.MeshPhysicalMaterialParameters = {}) {
+export function erCutMaterial(
+  color: string,
+  lumen: string,
+  center: V3,
+  o: THREE.MeshPhysicalMaterialParameters = {}
+) {
   const m = mat(color, { side: THREE.DoubleSide, ...o })
   const u = {
     uLumen: { value: new THREE.Color(lumen) },
@@ -823,11 +991,14 @@ export function erCutMaterial(color: string, lumen: string, center: V3, o: THREE
     Object.assign(sh.uniforms, u)
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vErW;")
-      .replace("#include <project_vertex>", "#include <project_vertex>\nvErW = (modelMatrix * vec4(transformed, 1.0)).xyz;")
+      .replace(
+        "#include <project_vertex>",
+        "#include <project_vertex>\nvErW = (modelMatrix * vec4(transformed, 1.0)).xyz;"
+      )
     sh.fragmentShader = sh.fragmentShader
       .replace(
         "#include <common>",
-        "#include <common>\nuniform vec3 uLumen;\nuniform vec3 uErC;\nuniform vec4 uCut;\nuniform vec2 uCutY;\nvarying vec3 vErW;",
+        "#include <common>\nuniform vec3 uLumen;\nuniform vec3 uErC;\nuniform vec4 uCut;\nuniform vec2 uCutY;\nvarying vec3 vErW;"
       )
       .replace(
         "#include <clipping_planes_fragment>",
@@ -839,9 +1010,12 @@ export function erCutMaterial(color: string, lumen: string, center: V3, o: THREE
   float t = min(1.0, d / uCut.y);
   float yc = uCutY.x + uCut.w * t * t + (uCutY.y - uCutY.x) * smoothstep(uCut.y, uCut.y + uCut.z, d);
   if (q.y > yc) discard;
-}`,
+}`
       )
-      .replace("#include <color_fragment>", "#include <color_fragment>\nif (!gl_FrontFacing) diffuseColor.rgb = uLumen;")
+      .replace(
+        "#include <color_fragment>",
+        "#include <color_fragment>\nif (!gl_FrontFacing) diffuseColor.rgb = uLumen;"
+      )
   }
   m.customProgramCacheKey = () => "er-cut-v1"
   return m
@@ -858,13 +1032,16 @@ export function nearFade<T extends THREE.Material>(m: T, near = 0.9, far = 2.2, 
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vNfW;")
-      .replace("#include <project_vertex>", "#include <project_vertex>\nvNfW = (modelMatrix * vec4(transformed, 1.0)).xyz;")
+      .replace(
+        "#include <project_vertex>",
+        "#include <project_vertex>\nvNfW = (modelMatrix * vec4(transformed, 1.0)).xyz;"
+      )
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vNfW;")
       .replace(
         "#include <color_fragment>",
         `#include <color_fragment>
-diffuseColor.a *= mix(${min.toFixed(3)}, 1.0, smoothstep(${near.toFixed(3)}, ${far.toFixed(3)}, distance(vNfW, cameraPosition)));`,
+diffuseColor.a *= mix(${min.toFixed(3)}, 1.0, smoothstep(${near.toFixed(3)}, ${far.toFixed(3)}, distance(vNfW, cameraPosition)));`
       )
   }
   m.customProgramCacheKey = () => `near-fade-${near}-${far}-${min}`
@@ -883,7 +1060,7 @@ export function serNetwork(
   k = 0.044,
   buds: { p: V3; r: number; neck: V3 }[] = [],
   tint?: { roots: V3[]; from: string; to: string; near: number; far: number },
-  junctions: { p: V3; r: number }[] = [],
+  junctions: { p: V3; r: number }[] = []
 ) {
   const prims: Prim[] = []
   paths.forEach((p, i) => {
@@ -897,8 +1074,8 @@ export function serNetwork(
           (1 + 0.12 * Math.sin(t * 8.5 + i * 2.1)) *
           (p.flare ? 1 + 0.26 * (1 - smoothstep(0, 0.24, t)) : 1) *
           (p.bulbous ? 1 + 0.22 * smoothstep(0.66, 1, t) : 1),
-        0.036,
-      ),
+        0.036
+      )
     )
   })
   for (const j of junctions) prims.push(spherePrim(j.p, j.r))
@@ -914,14 +1091,17 @@ export function serNetwork(
     k,
     color: tint
       ? (p, out) => {
-        let d = Infinity
-        for (const r of tint.roots) d = Math.min(d, p.distanceTo(r))
-        out.copy(cFrom).lerp(cTo, smoothstep(tint.near, tint.far, d))
-        // Subtle organic curvature/elevation shading so outer coral lobes glow softly above recessed undersides.
-        const lift = 1 + 0.055 * smoothstep(-0.35, 0.45, p.y) - 0.05 * (1 - smoothstep(2.15, 2.55, Math.hypot(p.x, p.z)))
-        cShade.copy(out).multiplyScalar(lift)
-        out.copy(cShade)
-      }
+          let d = Infinity
+          for (const r of tint.roots) d = Math.min(d, p.distanceTo(r))
+          out.copy(cFrom).lerp(cTo, smoothstep(tint.near, tint.far, d))
+          // Subtle organic curvature/elevation shading so outer coral lobes glow softly above recessed undersides.
+          const lift =
+            1 +
+            0.055 * smoothstep(-0.35, 0.45, p.y) -
+            0.05 * (1 - smoothstep(2.15, 2.55, Math.hypot(p.x, p.z)))
+          cShade.copy(out).multiplyScalar(lift)
+          out.copy(cShade)
+        }
       : undefined,
   })
   return applyTriplanarUVs(geo, 0.95)

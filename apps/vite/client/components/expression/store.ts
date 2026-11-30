@@ -201,7 +201,8 @@ export const actions = {
   },
   hover(id: string | null, instanceKey: string | null = null) {
     const inst = id ? instanceKey : null
-    if (state.hovered !== id || state.hoveredInstance !== inst) set({ hovered: id, hoveredInstance: inst })
+    if (state.hovered !== id || state.hoveredInstance !== inst)
+      set({ hovered: id, hoveredInstance: inst })
   },
   /** Explicit camera move toward the selected structure; unlocks guided follow until Reset or Follow toggle. */
   focusSelection() {
@@ -218,7 +219,7 @@ export const actions = {
 
 let running = false
 export function startEngine() {
-  if (running) return () => { }
+  if (running) return () => {}
   running = true
   let raf = 0
   let last = performance.now()
@@ -269,7 +270,7 @@ export function useXState<T>(sel: (s: XState) => T): T {
   return useSyncExternalStore(
     store.subscribe,
     () => sel(state),
-    () => sel(state),
+    () => sel(state)
   )
 }
 
@@ -277,7 +278,7 @@ export function useProgress<T>(sel: (p: number) => T): T {
   return useSyncExternalStore(
     store.subscribeProgress,
     () => sel(progress),
-    () => sel(progress),
+    () => sel(progress)
   )
 }
 

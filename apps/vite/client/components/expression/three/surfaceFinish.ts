@@ -10,7 +10,11 @@
 // Both octaves fade smoothly as their features approach pixel size (no aliasing, no LOD pops).
 // A single shared amplitude uniform (About → Surface finish) zeroes every channel without recompiling.
 import * as THREE from "three"
-import { getSurfaceFinishEnabled, getSurfaceFinishExaggerated, subscribeSurfaceFinishEnabled } from "./lookPreview"
+import {
+  getSurfaceFinishEnabled,
+  getSurfaceFinishExaggerated,
+  subscribeSurfaceFinishEnabled,
+} from "./lookPreview"
 
 export type SurfaceProfile = {
   /** Broad-octave frequency in cycles per local unit (fine octave = 3×). */
@@ -28,7 +32,8 @@ export type SurfaceProfile = {
  * 0 = Off, 1 = On, EXAGGERATE = review-only ×3 so the code path is unmistakable in preview.
  */
 export const EXAGGERATE = 3
-const level = () => (getSurfaceFinishEnabled() ? (getSurfaceFinishExaggerated() ? EXAGGERATE : 1) : 0)
+const level = () =>
+  getSurfaceFinishEnabled() ? (getSurfaceFinishExaggerated() ? EXAGGERATE : 1) : 0
 export const XP_FINISH_AMP = { value: level() }
 subscribeSurfaceFinishEnabled(() => {
   XP_FINISH_AMP.value = level()
@@ -135,7 +140,7 @@ export function applySurfaceFinish<T extends THREE.MeshPhysicalMaterial>(
      * parent space so the field continues across their joins instead of restarting per mesh.
      */
     offset?: [number, number, number]
-  } = {},
+  } = {}
 ): T {
   const ud = material.userData as { xpFinish?: boolean }
   if (ud.xpFinish) return material
@@ -173,14 +178,23 @@ export function applySurfaceFinish<T extends THREE.MeshPhysicalMaterial>(
       return
     }
     Object.assign(shader.uniforms, uniforms)
-    shader.vertexShader = insertAfter(insertAfter(v, "#include <common>", VERT_DECL), "#include <begin_vertex>", VERT_BODY)
+    shader.vertexShader = insertAfter(
+      insertAfter(v, "#include <common>", VERT_DECL),
+      "#include <begin_vertex>",
+      VERT_BODY
+    )
     let fs = insertAfter(f, "#include <common>", FRAG_DECL)
-    fs = after ? insertBefore(fs, colourAnchor, FRAG_SAMPLE) : insertAfter(fs, colourAnchor, FRAG_SAMPLE)
+    fs = after
+      ? insertBefore(fs, colourAnchor, FRAG_SAMPLE)
+      : insertAfter(fs, colourAnchor, FRAG_SAMPLE)
     fs = insertAfter(fs, "#include <roughnessmap_fragment>", FRAG_ROUGH)
     fs = insertAfter(fs, "#include <normal_fragment_maps>", FRAG_NORMAL)
     shader.fragmentShader = fs
     // Dev confirmation that the patch really ran (once per material compile).
-    if (DEV) console.info(`[EXPRESSION] surface finish patched into shader #${++compiled} (${material.name || material.type})`)
+    if (DEV)
+      console.info(
+        `[EXPRESSION] surface finish patched into shader #${++compiled} (${material.name || material.type})`
+      )
   }
   // Structural variant only (no animated values, no random ids).
   const key = `${prevKey}|${VERSION}${after ? ":lumen" : ""}`
@@ -194,9 +208,19 @@ export function applySurfaceFinish<T extends THREE.MeshPhysicalMaterial>(
  * unit gives shallow undulations; fine octave at 12 / unit, ¼ amplitude. Raised from the plan's
  * starting values (0.035 / 0.05 / 0.005), which read as no change in preview.
  */
-export const RIBOSOME_FINISH: SurfaceProfile = { frequency: 4, colourAmount: 0.07, roughnessAmount: 0.12, bumpHeight: 0.012 }
+export const RIBOSOME_FINISH: SurfaceProfile = {
+  frequency: 4,
+  colourAmount: 0.07,
+  roughnessAmount: 0.12,
+  bumpHeight: 0.012,
+}
 /** Interior wall behind the Reveal front: same field, slightly softer so the two layers don't compete. */
-export const RIBOSOME_INNER_FINISH: SurfaceProfile = { frequency: 4, colourAmount: 0.06, roughnessAmount: 0.1, bumpHeight: 0.01 }
+export const RIBOSOME_INNER_FINISH: SurfaceProfile = {
+  frequency: 4,
+  colourAmount: 0.06,
+  roughnessAmount: 0.1,
+  bumpHeight: 0.01,
+}
 
 /* ---------- Task 04: family rollout (relative to the accepted pilot) ---------- */
 
@@ -206,7 +230,12 @@ export const RIBOSOME_INNER_FINISH: SurfaceProfile = { frequency: 4, colourAmoun
  * broad cycles across a 3.5-unit ribosome). Bump strength is RELATIVE SLOPE: the height is scaled by
  * pilotFreq / frequency, so a broader field gets proportionally taller, equally gentle relief.
  */
-export function familyProfile(frequency: number, colour: number, roughness: number, bump: number): SurfaceProfile {
+export function familyProfile(
+  frequency: number,
+  colour: number,
+  roughness: number,
+  bump: number
+): SurfaceProfile {
   const P = RIBOSOME_FINISH
   return {
     frequency,
@@ -258,21 +287,41 @@ export function geoSize(geo: THREE.BufferGeometry) {
   return Math.max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z)
 }
 
-const auditRows: { name: string; size: number; freq: number; colour: number; rough: number; slope: number }[] = []
+const auditRows: {
+  name: string
+  size: number
+  freq: number
+  colour: number
+  rough: number
+  slope: number
+}[] = []
 let auditTimer: ReturnType<typeof setTimeout> | null = null
 /**
  * Uniform profile measured from the actual geometry (feature count per object = PILOT_CYCLES), with
  * a dev-console audit row so the per-element relative change can be checked.
  * `slope` = broad-octave bump slope (2π·h·f), identical for every element at bump = 1.
  */
-export function finishFor(name: string, geo: THREE.BufferGeometry | THREE.BufferGeometry[], bump = 1): SurfaceProfile {
+export function finishFor(
+  name: string,
+  geo: THREE.BufferGeometry | THREE.BufferGeometry[],
+  bump = 1
+): SurfaceProfile {
   const size = Array.isArray(geo) ? Math.max(...geo.map(geoSize)) : geoSize(geo)
   const p = sizedProfile(size, bump)
   if (DEV) {
-    auditRows.push({ name, size: +size.toFixed(2), freq: +p.frequency.toFixed(2), colour: p.colourAmount, rough: p.roughnessAmount, slope: +(2 * Math.PI * p.bumpHeight * p.frequency).toFixed(3) })
+    auditRows.push({
+      name,
+      size: +size.toFixed(2),
+      freq: +p.frequency.toFixed(2),
+      colour: p.colourAmount,
+      rough: p.roughnessAmount,
+      slope: +(2 * Math.PI * p.bumpHeight * p.frequency).toFixed(3),
+    })
     if (auditTimer) clearTimeout(auditTimer)
     auditTimer = setTimeout(() => {
-      console.info("[EXPRESSION] surface finish audit (same colour / roughness / slope = same relative change):")
+      console.info(
+        "[EXPRESSION] surface finish audit (same colour / roughness / slope = same relative change):"
+      )
       console.table(auditRows.splice(0))
     }, 0)
   }

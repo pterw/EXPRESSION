@@ -52,7 +52,16 @@ export interface BlobOptions {
 export const cavityShade = (dev: number, k: number) => Math.min(1.08, Math.max(0.42, 1 + dev * k))
 
 export function blobGeometry(o: BlobOptions = {}) {
-  const { detail = 4, scale = [1, 1, 1], amp = 0.12, freq = 1.6, seed = 1, shape, keep, cavity = 0 } = o
+  const {
+    detail = 4,
+    scale = [1, 1, 1],
+    amp = 0.12,
+    freq = 1.6,
+    seed = 1,
+    shape,
+    keep,
+    cavity = 0,
+  } = o
   let g: THREE.BufferGeometry = new THREE.IcosahedronGeometry(1, detail)
   g.deleteAttribute("normal")
   g.deleteAttribute("uv")
@@ -81,7 +90,9 @@ export function blobGeometry(o: BlobOptions = {}) {
       a.fromBufferAttribute(pos, ia)
       b.fromBufferAttribute(pos, ib)
       c.fromBufferAttribute(pos, ic)
-      a.add(b).add(c).multiplyScalar(1 / 3)
+      a.add(b)
+        .add(c)
+        .multiplyScalar(1 / 3)
       if (keep(a)) out.push(ia, ib, ic)
     }
     g.setIndex(out)
@@ -107,7 +118,13 @@ export interface ShellOptions {
 
 const _sn = new THREE.Vector3()
 /** Point on the shell surface at (θ, φ), radially scaled by k (k < 1 = inner leaflet). */
-export function shellPoint(o: ShellOptions, theta: number, phi: number, k: number, out: THREE.Vector3) {
+export function shellPoint(
+  o: ShellOptions,
+  theta: number,
+  phi: number,
+  k: number,
+  out: THREE.Vector3
+) {
   const { scale, amp = 0.06, freq = 1.4, seed = 1, shape } = o
   const sp = Math.sin(phi)
   _sn.set(Math.cos(theta) * sp, Math.cos(phi), Math.sin(theta) * sp)
@@ -224,7 +241,7 @@ export function pillowGeometry(
   profile: (u: number, v: number) => number,
   thickness: number,
   segU = 48,
-  segV = 16,
+  segV = 16
 ) {
   const P = new THREE.Vector3()
   const Pu = new THREE.Vector3()
@@ -275,7 +292,7 @@ export function sweep(
   radial = 8,
   capped = true,
   color?: (t: number, out: THREE.Color) => void,
-  growthDelay?: number,
+  growthDelay?: number
 ) {
   const L = Math.max(1e-4, curve.getLength())
   const r0 = radius(0)
@@ -286,7 +303,8 @@ export function sweep(
   const ts: number[] = []
   if (capped) for (let i = 0; i < CAP; i++) ts.push(c0 * (1 - Math.cos(((i / CAP) * Math.PI) / 2)))
   for (let i = 0; i <= segments; i++) ts.push(c0 + (1 - c0 - c1) * (i / segments))
-  if (capped) for (let i = CAP - 1; i >= 0; i--) ts.push(1 - c1 * (1 - Math.cos(((i / CAP) * Math.PI) / 2)))
+  if (capped)
+    for (let i = CAP - 1; i >= 0; i--) ts.push(1 - c1 * (1 - Math.cos(((i / CAP) * Math.PI) / 2)))
   const rad = (t: number) => {
     if (capped && t < c0) return r0 * Math.sqrt(Math.max(0, 1 - (1 - t / c0) ** 2))
     if (capped && t > 1 - c1) return r1 * Math.sqrt(Math.max(0, 1 - (1 - (1 - t) / c1) ** 2))
@@ -368,8 +386,22 @@ export function sweep(
 }
 
 /** Smooth tube through points with rounded, closed ends (never an open, hollow rim). */
-export function tube(points: THREE.Vector3[], radius: number, segments = 64, radial = 6, growthDelay?: number) {
-  return sweep(new THREE.CatmullRomCurve3(points), () => radius, segments, radial, true, undefined, growthDelay)
+export function tube(
+  points: THREE.Vector3[],
+  radius: number,
+  segments = 64,
+  radial = 6,
+  growthDelay?: number
+) {
+  return sweep(
+    new THREE.CatmullRomCurve3(points),
+    () => radius,
+    segments,
+    radial,
+    true,
+    undefined,
+    growthDelay
+  )
 }
 
 /* ---------- instancing helpers ---------- */
@@ -381,7 +413,12 @@ const _s = new THREE.Vector3()
 const IDQ = new THREE.Quaternion()
 
 /** Matrix for a unit cylinder (radius 1, height 1, y-axis) spanning a→b. */
-export function cylinderMatrix(a: THREE.Vector3, b: THREE.Vector3, radius: number, out: THREE.Matrix4) {
+export function cylinderMatrix(
+  a: THREE.Vector3,
+  b: THREE.Vector3,
+  radius: number,
+  out: THREE.Matrix4
+) {
   _d.subVectors(b, a)
   const len = _d.length()
   _mid.addVectors(a, b).multiplyScalar(0.5)
@@ -405,7 +442,10 @@ export function sphereMatrix(p: THREE.Vector3, s: number, out: THREE.Matrix4) {
  * a light sheen tinted with the base colour (white sheen washed out silhouettes).
  * Emissive is reserved for highlight cues. This is the BASELINE response; role presets below refine it.
  */
-export function mat(color: string, o: THREE.MeshPhysicalMaterialParameters = {}): THREE.MeshPhysicalMaterial {
+export function mat(
+  color: string,
+  o: THREE.MeshPhysicalMaterialParameters = {}
+): THREE.MeshPhysicalMaterial {
   return new THREE.MeshPhysicalMaterial({
     color,
     roughness: 0.5,
@@ -429,21 +469,47 @@ export function mat(color: string, o: THREE.MeshPhysicalMaterialParameters = {})
  */
 export type MaterialRole = "protein" | "membrane" | "nucleic" | "fibre" | "lipid"
 export const ROLE: Record<MaterialRole, THREE.MeshPhysicalMaterialParameters> = {
-  protein: { roughness: 0.64, clearcoat: 0.06, clearcoatRoughness: 0.5, sheen: 0.1, sheenRoughness: 0.75 },
-  membrane: { roughness: 0.5, clearcoat: 0.16, clearcoatRoughness: 0.34, sheen: 0.12, sheenRoughness: 0.6 },
-  nucleic: { roughness: 0.52, clearcoat: 0.08, clearcoatRoughness: 0.42, sheen: 0.06, sheenRoughness: 0.6 },
+  protein: {
+    roughness: 0.64,
+    clearcoat: 0.06,
+    clearcoatRoughness: 0.5,
+    sheen: 0.1,
+    sheenRoughness: 0.75,
+  },
+  membrane: {
+    roughness: 0.5,
+    clearcoat: 0.16,
+    clearcoatRoughness: 0.34,
+    sheen: 0.12,
+    sheenRoughness: 0.6,
+  },
+  nucleic: {
+    roughness: 0.52,
+    clearcoat: 0.08,
+    clearcoatRoughness: 0.42,
+    sheen: 0.06,
+    sheenRoughness: 0.6,
+  },
   fibre: { roughness: 0.72, clearcoat: 0, sheen: 0 },
   lipid: { roughness: 0.58, clearcoat: 0.04, clearcoatRoughness: 0.5, sheen: 0 },
 }
 
-export function roleParams(role: MaterialRole, color: string, o: THREE.MeshPhysicalMaterialParameters = {}) {
+export function roleParams(
+  role: MaterialRole,
+  color: string,
+  o: THREE.MeshPhysicalMaterialParameters = {}
+) {
   if (!RENDER_FLAGS.roleMaterials) return o
   const white = color.toLowerCase() === "#ffffff" && !!o.vertexColors && o.sheenColor === undefined
   return { ...ROLE[role], ...(white ? { sheen: 0 } : {}), ...o }
 }
 
 /** Role-differentiated material; with ?xp-mat=baseline it returns the baseline mat() for A/B. */
-export function roleMat(role: MaterialRole, color: string, o: THREE.MeshPhysicalMaterialParameters = {}) {
+export function roleMat(
+  role: MaterialRole,
+  color: string,
+  o: THREE.MeshPhysicalMaterialParameters = {}
+) {
   return mat(color, roleParams(role, color, o))
 }
 
@@ -451,14 +517,21 @@ export function roleMat(role: MaterialRole, color: string, o: THREE.MeshPhysical
  * Membrane-enclosed compartment material: front faces show the membrane, back faces (seen only
  * where a per-pixel cut opens the compartment) show the lumen in a deeper tone. Double-sided.
  */
-export function lumenMaterial(color: string, lumen: string, o: THREE.MeshPhysicalMaterialParameters = {}) {
+export function lumenMaterial(
+  color: string,
+  lumen: string,
+  o: THREE.MeshPhysicalMaterialParameters = {}
+) {
   const m = mat(color, { side: THREE.DoubleSide, ...o })
   const lc = new THREE.Color(lumen)
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uLumen = { value: lc }
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <common>", "#include <common>\nuniform vec3 uLumen;")
-      .replace("#include <color_fragment>", "#include <color_fragment>\nif (!gl_FrontFacing) diffuseColor.rgb = uLumen;")
+      .replace(
+        "#include <color_fragment>",
+        "#include <color_fragment>\nif (!gl_FrontFacing) diffuseColor.rgb = uLumen;"
+      )
   }
   m.customProgramCacheKey = () => "lumen-v1"
   return m
@@ -473,7 +546,7 @@ export function useHighlight(
   mats: THREE.MeshStandardMaterial[],
   amount = 0.42,
   base = 0,
-  instanceKey?: string | null,
+  instanceKey?: string | null
 ) {
   useFrame((_, dt) => {
     const s = store.get()
@@ -498,7 +571,12 @@ export function useHighlight(
 }
 
 /** Smoothly approach a target opacity (used by Reveal modes). */
-export function fadeMaterial(m: THREE.MeshStandardMaterial, target: number, dt: number, instant: boolean) {
+export function fadeMaterial(
+  m: THREE.MeshStandardMaterial,
+  target: number,
+  dt: number,
+  instant: boolean
+) {
   m.opacity = instant ? target : m.opacity + (target - m.opacity) * Math.min(1, dt * 7)
   m.depthWrite = m.opacity > 0.9
 }
@@ -508,7 +586,8 @@ type InstanceOf = (e: PickEvent) => string | null
 
 /** Pointer handlers: hover shows a tag, click selects (never navigates). Drags (>5px) are ignored. */
 export function hotspotHandlers(id: string, instanceOf?: InstanceOf | string | null) {
-  const inst = (e: PickEvent) => (typeof instanceOf === "function" ? instanceOf(e) : (instanceOf ?? null))
+  const inst = (e: PickEvent) =>
+    typeof instanceOf === "function" ? instanceOf(e) : (instanceOf ?? null)
   return {
     onPointerOver: (e: ThreeEvent<PointerEvent>) => {
       e.stopPropagation()
@@ -544,13 +623,14 @@ export function disposeResources(...roots: unknown[]) {
     if (!x || typeof x !== "object" || seen.has(x)) return
     seen.add(x)
     if ((x as THREE.BufferGeometry).isBufferGeometry) {
-      ; (x as THREE.BufferGeometry).dispose()
+      ;(x as THREE.BufferGeometry).dispose()
       return
     }
     if ((x as THREE.Material).isMaterial) {
       const m = x as THREE.Material
       for (const v of Object.values(m)) {
-        if (v && typeof v === "object" && (v as THREE.Texture).isTexture) (v as THREE.Texture).dispose()
+        if (v && typeof v === "object" && (v as THREE.Texture).isTexture)
+          (v as THREE.Texture).dispose()
       }
       m.dispose()
       return
@@ -570,7 +650,11 @@ export function disposeResources(...roots: unknown[]) {
 const _m4 = new THREE.Matrix4()
 const _lift = new THREE.Vector3()
 
-export function objectTarget(get: () => THREE.Object3D | null | undefined, radius: number, lift = radius): Target {
+export function objectTarget(
+  get: () => THREE.Object3D | null | undefined,
+  radius: number,
+  lift = radius
+): Target {
   return {
     focusRadius: radius,
     getWorldPosition: (out) => {
@@ -589,7 +673,11 @@ export function objectTarget(get: () => THREE.Object3D | null | undefined, radiu
   }
 }
 
-export function instancedTarget(get: () => THREE.InstancedMesh | null | undefined, index: number, radius: number): Target {
+export function instancedTarget(
+  get: () => THREE.InstancedMesh | null | undefined,
+  index: number,
+  radius: number
+): Target {
   const world = (out: THREE.Vector3) => {
     const m = get()
     if (!m || index >= m.count) return out.set(0, -999, 0)

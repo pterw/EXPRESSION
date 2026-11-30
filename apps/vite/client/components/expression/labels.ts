@@ -104,7 +104,11 @@ const resolvers = new Map<string, Resolver>()
 const representatives = new Map<string, string | null>()
 
 /** Registers how a structure type resolves instances; returns cleanup. */
-export function registerResolver(id: string, resolve: Resolver, representative: string | null = null) {
+export function registerResolver(
+  id: string,
+  resolve: Resolver,
+  representative: string | null = null
+) {
   resolvers.set(id, resolve)
   representatives.set(id, representative)
   return () => {

@@ -6,8 +6,28 @@ import { store, useXState } from "../store"
 import { clamp01, lerp } from "../timeline"
 import { EXPORT, exportHead, exportRelease, MESSAGE, setExportFinal } from "../message"
 import { PRESETS } from "../SceneDirector"
-import { blobGeometry, cylinderMatrix, disposeResources, hotspotHandlers, mergeAndDispose, noise3, rng, roleMat, smoothstep, sphereMatrix, tube, useHighlight } from "../three/helpers"
-import { capsulePrim, curvePrims, meshImplicit, smax, spherePrim, type Prim } from "../three/implicit"
+import {
+  blobGeometry,
+  cylinderMatrix,
+  disposeResources,
+  hotspotHandlers,
+  mergeAndDispose,
+  noise3,
+  rng,
+  roleMat,
+  smoothstep,
+  sphereMatrix,
+  tube,
+  useHighlight,
+} from "../three/helpers"
+import {
+  capsulePrim,
+  curvePrims,
+  meshImplicit,
+  smax,
+  spherePrim,
+  type Prim,
+} from "../three/implicit"
 import { MOLECULAR_COLORS as C } from "../three/visuals"
 import { applySurfaceFinish, finishFor } from "../three/surfaceFinish"
 import { applySoftScatter, SCATTER } from "../three/softScatter"
@@ -30,7 +50,13 @@ const RELEASE_AFTER = EXPORT.RELEASE_AFTER // arc length past the pore centre wh
 
 type Path = { curve: THREE.CatmullRomCurve3; L: number }
 /** Bead pose on the path; a gentle lateral wobble away from the channel (a = ambient time, 0 = rest). */
-function boundPoseOn(g: Path & { sPore: number }, i: number, sArc: number, a: number, out: THREE.Vector3) {
+function boundPoseOn(
+  g: Path & { sPore: number },
+  i: number,
+  sArc: number,
+  a: number,
+  out: THREE.Vector3
+) {
   g.curve.getPointAt(clamp01(sArc / g.L), out)
   const away = clamp01((Math.abs(sArc - g.sPore) - 1) / 1.5)
   out.x += Math.sin(i * 0.8 + a * 1.2) * 0.06 * away
@@ -71,7 +97,7 @@ function adaptorPoseOn(
   dRec: number,
   a: number,
   outPos: THREE.Vector3,
-  outRad: THREE.Vector3,
+  outRad: THREE.Vector3
 ) {
   const bi = CARRIERS[k]
   const dAd = clamp01((dRec - 0.16) / 0.84)
@@ -98,7 +124,7 @@ function carrierPoseOn(
   d: number,
   a: number,
   out: THREE.Vector3,
-  outRad?: THREE.Vector3,
+  outRad?: THREE.Vector3
 ) {
   const bi = CARRIERS[k]
   const sArc = d <= 0 ? head - bi * BSP : g.sPore + RELEASE_AFTER + 0.15 * k
@@ -131,7 +157,8 @@ function buildExportAdaptor() {
     max: [sx * 1.25, sy * 1.25, sz * 1.25],
     f: (x, y, z) => {
       const L = Math.hypot(x / sx, y / sy, z / sz)
-      const n = L > 1e-6 ? noise3((x / sx / L) * 2.4, (y / sy / L) * 2.4, (z / sz / L) * 2.4, 47) : 0
+      const n =
+        L > 1e-6 ? noise3((x / sx / L) * 2.4, (y / sy / L) * 2.4, (z / sz / L) * 2.4, 47) : 0
       let d = (L - (1 + 0.08 * n)) * ms
       const dRna = Math.hypot(x + 0.21, y, z) - 0.118
       d = smax(d, -dRna, 0.035)
@@ -173,11 +200,14 @@ function radialFade<T extends THREE.Material>(material: T, mode: "lathe" | "cap"
       .replace("#include <common>", "#include <common>\nvarying float vEnvFadeR;")
       .replace(
         "#include <begin_vertex>",
-        `#include <begin_vertex>\nvEnvFadeR = ${mode === "lathe" ? "length(position.xz)" : "abs(position.x)"};`,
+        `#include <begin_vertex>\nvEnvFadeR = ${mode === "lathe" ? "length(position.xz)" : "abs(position.x)"};`
       )
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <common>", "#include <common>\nvarying float vEnvFadeR;")
-      .replace("#include <color_fragment>", `#include <color_fragment>\ndiffuseColor.a *= 1.0 - smoothstep(${r0}, ${r1}, vEnvFadeR);`)
+      .replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>\ndiffuseColor.a *= 1.0 - smoothstep(${r0}, ${r1}, vEnvFadeR);`
+      )
   }
   material.customProgramCacheKey = () => `env-fade-${mode}-band-v4`
   return material
@@ -286,7 +316,11 @@ export function lipidMatrices(mid: THREE.Vector2[], angles: number[]) {
     const nx = -tan.y
     const ny = tan.x
     for (const sg of [1, -1]) {
-      const head = new THREE.Vector3(M.x + nx * sg * (BIL - HEAD_R), M.y + ny * sg * (BIL - HEAD_R), 0)
+      const head = new THREE.Vector3(
+        M.x + nx * sg * (BIL - HEAD_R),
+        M.y + ny * sg * (BIL - HEAD_R),
+        0
+      )
       const inward = new THREE.Vector3(-nx * sg, -ny * sg, 0)
       const q = new THREE.Quaternion().setFromUnitVectors(UP, inward)
       const hq = new THREE.Quaternion().setFromUnitVectors(UP, inward.clone().negate())
@@ -372,7 +406,13 @@ function buildNpcScaffold() {
 
     // Nuclear basket strut: fused directly into both the nuclear ring lobe and the distal basket ring.
     const baskCurve = new THREE.CatmullRomCurve3(baskBase.map((p) => rotY(p, aK)))
-    prims.push(...curvePrims(baskCurve, (t) => 0.042 + 0.028 * (1 - smoothstep(0, 0.16, t)) + 0.018 * smoothstep(0.84, 1, t), 0.08))
+    prims.push(
+      ...curvePrims(
+        baskCurve,
+        (t) => 0.042 + 0.028 * (1 - smoothstep(0, 0.16, t)) + 0.018 * smoothstep(0.84, 1, t),
+        0.08
+      )
+    )
   }
   // Distal basket ring (r = 0.80, y = -1.9): inner radius 0.752 matches channel clearance for mRNA + adaptors + receptors.
   const DISTAL_SEGS = 24
@@ -384,8 +424,8 @@ function buildNpcScaffold() {
         new THREE.Vector3(Math.cos(a0) * 0.8, -1.9, Math.sin(a0) * 0.8),
         new THREE.Vector3(Math.cos(a1) * 0.8, -1.9, Math.sin(a1) * 0.8),
         0.048,
-        0.048,
-      ),
+        0.048
+      )
     )
   }
   const cOuter = new THREE.Color(C.machineryAlt)
@@ -456,9 +496,15 @@ export function ExportScene() {
     const path = { curve, L, sPore }
     const headF = sPore + exportHead(1)
     const pts: { v: THREE.Vector3; r: number }[] = []
-    for (let i = 0; i < NB; i++) pts.push({ v: boundPoseOn(path, i, headF - i * BSP, 0, new THREE.Vector3()), r: 0.12 })
+    for (let i = 0; i < NB; i++)
+      pts.push({ v: boundPoseOn(path, i, headF - i * BSP, 0, new THREE.Vector3()), r: 0.12 })
     pts.push({ v: curve.getPointAt(clamp01((headF + EXPORT.CAP_LEAD) / L)), r: 0.16 })
-    CARRIERS.forEach((_, k) => pts.push({ v: carrierPoseOn(path, k, headF, exportRelease(1, k), 0, new THREE.Vector3()), r: 0.27 }))
+    CARRIERS.forEach((_, k) =>
+      pts.push({
+        v: carrierPoseOn(path, k, headF, exportRelease(1, k), 0, new THREE.Vector3()),
+        r: 0.27,
+      })
+    )
     const ext = { r0: Infinity, r1: -Infinity, u0: Infinity, u1: -Infinity, f: 0 }
     for (const { v, r: pr } of pts) {
       const a = v.dot(right)
@@ -474,8 +520,12 @@ export function ExportScene() {
       .addScaledVector(up, (ext.u0 + ext.u1) / 2)
       .addScaledVector(fwd, ext.f)
     // 15% margin covers perspective (parts of the strand sit nearer the camera than the target plane).
-    const kFit = Math.max((ext.r1 - ext.r0) / 2 / pre.half[0], (ext.u1 - ext.u0) / 2 / pre.half[1]) * 1.15
-    const finalShot = { target: [centre.x, centre.y, centre.z] as [number, number, number], k: THREE.MathUtils.clamp(kFit, 0.8, 1.6) }
+    const kFit =
+      Math.max((ext.r1 - ext.r0) / 2 / pre.half[0], (ext.u1 - ext.u0) / 2 / pre.half[1]) * 1.15
+    const finalShot = {
+      target: [centre.x, centre.y, centre.z] as [number, number, number],
+      k: THREE.MathUtils.clamp(kFit, 0.8, 1.6),
+    }
 
     const midParts = envelopeMidParts()
     const walls = envelopeWalls(midParts.full)
@@ -516,7 +566,10 @@ export function ExportScene() {
     const envLower = envLayer(lowerIx)
     // Cutaway end-caps built from the exact shared wall polylines so there is zero seam or kink at FADE_R0.
     const capSlice = (i0: number, i1: number) =>
-      new THREE.ShapeGeometry(new THREE.Shape([...walls.ext.slice(i0, i1 + 1), ...walls.lum.slice(i0, i1 + 1).reverse()]), 1)
+      new THREE.ShapeGeometry(
+        new THREE.Shape([...walls.ext.slice(i0, i1 + 1), ...walls.lum.slice(i0, i1 + 1).reverse()]),
+        1
+      )
     const capCore = capSlice(s0, s1)
     const capCoreBack = flipCapWinding(capCore)
     const capBand = mergeAndDispose([capSlice(0, s0), capSlice(s1, nMid - 1)])
@@ -535,11 +588,15 @@ export function ExportScene() {
         const y1 = -0.2 + r() * 0.32
         const pts = [
           new THREE.Vector3(Math.cos(a0) * 0.78, y0, Math.sin(a0) * 0.78),
-          new THREE.Vector3((r() - 0.5) * 0.44, (y0 + y1) / 2 + (r() - 0.5) * 0.16, (r() - 0.5) * 0.44),
+          new THREE.Vector3(
+            (r() - 0.5) * 0.44,
+            (y0 + y1) / 2 + (r() - 0.5) * 0.16,
+            (r() - 0.5) * 0.44
+          ),
           new THREE.Vector3(Math.cos(a1) * 0.78, y1, Math.sin(a1) * 0.78),
         ]
         return tube(pts, 0.014, 18, 5)
-      }),
+      })
     )
 
     return {
@@ -557,7 +614,14 @@ export function ExportScene() {
       capBandBack,
       fg,
       // 5′ cap: a smooth dome leading the message (flattened where it meets the RNA).
-      capDome: blobGeometry({ detail: 5, scale: [0.13, 0.14, 0.14], amp: 0.04, freq: 2, seed: 44, shape: (n) => (n.x < 0 ? 1 - 0.45 * -n.x : 1) }),
+      capDome: blobGeometry({
+        detail: 5,
+        scale: [0.13, 0.14, 0.14],
+        amp: 0.04,
+        freq: 2,
+        seed: 44,
+        shape: (n) => (n.x < 0 ? 1 - 0.45 * -n.x : 1),
+      }),
       npcScaffold: buildNpcScaffold(),
       bead: new THREE.SphereGeometry(1, 22, 16),
       link: new THREE.CylinderGeometry(1, 1, 1, 10, 1),
@@ -573,36 +637,74 @@ export function ExportScene() {
       // Opaque core of the envelope (r <= FADE_R0, geometrically split — no discard, clean GTAO G-buffer).
       // True outward-facing manifold normals allow FrontSide, eliminating transparent bilayer self-overdraw.
       membraneCore: applySoftScatter(
-        applySurfaceFinish(roleMat("membrane", C.nucleus, { roughness: 0.55, side: THREE.FrontSide }), finishFor("export: nuclear envelope", g.envelope), {
-          name: "export-envelope-core",
-        }),
-        SCATTER,
+        applySurfaceFinish(
+          roleMat("membrane", C.nucleus, { roughness: 0.55, side: THREE.FrontSide }),
+          finishFor("export: nuclear envelope", g.envelope),
+          {
+            name: "export-envelope-core",
+          }
+        ),
+        SCATTER
       ),
       membrane: applySoftScatter(
-        applySurfaceFinish(radialFade(roleMat("membrane", C.nucleus, { roughness: 0.55, side: THREE.FrontSide }), "lathe"), finishFor("export: nuclear envelope", g.envelope), {
-          name: "export-envelope",
-        }),
-        SCATTER,
+        applySurfaceFinish(
+          radialFade(
+            roleMat("membrane", C.nucleus, { roughness: 0.55, side: THREE.FrontSide }),
+            "lathe"
+          ),
+          finishFor("export: nuclear envelope", g.envelope),
+          {
+            name: "export-envelope",
+          }
+        ),
+        SCATTER
       ),
       // Cut face: a plain deeper membrane tone (core opaque, outer band faded; FrontSide outward into cutaway).
       cutCore: roleMat("lipid", "#56788A", { roughness: 0.75, side: THREE.FrontSide }),
-      cut: radialFade(roleMat("lipid", "#56788A", { roughness: 0.75, side: THREE.FrontSide }), "cap"),
+      cut: radialFade(
+        roleMat("lipid", "#56788A", { roughness: 0.75, side: THREE.FrontSide }),
+        "cap"
+      ),
       ring: applySoftScatter(
         applySurfaceFinish(
-          roleMat("protein", "#ffffff", { roughness: 0.6, vertexColors: true, emissive: C.machineryAlt, sheenColor: new THREE.Color(C.machineryAlt) }),
+          roleMat("protein", "#ffffff", {
+            roughness: 0.6,
+            vertexColors: true,
+            emissive: C.machineryAlt,
+            sheenColor: new THREE.Color(C.machineryAlt),
+          }),
           finishFor("export: NPC scaffold", g.npcScaffold),
-          { name: "export-pore-ring" },
+          { name: "export-pore-ring" }
         ),
-        SCATTER,
+        SCATTER
       ),
-      fg: roleMat("fibre", C.machinery, { roughness: 0.7, transparent: true, opacity: 0.45, depthWrite: false }),
+      fg: roleMat("fibre", C.machinery, {
+        roughness: 0.7,
+        transparent: true,
+        opacity: 0.45,
+        depthWrite: false,
+      }),
       rna: roleMat("nucleic", C.rna, { roughness: 0.44, emissiveIntensity: 0.06 }),
       tail: roleMat("nucleic", MESSAGE.colors.tail, { roughness: 0.46, emissiveIntensity: 0.04 }),
       capM: roleMat("nucleic", MESSAGE.colors.cap, { roughness: 0.42 }),
-      adaptor: applySoftScatter(applySurfaceFinish(roleMat("protein", MESSAGE.colors.adaptor, { roughness: 0.6 }), finishFor("export: export adaptor", g.adaptor), { name: "export-adaptor" }), SCATTER),
-      carrier: applySoftScatter(applySurfaceFinish(roleMat("protein", C.receptor, { roughness: 0.56 }), finishFor("export: export receptor", g.carrier), { name: "export-receptor" }), SCATTER),
+      adaptor: applySoftScatter(
+        applySurfaceFinish(
+          roleMat("protein", MESSAGE.colors.adaptor, { roughness: 0.6 }),
+          finishFor("export: export adaptor", g.adaptor),
+          { name: "export-adaptor" }
+        ),
+        SCATTER
+      ),
+      carrier: applySoftScatter(
+        applySurfaceFinish(
+          roleMat("protein", C.receptor, { roughness: 0.56 }),
+          finishFor("export: export receptor", g.carrier),
+          { name: "export-receptor" }
+        ),
+        SCATTER
+      ),
     }),
-    [g],
+    [g]
   )
   useEffect(() => () => disposeResources(g), [g])
   useEffect(() => () => disposeResources(m), [m])
@@ -640,7 +742,7 @@ export function ExportScene() {
       M: new THREE.Matrix4(),
       positions: Array.from({ length: NB }, () => new THREE.Vector3()),
     }),
-    [],
+    []
   )
 
   useFrame((state) => {
@@ -664,7 +766,8 @@ export function ExportScene() {
     // Shared transport model: travel completes at p = 0.8, leaving the free message in clear view
     // before the chapter fade. Captions and guided camera read the same head position.
     const head = g.sPore + exportHead(p)
-    const boundPose = (i: number, sArc: number, a: number, out: THREE.Vector3) => boundPoseOn(g, i, sArc, a, out)
+    const boundPose = (i: number, sArc: number, a: number, out: THREE.Vector3) =>
+      boundPoseOn(g, i, sArc, a, out)
 
     // mRNP: the 5′ cap leads; the strand narrows to single file inside the channel.
     for (let i = 0; i < NB; i++) {
@@ -689,7 +792,9 @@ export function ExportScene() {
       for (let i = 0; i < NB - 1; i++) {
         const on = positions[i].y > -40 && positions[i + 1].y > -40
         const tailSeg = i >= NB - TAIL - 1
-        const mx = on ? cylinderMatrix(positions[i], positions[i + 1], tailSeg ? 0.03 : 0.035, M) : M.makeScale(0, 0, 0)
+        const mx = on
+          ? cylinderMatrix(positions[i], positions[i + 1], tailSeg ? 0.03 : 0.035, M)
+          : M.makeScale(0, 0, 0)
         if (tailSeg) tk.setMatrixAt(i - (NB - TAIL - 1), mx)
         else lk.setMatrixAt(i, mx)
       }
@@ -769,8 +874,20 @@ export function ExportScene() {
   return (
     <group visible={visible}>
       {/* Slightly warmer cytoplasmic side, cooler nuclear side — positioned outside the filament ring so no single filament blows out. */}
-      <pointLight color="#ffcf8a" intensity={1.5} distance={7.5} decay={2} position={[1.5, 2.9, 2.6]} />
-      <pointLight color="#9cc7e0" intensity={1.1} distance={6.5} decay={2} position={[-0.6, -2.0, 1.8]} />
+      <pointLight
+        color="#ffcf8a"
+        intensity={1.5}
+        distance={7.5}
+        decay={2}
+        position={[1.5, 2.9, 2.6]}
+      />
+      <pointLight
+        color="#9cc7e0"
+        intensity={1.1}
+        distance={6.5}
+        decay={2}
+        position={[-0.6, -2.0, 1.8]}
+      />
 
       {/* Nuclear envelope: two bilayers joined in one continuous lip around the pore; cut faces show the cross-section */}
       <group {...h("ex.envelope")}>
@@ -780,7 +897,12 @@ export function ExportScene() {
         <mesh geometry={g.capCore} material={m.cutCore} rotation={[0, capAngle0, 0]} />
         <mesh geometry={g.capCoreBack} material={m.cutCore} rotation={[0, capAngle1, 0]} />
         <mesh geometry={g.capBand} material={m.cut} rotation={[0, capAngle0, 0]} renderOrder={2} />
-        <mesh geometry={g.capBandBack} material={m.cut} rotation={[0, capAngle1, 0]} renderOrder={2} />
+        <mesh
+          geometry={g.capBandBack}
+          material={m.cut}
+          rotation={[0, capAngle1, 0]}
+          renderOrder={2}
+        />
       </group>
 
       {/* Nuclear pore complex: one unified SDF-melded eightfold scaffold, filaments, basket, distal ring + FG mesh */}
@@ -829,10 +951,30 @@ export function ExportScene() {
 
       <object3D ref={anchorRef("ex.envelope")} position={[-2.6, 0.05, -1.45]} />
       <object3D ref={anchorRef("ex.pore")} position={[-0.8, 0.8, -0.75]} />
-      <object3D ref={(o: THREE.Object3D | null) => { rnaAnchor.current = o; anchorRef("ex.mrna")(o) }} />
-      <object3D ref={(o: THREE.Object3D | null) => { adAnchor.current = o; anchorRef("ex.adaptor")(o) }} />
-      <object3D ref={(o: THREE.Object3D | null) => { recAnchor.current = o; anchorRef("ex.receptor")(o) }} />
-      <object3D ref={(o: THREE.Object3D | null) => { capAnchor.current = o; anchorRef("ex.cap")(o) }} />
+      <object3D
+        ref={(o: THREE.Object3D | null) => {
+          rnaAnchor.current = o
+          anchorRef("ex.mrna")(o)
+        }}
+      />
+      <object3D
+        ref={(o: THREE.Object3D | null) => {
+          adAnchor.current = o
+          anchorRef("ex.adaptor")(o)
+        }}
+      />
+      <object3D
+        ref={(o: THREE.Object3D | null) => {
+          recAnchor.current = o
+          anchorRef("ex.receptor")(o)
+        }}
+      />
+      <object3D
+        ref={(o: THREE.Object3D | null) => {
+          capAnchor.current = o
+          anchorRef("ex.cap")(o)
+        }}
+      />
     </group>
   )
 }

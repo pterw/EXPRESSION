@@ -55,6 +55,7 @@ export function LabelProjector() {
   const lastSize = useRef({ w: 0, h: 0 })
   const reserve = useRef({ top: 76, bottom: 60, frame: 0 })
 
+  // eslint-disable-next-line complexity -- per-frame label layout; move each placement step into a helper before adding one
   useFrame(({ camera, size }) => {
     const s = store.get()
     const r = reserve.current
@@ -156,7 +157,11 @@ export function LabelProjector() {
             b[1] = y - heights[i] - 6
             b[2] = x + widths[i] / 2 + 6
             b[3] = y + 2
-            const inside = b[0] >= SIDE && b[2] <= size.width - SIDE && b[1] >= r.top && b[3] <= size.height - r.bottom
+            const inside =
+              b[0] >= SIDE &&
+              b[2] <= size.width - SIDE &&
+              b[1] >= r.top &&
+              b[3] <= size.height - r.bottom
             const hit = boxes.some((o) => rectsOverlap(b, o))
             if (inside && !hit) {
               boxes.push(b)

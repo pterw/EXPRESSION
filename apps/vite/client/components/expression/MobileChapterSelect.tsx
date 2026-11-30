@@ -5,7 +5,10 @@ export function MobileChapterSelect() {
   const chapter = useXState((s) => s.chapter)
   return (
     <div className="xp-mobile-select flex-col gap-ds-xs">
-      <label htmlFor="xp-chapter" className="font-label text-label font-medium text-muted-foreground">
+      <label
+        htmlFor="xp-chapter"
+        className="font-label text-label font-medium text-muted-foreground"
+      >
         Chapter
       </label>
       <select

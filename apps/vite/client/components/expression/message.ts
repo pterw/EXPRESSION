@@ -16,7 +16,13 @@ export const MESSAGE = {
     { id: "exon2" as RegionId, kind: "exon" as const, units: 12 },
   ],
   tailUnits: 8,
-  colors: { cap: "#E8F0EC", tail: "#F1C88A", adaptor: "#B98A9C", pap: "#9C9AC0", capping: "#A3A1C4" },
+  colors: {
+    cap: "#E8F0EC",
+    tail: "#F1C88A",
+    adaptor: "#B98A9C",
+    pap: "#9C9AC0",
+    capping: "#A3A1C4",
+  },
 }
 export const PRE_UNITS = MESSAGE.regions.reduce((s, r) => s + r.units, 0)
 
@@ -71,7 +77,19 @@ export interface TxPhase {
 export function txPhase(p: number): TxPhase {
   const close = ease(seg(p, 0.83, 0.88))
   const id: TxPhaseId =
-    p < 0.11 ? "assemble" : p < 0.16 ? "open" : p >= TX.CAP[0] && p < TX.CAP[1] ? "cap" : p < TX.CLEAVE ? "elongate" : p < 0.78 ? "release" : p < TX.HOLD ? "terminate" : "hold"
+    p < 0.11
+      ? "assemble"
+      : p < 0.16
+        ? "open"
+        : p >= TX.CAP[0] && p < TX.CAP[1]
+          ? "cap"
+          : p < TX.CLEAVE
+            ? "elongate"
+            : p < 0.78
+              ? "release"
+              : p < TX.HOLD
+                ? "terminate"
+                : "hold"
   return {
     id,
     open: ease(seg(p, TX.ASSEMBLE_END - 0.01, TX.START + 0.02)) * (1 - close),
@@ -87,7 +105,16 @@ export function txPhase(p: number): TxPhase {
 }
 
 /* ---------- RNA processing (30 s) ---------- */
-export type PrPhaseId = "intact" | "recognition" | "activation" | "reaction1" | "reaction2" | "departure" | "polyA" | "recruitment" | "mature"
+export type PrPhaseId =
+  | "intact"
+  | "recognition"
+  | "activation"
+  | "reaction1"
+  | "reaction2"
+  | "departure"
+  | "polyA"
+  | "recruitment"
+  | "mature"
 export const PR = {
   RECOGNITION: 0.08,
   ACTIVATION: 0.22,
@@ -139,7 +166,23 @@ export interface PrPhase {
 const TAIL_STEP = 0.0095
 export function processingPhase(p: number): PrPhase {
   const id: PrPhaseId =
-    p < PR.RECOGNITION ? "intact" : p < PR.ACTIVATION ? "recognition" : p < PR.REACTION1 ? "activation" : p < PR.REACTION2 ? "reaction1" : p < PR.DEPARTURE ? "reaction2" : p < PR.POLYA ? "departure" : p < PR.RECRUIT ? "polyA" : p < PR.MATURE ? "recruitment" : "mature"
+    p < PR.RECOGNITION
+      ? "intact"
+      : p < PR.ACTIVATION
+        ? "recognition"
+        : p < PR.REACTION1
+          ? "activation"
+          : p < PR.REACTION2
+            ? "reaction1"
+            : p < PR.DEPARTURE
+              ? "reaction2"
+              : p < PR.POLYA
+                ? "departure"
+                : p < PR.RECRUIT
+                  ? "polyA"
+                  : p < PR.MATURE
+                    ? "recruitment"
+                    : "mature"
   const swing = ease(seg(p, 0.33, 0.43))
   const join = ease(seg(p, 0.46, 0.55))
   return {
@@ -203,7 +246,11 @@ export const exportTravel = (p: number) => ease(seg(p, EXPORT.TRAVEL[0], EXPORT.
 export const exportHead = (p: number) => lerp(EXPORT.HEAD_START, EXPORT.HEAD_END, exportTravel(p))
 /** Receptor k: 0 = bound to its bead, 1 = fully let go (derived from where its bead is on the path). */
 export const exportRelease = (p: number, k: number) =>
-  easeOut(clamp01((exportHead(p) - EXPORT.CARRIERS[k] * EXPORT.BSP - EXPORT.RELEASE_AFTER) / EXPORT.RELEASE_SPAN))
+  easeOut(
+    clamp01(
+      (exportHead(p) - EXPORT.CARRIERS[k] * EXPORT.BSP - EXPORT.RELEASE_AFTER) / EXPORT.RELEASE_SPAN
+    )
+  )
 /** Leading-bead positions at which each physical event happens. */
 const lastCarrier = EXPORT.CARRIERS[EXPORT.CARRIERS.length - 1]
 export const EX_EVENT_HEAD = {
@@ -216,14 +263,22 @@ export const EX_EVENT_HEAD = {
   /** Every receptor is off and the 3′ tail end has cleared the pore. */
   free: Math.max(
     EXPORT.RELEASE_AFTER + EXPORT.RELEASE_SPAN + lastCarrier * EXPORT.BSP,
-    EXPORT.CYTO_FACE + EXPORT.TAIL_CLEAR + (EXPORT.NB - 1) * EXPORT.BSP,
+    EXPORT.CYTO_FACE + EXPORT.TAIL_CLEAR + (EXPORT.NB - 1) * EXPORT.BSP
   ),
 }
 export type ExPhaseId = "basket" | "channel" | "emerge" | "release" | "free"
 export const exportPhaseId = (p: number): ExPhaseId => {
   const h = exportHead(p)
   const e = EX_EVENT_HEAD
-  return h < e.enter ? "basket" : h < e.emerge ? "channel" : h < e.release ? "emerge" : h < e.free ? "release" : "free"
+  return h < e.enter
+    ? "basket"
+    : h < e.emerge
+      ? "channel"
+      : h < e.release
+        ? "emerge"
+        : h < e.free
+          ? "release"
+          : "free"
 }
 /** Progress at which an export event happens (exact inverse of the monotone transport; cached). */
 const _exEventP: Partial<Record<keyof typeof EX_EVENT_HEAD, number>> = {}
@@ -266,11 +321,19 @@ export interface Shot {
   k: number
 }
 const mix = (a: Shot, b: Shot, t: number): Shot => ({
-  target: [lerp(a.target[0], b.target[0], t), lerp(a.target[1], b.target[1], t), lerp(a.target[2], b.target[2], t)],
+  target: [
+    lerp(a.target[0], b.target[0], t),
+    lerp(a.target[1], b.target[1], t),
+    lerp(a.target[2], b.target[2], t),
+  ],
   k: lerp(a.k, b.k, t),
 })
 /** A few deliberate, slow moves per chapter, sampled by p (used only during guided playback). */
-export function guidedShot(chapter: number, p: number, home: [number, number, number]): Shot | null {
+export function guidedShot(
+  chapter: number,
+  p: number,
+  home: [number, number, number]
+): Shot | null {
   const base: Shot = { target: home, k: 1 }
   switch (chapter) {
     case 0: {
@@ -278,7 +341,10 @@ export function guidedShot(chapter: number, p: number, home: [number, number, nu
       // Ease in from the overview, then follow the message's leading end while slowly closing in, and
       // hold on the ribosome it reaches.
       cellFollow(cellTravel(p), _follow)
-      const follow: Shot = { target: [_follow[0], _follow[1], _follow[2]], k: lerp(0.95, 0.34, ease(seg(p, 0.1, 0.74))) }
+      const follow: Shot = {
+        target: [_follow[0], _follow[1], _follow[2]],
+        k: lerp(0.95, 0.34, ease(seg(p, 0.1, 0.74))),
+      }
       return mix(base, follow, ease(seg(p, 0.02, 0.2)))
     }
     case 1: {
@@ -335,13 +401,29 @@ export function runPhaseAudit(): string[] {
   for (let i = 0; i <= 400; i++) {
     const p = i / 400
     const t = txPhase(p)
-    ;(["open", "elong", "capEnzyme", "cap", "release", "cont", "lift"] as const).forEach((k) => unit(`tx.${k}@${p}`, t[k]))
+    ;(["open", "elong", "capEnzyme", "cap", "release", "cont", "lift"] as const).forEach((k) =>
+      unit(`tx.${k}@${p}`, t[k])
+    )
     const r = processingPhase(p)
-    ;(["signals", "u1In", "u1Out", "u2", "body", "activate", "swing", "join", "depart", "pap"] as const).forEach((k) => unit(`pr.${k}@${p}`, r[k]))
+    ;(
+      [
+        "signals",
+        "u1In",
+        "u1Out",
+        "u2",
+        "body",
+        "activate",
+        "swing",
+        "join",
+        "depart",
+        "pap",
+      ] as const
+    ).forEach((k) => unit(`pr.${k}@${p}`, r[k]))
     for (let k = 0; k < 3; k++) unit(`pr.receptor${k}@${p}`, r.receptor(k))
     for (let j = 0; j < MESSAGE.tailUnits; j++) unit(`pr.tail${j}@${p}`, r.tail(j))
     unit(`ex.travel@${p}`, exportTravel(p))
-    for (let k = 0; k < EXPORT.CARRIERS.length; k++) unit(`ex.release${k}@${p}`, exportRelease(p, k))
+    for (let k = 0; k < EXPORT.CARRIERS.length; k++)
+      unit(`ex.release${k}@${p}`, exportRelease(p, k))
   }
   // Export captions follow the physical events, in order, and the message is free before the fade.
   const exOrder: ExPhaseId[] = ["basket", "channel", "emerge", "release", "free"]
@@ -351,21 +433,39 @@ export function runPhaseAudit(): string[] {
     const o = exOrder.indexOf(exportPhaseId(p))
     if (o < exLast) fails.push(`export phase goes backwards at ${p}`)
     exLast = Math.max(exLast, o)
-    if (exportPhaseId(p) === "free" && EXPORT.CARRIERS.some((_, k) => exportRelease(p, k) < 1 - 1e-6)) fails.push(`export 'free' while a receptor is bound at ${p}`)
-    if (exportPhaseId(p) === "channel" && exportHead(p) + EXPORT.CAP_LEAD < EXPORT.NUC_FACE) fails.push(`export 'channel' before the cap enters at ${p}`)
+    if (
+      exportPhaseId(p) === "free" &&
+      EXPORT.CARRIERS.some((_, k) => exportRelease(p, k) < 1 - 1e-6)
+    )
+      fails.push(`export 'free' while a receptor is bound at ${p}`)
+    if (exportPhaseId(p) === "channel" && exportHead(p) + EXPORT.CAP_LEAD < EXPORT.NUC_FACE)
+      fails.push(`export 'channel' before the cap enters at ${p}`)
   }
-  if (exportPhaseId(0) !== "basket" || exportPhaseId(1) !== "free") fails.push("export start/end phase wrong")
-  if (exportEventP("free") > EXPORT.TRAVEL[1] - 0.005) fails.push("export message not free before transport ends")
+  if (exportPhaseId(0) !== "basket" || exportPhaseId(1) !== "free")
+    fails.push("export start/end phase wrong")
+  if (exportEventP("free") > EXPORT.TRAVEL[1] - 0.005)
+    fails.push("export message not free before transport ends")
   const t1 = txPhase(1)
-  if (t1.open !== 0 || t1.lift !== 1 || t1.release !== 1 || t1.copying || t1.cap !== 1) fails.push("transcription terminal state incomplete")
+  if (t1.open !== 0 || t1.lift !== 1 || t1.release !== 1 || t1.copying || t1.cap !== 1)
+    fails.push("transcription terminal state incomplete")
   const t0 = txPhase(0)
   if (t0.open !== 0 || t0.elong !== 0 || t0.cleaved) fails.push("transcription initial state wrong")
   const r1 = processingPhase(1)
-  if (!r1.ligated || !r1.branchBond || r1.u1Out !== 1 || r1.depart !== 1 || r1.pap !== 0) fails.push("processing terminal state incomplete")
-  if ([0, 1, 2].some((k) => r1.receptor(k) !== 1) || r1.tail(MESSAGE.tailUnits - 1) !== 1) fails.push("processing terminal carriers / tail incomplete")
+  if (!r1.ligated || !r1.branchBond || r1.u1Out !== 1 || r1.depart !== 1 || r1.pap !== 0)
+    fails.push("processing terminal state incomplete")
+  if ([0, 1, 2].some((k) => r1.receptor(k) !== 1) || r1.tail(MESSAGE.tailUnits - 1) !== 1)
+    fails.push("processing terminal carriers / tail incomplete")
   // Continuity across phase boundaries (smooth fields must not jump).
   const e = 1e-6
-  for (const b of [TX.START, TX.CLEAVE, TX.RELEASE[0], TX.RELEASE[1], TX.CONT[0], TX.LIFT[0], TX.HOLD]) {
+  for (const b of [
+    TX.START,
+    TX.CLEAVE,
+    TX.RELEASE[0],
+    TX.RELEASE[1],
+    TX.CONT[0],
+    TX.LIFT[0],
+    TX.HOLD,
+  ]) {
     const a = txPhase(b - e)
     const c = txPhase(b + e)
     ;(["open", "elong", "release", "cont", "lift"] as const).forEach((k) => {
@@ -382,7 +482,10 @@ export function runPhaseAudit(): string[] {
   // Order independence: evaluating p in arbitrary order gives identical results.
   const ps = [0.9, 0.1, 0.5, 1, 0, 0.73, 0.4]
   const first = ps.map((p) => JSON.stringify(txPhase(p)))
-  const again = [...ps].reverse().map((p) => JSON.stringify(txPhase(p))).reverse()
+  const again = [...ps]
+    .reverse()
+    .map((p) => JSON.stringify(txPhase(p)))
+    .reverse()
   if (first.some((s, i) => s !== again[i])) fails.push("txPhase is order dependent")
   // Reaction ordering: the second cut never precedes the branch bond; ligation follows cut 2.
   for (let i = 0; i <= 400; i++) {

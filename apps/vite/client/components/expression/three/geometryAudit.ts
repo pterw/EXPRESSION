@@ -17,7 +17,8 @@ export function geoStats(name: string, geo: THREE.BufferGeometry): GeoStats {
   const nor = geo.attributes.normal as THREE.BufferAttribute | undefined
   let nonFinite = 0
   for (let i = 0; i < pos.array.length; i++) if (!Number.isFinite(pos.array[i])) nonFinite++
-  if (nor) for (let i = 0; i < nor.array.length; i++) if (!Number.isFinite(nor.array[i])) nonFinite++
+  if (nor)
+    for (let i = 0; i < nor.array.length; i++) if (!Number.isFinite(nor.array[i])) nonFinite++
   const idx = geo.index
   const n = idx ? idx.count : pos.count
   const a = new THREE.Vector3()
@@ -36,11 +37,23 @@ export function geoStats(name: string, geo: THREE.BufferGeometry): GeoStats {
   geo.computeBoundingBox()
   const s = new THREE.Vector3()
   geo.boundingBox?.getSize(s)
-  return { name, tris: n / 3, verts: pos.count, nonFinite, degenerate, size: `${s.x.toFixed(2)}×${s.y.toFixed(2)}×${s.z.toFixed(2)}` }
+  return {
+    name,
+    tris: n / 3,
+    verts: pos.count,
+    nonFinite,
+    degenerate,
+    size: `${s.x.toFixed(2)}×${s.y.toFixed(2)}×${s.z.toFixed(2)}`,
+  }
 }
 
 /** Distance to the first intersection of a ray with a geometry (Infinity if none). */
-export function firstHit(geo: THREE.BufferGeometry, origin: THREE.Vector3, dir: THREE.Vector3, far = 100) {
+export function firstHit(
+  geo: THREE.BufferGeometry,
+  origin: THREE.Vector3,
+  dir: THREE.Vector3,
+  far = 100
+) {
   const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }))
   const ray = new THREE.Raycaster(origin, dir.clone().normalize(), 0, far)
   const hits = ray.intersectObject(mesh, false)

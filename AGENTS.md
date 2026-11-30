@@ -18,7 +18,7 @@ Run the app with `pnpm --filter @vibe/app-vite dev`; the live site is https://xp
 - For changes to build configuration, dependencies, or hosting, verify a clean checkout and check `apps/vite/dist/index.html` and its assets.
 - For visible or interactive changes, run the app. Use `pnpm --filter @vibe/app-vite preview` to smoke-test build output. Check the affected interaction in a browser and inspect the console. For layout or routing changes, include desktop and mobile sizes or a direct URL reload as applicable.
 - For scene changes, check the affected chapters in both views where available. Verify playback and scrubbing, selection and labels, and camera controls where relevant. Use `?xp-fallback=1` to exercise the illustrated view. Use [capture.ts](apps/vite/client/components/expression/three/capture.ts) for repeatable frame comparisons.
-- Use the actual scripts in the manifests. The repo-wide `pnpm format:check` currently fails because `.prettierrc` references the undeclared `prettier-plugin-tailwindcss` package.
+- Use the actual scripts in the manifests. `pnpm format:check` runs Prettier over tracked files only; run `pnpm format` to fix what it flags.
 
 ### Done means
 
@@ -26,10 +26,7 @@ Run the verification commands from the workspace root.
 
 - `git diff --check` exits 0.
 - `pnpm install --frozen-lockfile` exits 0.
-- `pnpm --filter @vibe/app-vite test` exits 0.
-- `pnpm --filter @vibe/app-vite typecheck` exits 0.
-- `pnpm --filter @vibe/ui exec tsc --noEmit` exits 0.
-- `pnpm --filter @vibe/app-vite build:client` exits 0.
+- `pnpm verify` exits 0. It runs the format check, lint, both typechecks, the app tests, the build, and the `dist` check.
 
 ## Rules about the code
 
@@ -100,6 +97,7 @@ Scene paths in the first three rows are relative to [apps/vite/client/components
 | Hotspot or instance identity in `scenes/` or `chapters.ts`            | Keep hotspot IDs, scene resolver registration, and `labels.ts` aligned. Check `LabelProjector.tsx`, the `ContextPanel.tsx` selection, and camera focus in `SceneDirector.tsx`.                                                                                                                                                                |
 | Shared UI exports or types under `packages/ui/` or `packages/config/` | Check `packages/ui/src/index.ts` and `packages/ui/package.json` for export changes. For shared compiler changes, check `apps/vite/tsconfig.json` and `packages/ui/tsconfig.json`. If source moves, update Tailwind scanning in `apps/vite/client/global.css`.                                                                                 |
 | Dependency manifests, Vite config, or `vercel.json`                   | Update `pnpm-lock.yaml` for dependency changes. Keep `.github/workflows/ci.yml`, `README.md`, and the build and routing settings aligned. Record user-visible changes in `CHANGELOG.md`.                                                                                                                                                      |
+| `.github/workflows/` or the root `verify` script                      | Keep the `checks` and `build` job steps in the order of `pnpm verify`. Keep the `build-and-typecheck` gate job name, and its `needs` list covering every blocking job; advisory jobs such as `browser-smoke` stay outside it.                                                                                                                 |
 
 For the registration and verification procedure, see [Shipping a change](.github/skills/shipping-a-change/SKILL.md). For changes to the Vite dev host or capture inputs, see [Security review](.github/skills/security-review/SKILL.md).
 
@@ -109,7 +107,7 @@ For the registration and verification procedure, see [Shipping a change](.github
 - Keep scratch files under one directory you create and remove it when finished.
 - Before proposing an irreversible action, ask whether the rule or requirement calling for it has the right scope. Offer the option that preserves data first.
 - For skills that track issues or consult domain docs, see [issue tracker](docs/agents/issue-tracker.md), [triage labels](docs/agents/triage-labels.md), and [domain docs](docs/agents/domain.md).
-- Work on a topic branch and open a pull request into `main`. Before merging, verify that the `build-and-typecheck` job passed on the PR and address any review feedback. Keep that job name stable when editing CI because the branch ruleset uses it. [CI workflow](.github/workflows/ci.yml)
+- Work on a topic branch and open a pull request into `main`. Before merging, verify that the `build-and-typecheck` job passed on the PR and address any review feedback. That job is the gate over the `checks` and `build` jobs; keep its name stable when editing CI because the branch ruleset requires it. [CI workflow](.github/workflows/ci.yml)
 - For changes that affect responsiveness, design, or accessibility, include the desktop and mobile viewports and the relevant keyboard, focus, or reduced-motion checks in the PR. [Pull request template](.github/PULL_REQUEST_TEMPLATE.md)
 - Keep one logical change per commit. Use a Conventional Commit subject in the imperative mood, lowercase after the scope, such as `ci(workflow): verify pull requests`. Leave a blank line before the body. The body is required: say what changed and why, and how you verified it where that applies (a docs-only change may say what was checked by hand). Keep every line, the subject included, at most 72 characters. Omit attribution trailers. Keep generated build output, local tooling files, Vercel state, and secrets out of Git.
 - Vercel's Git integration deploys the site, with merges to `main` publishing it and pull requests receiving preview deployments. The root [vercel.json](vercel.json) defines a static build to `apps/vite/dist`. Preserve its single-page app fallback when changing routing. [Setup and hosting](README.md)

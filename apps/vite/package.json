@@ -8,6 +8,7 @@
     "build": "vite build",
     "build:client": "vite build",
     "test": "node --test \"tests/**/*.test.mjs\"",
+    "smoke": "node tests/smoke.browser.mjs",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
     "add:three-r18": "pnpm add three@^0.170.0 @react-three/fiber@^8.18.0 @react-three/drei@^9.122.0 && pnpm add -D @types/three@^0.170.0",
@@ -38,6 +39,7 @@
     "@types/react-dom": "^18.3.0",
     "@types/three": "^0.170.0",
     "@vitejs/plugin-react": "^4.3.0",
+    "playwright": "1.65.1",
     "tailwindcss": "^4.1.0",
     "typescript": "^5.6.0",
     "vite": "^6.0.0"

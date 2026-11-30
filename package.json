@@ -5,14 +5,20 @@
     "dev": "turbo dev",
     "build": "turbo build",
     "typecheck": "turbo typecheck",
-    "format": "prettier --write .",
-    "format:check": "prettier --check .",
+    "format": "node scripts/prettier-tracked.mjs --write",
+    "format:check": "node scripts/prettier-tracked.mjs --check",
+    "lint": "eslint apps packages",
+    "verify": "pnpm format:check && pnpm lint && pnpm --filter @vibe/app-vite typecheck && pnpm --filter @vibe/ui exec tsc --noEmit && pnpm --filter @vibe/app-vite test && pnpm --filter @vibe/app-vite build:client && node scripts/check-dist.mjs",
     "add:three-r18": "pnpm --filter @vibe/app-vite run add:three-r18",
     "add:p5": "pnpm --filter @vibe/app-vite run add:p5"
   },
   "devDependencies": {
+    "eslint": "9.39.5",
+    "eslint-plugin-react-hooks": "5.2.0",
     "prettier": "^3.3.0",
-    "turbo": "^2.3.0"
+    "turbo": "^2.3.0",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.74.0"
   },
   "packageManager": "pnpm@9.15.0"
 }

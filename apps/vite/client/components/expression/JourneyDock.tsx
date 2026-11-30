@@ -37,8 +37,12 @@ export function JourneyDock() {
                 aria-current={i === chapter ? "step" : undefined}
                 className="group relative flex h-full min-h-12 w-full min-w-0 flex-col items-start gap-0.5 rounded-lg border border-transparent px-ds-sm pb-ds-sm pt-ds-xs text-left text-muted-foreground transition-colors duration-150 ease-out hover:border-border/70 hover:bg-secondary/70 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-[current=step]:border-primary/40 aria-[current=step]:bg-secondary aria-[current=step]:text-foreground lg:flex-row lg:items-center lg:gap-ds-sm"
               >
-                <span className="font-caption text-caption text-muted-foreground/80 group-aria-[current=step]:text-primary">{c.number}</span>
-                <span className="min-w-0 break-words font-label text-label font-medium leading-tight xl:text-base">{c.name}</span>
+                <span className="font-caption text-caption text-muted-foreground/80 group-aria-[current=step]:text-primary">
+                  {c.number}
+                </span>
+                <span className="min-w-0 break-words font-label text-label font-medium leading-tight xl:text-base">
+                  {c.name}
+                </span>
                 {i === chapter && (
                   <span className="pointer-events-none absolute inset-x-ds-sm bottom-1 h-0.5 overflow-hidden rounded-full bg-border">
                     <span ref={barRef} className="block h-full origin-left bg-primary" />
@@ -51,7 +55,11 @@ export function JourneyDock() {
       </nav>
 
       <div className="flex flex-wrap items-center gap-ds-sm">
-        <button type="button" className="ds-button ds-button-primary min-h-11 min-w-[10.5rem]" onClick={actions.startJourney}>
+        <button
+          type="button"
+          className="ds-button ds-button-primary min-h-11 min-w-[10.5rem]"
+          onClick={actions.startJourney}
+        >
           <Route className="size-4" aria-hidden />
           Start journey
         </button>
@@ -71,7 +79,11 @@ export function JourneyDock() {
             onClick={actions.togglePlay}
             aria-pressed={playing}
           >
-            {playing ? <Pause className="size-4" aria-hidden /> : <Play className="size-4" aria-hidden />}
+            {playing ? (
+              <Pause className="size-4" aria-hidden />
+            ) : (
+              <Play className="size-4" aria-hidden />
+            )}
             {playing ? "Pause" : "Play"}
           </button>
           <button
@@ -86,7 +98,10 @@ export function JourneyDock() {
         </div>
 
         <div className="flex min-w-[12rem] flex-1 items-center gap-ds-sm">
-          <label htmlFor="xp-progress" className="whitespace-nowrap font-caption text-caption text-muted-foreground">
+          <label
+            htmlFor="xp-progress"
+            className="whitespace-nowrap font-caption text-caption text-muted-foreground"
+          >
             Animation progress
           </label>
           <input
@@ -100,7 +115,11 @@ export function JourneyDock() {
             className="xp-range h-11 min-w-0 flex-1 cursor-pointer"
             onInput={(e) => actions.scrub(Number(e.currentTarget.value) / 1000)}
           />
-          <output ref={outRef} htmlFor="xp-progress" className="w-10 text-right font-caption text-caption tabular-nums text-foreground">
+          <output
+            ref={outRef}
+            htmlFor="xp-progress"
+            className="w-10 text-right font-caption text-caption tabular-nums text-foreground"
+          >
             0%
           </output>
         </div>

@@ -28,14 +28,22 @@ export function createStudioEnvironment(): { scene: THREE.Scene; dispose: () => 
     cols[i * 3 + 2] = c.b
   }
   shell.setAttribute("color", new THREE.BufferAttribute(cols, 3))
-  const shellMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, toneMapped: false })
+  const shellMat = new THREE.MeshBasicMaterial({
+    vertexColors: true,
+    side: THREE.BackSide,
+    toneMapped: false,
+  })
   scene.add(new THREE.Mesh(shell, shellMat))
   geometries.push(shell)
   materials.push(shellMat)
 
   for (const p of STUDIO_ENV.panels) {
     const geo = new THREE.PlaneGeometry(p.size[0], p.size[1])
-    const m = new THREE.MeshBasicMaterial({ color: radiance(p.color, p.radiance), side: THREE.DoubleSide, toneMapped: false })
+    const m = new THREE.MeshBasicMaterial({
+      color: radiance(p.color, p.radiance),
+      side: THREE.DoubleSide,
+      toneMapped: false,
+    })
     const mesh = new THREE.Mesh(geo, m)
     mesh.position.set(...p.position)
     mesh.lookAt(0, 0, 0)

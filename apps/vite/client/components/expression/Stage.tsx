@@ -1,4 +1,13 @@
-import { Component, lazy, Suspense, useEffect, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react"
+import {
+  Component,
+  lazy,
+  Suspense,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react"
 import { Network, RotateCcw, Tag, Video } from "lucide-react"
 import { CHAPTERS, chapterLabels } from "./chapters"
 import { labelElRef, representative } from "./labels"
@@ -29,7 +38,10 @@ function hasWebGL() {
   }
 }
 
-class CanvasBoundary extends Component<{ onError: () => void; children: ReactNode }, { failed: boolean }> {
+class CanvasBoundary extends Component<
+  { onError: () => void; children: ReactNode },
+  { failed: boolean }
+> {
   state = { failed: false }
   static getDerivedStateFromError() {
     return { failed: true }
@@ -56,7 +68,13 @@ function StageLabels({ chapter }: { chapter: number }) {
   return (
     <div className="pointer-events-none absolute inset-0" aria-hidden="true">
       {labels.map((l, index) => (
-        <div key={l.id} ref={labelElRef(l.id)} data-index={index} className="xp-label pointer-events-none absolute left-0 top-0" data-on="false">
+        <div
+          key={l.id}
+          ref={labelElRef(l.id)}
+          data-index={index}
+          className="xp-label pointer-events-none absolute left-0 top-0"
+          data-on="false"
+        >
           <div className="flex -translate-x-1/2 -translate-y-full flex-col items-center">
             {l.hotspot ? (
               <button
@@ -99,9 +117,21 @@ function CellBackdrop() {
         </filter>
       </defs>
       <g filter="url(#xp-cell-blur)" fill="none" strokeLinecap="round">
-        <path d="M-80 180 C 220 60, 420 320, 720 200 S 1180 40, 1700 230" stroke="#6F98A6" strokeWidth="14" />
-        <path d="M-60 470 C 260 380, 380 620, 700 540 S 1220 330, 1680 520" stroke="#6F98A6" strokeWidth="12" />
-        <path d="M-100 760 C 200 660, 520 860, 860 760 S 1300 620, 1700 800" stroke="#5E8796" strokeWidth="16" />
+        <path
+          d="M-80 180 C 220 60, 420 320, 720 200 S 1180 40, 1700 230"
+          stroke="#6F98A6"
+          strokeWidth="14"
+        />
+        <path
+          d="M-60 470 C 260 380, 380 620, 700 540 S 1220 330, 1680 520"
+          stroke="#6F98A6"
+          strokeWidth="12"
+        />
+        <path
+          d="M-100 760 C 200 660, 520 860, 860 760 S 1300 620, 1700 800"
+          stroke="#5E8796"
+          strokeWidth="16"
+        />
         <path d="M120 -40 C 260 220, 80 520, 300 940" stroke="#7FA3A2" strokeWidth="8" />
         <path d="M1380 -40 C 1240 260, 1460 560, 1300 940" stroke="#7FA3A2" strokeWidth="8" />
         <g fill="#7E8AA6" stroke="none">
@@ -142,7 +172,9 @@ export function Stage() {
   const exiting = useXState((s) => (s.fading && s.playing) || (s.entering && s.live3d))
   // Fade-out paints the NEXT chapter's look; the post-cut hold paints the (new) current one.
   const fadingOut = useXState((s) => s.fading && s.playing)
-  const [mode, setMode] = useState<"loading" | "ready" | "fallback">(() => (hasWebGL() && !forceFallback() ? "loading" : "fallback"))
+  const [mode, setMode] = useState<"loading" | "ready" | "fallback">(() =>
+    hasWebGL() && !forceFallback() ? "loading" : "fallback"
+  )
   const ch = CHAPTERS[chapter]
   const look = SCENE_LOOKS[chapter]
   // The exit fade paints the NEXT chapter's exact stage background, so the cut is invisible.
@@ -166,7 +198,13 @@ export function Stage() {
     const onGlobalKey = (e: globalThis.KeyboardEvent) => {
       if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return
       const target = e.target as HTMLElement | null
-      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) {
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
         return
       }
       if (e.key === "Escape") {
@@ -208,7 +246,10 @@ export function Stage() {
       onKeyDown={onKeyDown}
     >
       {/* Optical stage background: independent of the UI palette, crossfades per chapter */}
-      <div className="xp-optic pointer-events-none absolute inset-0" style={{ backgroundImage: stageGradient(look) }} />
+      <div
+        className="xp-optic pointer-events-none absolute inset-0"
+        style={{ backgroundImage: stageGradient(look) }}
+      />
       <CellBackdrop />
       <div className="xp-vignette pointer-events-none absolute inset-0" />
 
@@ -223,31 +264,58 @@ export function Stage() {
       )}
       {!live && <IllustratedView chapter={chapter} />}
 
-      <div key={chapter} className="xp-fade pointer-events-none absolute inset-0" style={{ backgroundImage: stageGradient(look) }} />
+      <div
+        key={chapter}
+        className="xp-fade pointer-events-none absolute inset-0"
+        style={{ backgroundImage: stageGradient(look) }}
+      />
       {/* Journey crossfade: the stage dims out before the next chapter fades in. */}
-      <div className="xp-exit pointer-events-none absolute inset-0" data-on={exiting} style={{ backgroundImage: stageGradient(fadingOut ? nextLook : look) }} />
+      <div
+        className="xp-exit pointer-events-none absolute inset-0"
+        data-on={exiting}
+        style={{ backgroundImage: stageGradient(fadingOut ? nextLook : look) }}
+      />
 
       {mode === "ready" && <StageLabels chapter={chapter} />}
       {mode === "loading" && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <p role="status" className="flex items-baseline rounded-lg border border-border bg-background px-ds-lg py-ds-md font-label text-label font-medium text-foreground shadow-md">
+          <p
+            role="status"
+            className="flex items-baseline rounded-lg border border-border bg-background px-ds-lg py-ds-md font-label text-label font-medium text-foreground shadow-md"
+          >
             Loading the cell
-            <span className="xp-dots font-caption" aria-hidden="true">...</span>
+            <span className="xp-dots font-caption" aria-hidden="true">
+              ...
+            </span>
           </p>
         </div>
       )}
 
       {/* Top chrome: location + legend (left), view + labels (right). Measured as a reserved band. */}
-      <div className="pointer-events-none absolute inset-x-ds-sm top-ds-sm flex flex-wrap items-start justify-between gap-ds-sm sm:inset-x-ds-md sm:top-ds-md" data-reserve="top">
+      <div
+        className="pointer-events-none absolute inset-x-ds-sm top-ds-sm flex flex-wrap items-start justify-between gap-ds-sm sm:inset-x-ds-md sm:top-ds-md"
+        data-reserve="top"
+      >
         <div className="flex min-w-0 max-w-full flex-col gap-ds-xs rounded-lg border border-border/60 bg-background/90 px-ds-sm py-ds-xs">
           <p className="font-caption text-caption tracking-[0.08em] text-foreground">
-            {ch.location.toUpperCase()} <span className="text-muted-foreground">/ {ch.stageViews && live ? ch.stageViews[view === "b" ? 1 : 0] : ch.stageView}</span>
+            {ch.location.toUpperCase()}{" "}
+            <span className="text-muted-foreground">
+              / {ch.stageViews && live ? ch.stageViews[view === "b" ? 1 : 0] : ch.stageView}
+            </span>
           </p>
           <ul className="flex flex-wrap items-center gap-x-ds-md gap-y-ds-xs">
             <li className="xp-scale font-caption text-caption text-muted-foreground">{ch.scale}</li>
             {ch.legend.map((item, index) => (
-              <li key={item.label} data-index={index} className="flex items-center gap-ds-xs font-caption text-caption text-foreground">
-                <span className="xp-swatch h-2 w-4 rounded-full" data-kind={item.kind} aria-hidden />
+              <li
+                key={item.label}
+                data-index={index}
+                className="flex items-center gap-ds-xs font-caption text-caption text-foreground"
+              >
+                <span
+                  className="xp-swatch h-2 w-4 rounded-full"
+                  data-kind={item.kind}
+                  aria-hidden
+                />
                 {item.label}
               </li>
             ))}
@@ -257,7 +325,11 @@ export function Stage() {
         {live && (
           <div className="ml-auto flex flex-wrap justify-end gap-ds-sm">
             {ch.views && (
-              <div role="group" aria-label="View" className="pointer-events-auto flex rounded-lg border border-border bg-background p-0.5">
+              <div
+                role="group"
+                aria-label="View"
+                className="pointer-events-auto flex rounded-lg border border-border bg-background p-0.5"
+              >
                 <button
                   type="button"
                   aria-pressed={view === "a"}
@@ -292,7 +364,11 @@ export function Stage() {
                 type="button"
                 aria-pressed={following}
                 onClick={() => actions.setCameraFree(following)}
-                title={following ? "The camera follows the message. Click, or drag the model, to explore freely." : "Click to let the camera follow the message again."}
+                title={
+                  following
+                    ? "The camera follows the message. Click, or drag the model, to explore freely."
+                    : "Click to let the camera follow the message again."
+                }
                 className="pointer-events-auto flex min-h-10 min-w-10 items-center justify-center gap-ds-xs rounded-lg border border-border bg-background px-ds-sm font-label text-label sm:px-ds-md font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-pressed:border-muted-foreground aria-pressed:text-foreground"
               >
                 <Video className="size-4" aria-hidden />
@@ -313,7 +389,10 @@ export function Stage() {
       </div>
 
       {/* Bottom chrome: event caption (left), hint + reset (right). */}
-      <div className="pointer-events-none absolute inset-x-ds-sm bottom-ds-sm flex flex-wrap items-end justify-between gap-ds-sm sm:inset-x-ds-md sm:bottom-ds-md" data-reserve="bottom">
+      <div
+        className="pointer-events-none absolute inset-x-ds-sm bottom-ds-sm flex flex-wrap items-end justify-between gap-ds-sm sm:inset-x-ds-md sm:bottom-ds-md"
+        data-reserve="bottom"
+      >
         <div className="min-w-0 flex-1 basis-64">
           <EventCaption chapter={chapter} />
         </div>

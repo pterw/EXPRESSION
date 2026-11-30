@@ -19,8 +19,13 @@
   overflow-x: clip;
   color-scheme: dark;
 }
-.xp-header { grid-area: header; }
-.xp-mobile-select { grid-area: select; display: none; }
+.xp-header {
+  grid-area: header;
+}
+.xp-mobile-select {
+  grid-area: select;
+  display: none;
+}
 .xp-stage {
   grid-area: stage;
   position: relative;
@@ -29,14 +34,31 @@
   height: clamp(320px, 52vh, 620px);
 }
 /* Optical stage background crossfades between chapter looks (values come from three/visuals.ts). */
-.xp-optic { transition: background-image 1200ms ease; }
-.xp-vignette {
-  background: radial-gradient(ellipse 90% 85% at 50% 48%, transparent 55%, rgb(4 12 16 / 0.28) 100%);
+.xp-optic {
+  transition: background-image 1200ms ease;
 }
-.xp-dock { grid-area: dock; min-width: 0; }
-.xp-context { grid-area: context; min-width: 0; overflow-wrap: anywhere; }
-.xp-mobile-note { display: none; }
-.xp-stage canvas { touch-action: none; }
+.xp-vignette {
+  background: radial-gradient(
+    ellipse 90% 85% at 50% 48%,
+    transparent 55%,
+    rgb(4 12 16 / 0.28) 100%
+  );
+}
+.xp-dock {
+  grid-area: dock;
+  min-width: 0;
+}
+.xp-context {
+  grid-area: context;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.xp-mobile-note {
+  display: none;
+}
+.xp-stage canvas {
+  touch-action: none;
+}
 
 @media (min-width: 1100px) and (min-height: 700px) {
   .xp-shell {
@@ -50,23 +72,44 @@
       "stage context"
       "dock dock";
   }
-  .xp-stage { height: auto; min-height: 0; }
-  .xp-context { min-height: 0; overflow-y: auto; }
+  .xp-stage {
+    height: auto;
+    min-height: 0;
+  }
+  .xp-context {
+    min-height: 0;
+    overflow-y: auto;
+  }
 }
 
 @media (max-width: 767px) {
-  .xp-mobile-select { display: flex; }
-  .xp-rail { display: none; }
-  .xp-mobile-note { display: block; }
+  .xp-mobile-select {
+    display: flex;
+  }
+  .xp-rail {
+    display: none;
+  }
+  .xp-mobile-note {
+    display: block;
+  }
   /* Phones: a taller stage so the model keeps a usable band between the top and bottom chrome. */
-  .xp-stage { height: clamp(380px, 62svh, 620px); min-height: 380px; }
+  .xp-stage {
+    height: clamp(380px, 62svh, 620px);
+    min-height: 380px;
+  }
 }
 @media (max-width: 559px) {
-  .xp-scale { display: none; }
+  .xp-scale {
+    display: none;
+  }
 }
 /* Short desktop windows: let the document scroll instead of clipping the dock. */
 @media (min-width: 1100px) and (min-height: 700px) and (max-height: 760px) {
-  .xp-shell { height: auto; min-height: 100dvh; grid-template-rows: auto minmax(460px, 1fr) auto; }
+  .xp-shell {
+    height: auto;
+    min-height: 100dvh;
+    grid-template-rows: auto minmax(460px, 1fr) auto;
+  }
 }
 
 /* Molecular identity swatches (fixed palette) with an outline so pale peptide stays visible. */
@@ -77,25 +120,51 @@
 }
 /* Swatch colours come from DISPLAY_COLORS (three/visuals.ts) as --xp-c-* on .xp-stage; fallbacks keep
    the legend coloured if the variables are ever missing. */
-.xp-swatch[data-kind="dna"] { background: var(--xp-c-dna, #5A9DB4); }
-.xp-swatch[data-kind="dnaAlt"] { background: var(--xp-c-dnaAlt, #9BD2DB); }
-.xp-swatch[data-kind="rna"] { background: var(--xp-c-rna, #E2A955); }
-.xp-swatch[data-kind="machinery"] { background: var(--xp-c-machinery, #868DB2); }
-.xp-swatch[data-kind="peptide"] { background: var(--xp-c-peptide, #E9D6AC); }
-.xp-swatch[data-kind="trna"] { background: var(--xp-c-trna, #7AAE98); }
-.xp-swatch[data-kind="receptor"] { background: var(--xp-c-receptor, #D9768E); }
-.xp-swatch[data-kind="u1"] { background: var(--xp-c-u1, #5D6FBA); }
-.xp-swatch[data-kind="u2"] { background: var(--xp-c-u2, #7E9C6A); }
-.xp-swatch[data-kind="factor"] { background: var(--xp-c-factor, #E07A5F); }
+.xp-swatch[data-kind="dna"] {
+  background: var(--xp-c-dna, #5a9db4);
+}
+.xp-swatch[data-kind="dnaAlt"] {
+  background: var(--xp-c-dnaAlt, #9bd2db);
+}
+.xp-swatch[data-kind="rna"] {
+  background: var(--xp-c-rna, #e2a955);
+}
+.xp-swatch[data-kind="machinery"] {
+  background: var(--xp-c-machinery, #868db2);
+}
+.xp-swatch[data-kind="peptide"] {
+  background: var(--xp-c-peptide, #e9d6ac);
+}
+.xp-swatch[data-kind="trna"] {
+  background: var(--xp-c-trna, #7aae98);
+}
+.xp-swatch[data-kind="receptor"] {
+  background: var(--xp-c-receptor, #d9768e);
+}
+.xp-swatch[data-kind="u1"] {
+  background: var(--xp-c-u1, #5d6fba);
+}
+.xp-swatch[data-kind="u2"] {
+  background: var(--xp-c-u2, #7e9c6a);
+}
+.xp-swatch[data-kind="factor"] {
+  background: var(--xp-c-factor, #e07a5f);
+}
 .xp-swatch[data-kind="intron"] {
-  background: repeating-linear-gradient(90deg, var(--xp-c-intron, #AC91C9) 0 4px, transparent 4px 7px);
+  background: repeating-linear-gradient(
+    90deg,
+    var(--xp-c-intron, #ac91c9) 0 4px,
+    transparent 4px 7px
+  );
 }
 
 /* Projected stage labels: position is written by the 3D projector, visibility via data-on. */
 .xp-label {
   opacity: 0;
   visibility: hidden;
-  transition: opacity 160ms ease-out, visibility 0s linear 160ms;
+  transition:
+    opacity 160ms ease-out,
+    visibility 0s linear 160ms;
   will-change: transform;
 }
 .xp-label[data-on="true"] {
@@ -105,18 +174,35 @@
 }
 
 @keyframes xp-fade {
-  from { opacity: 1; }
-  to { opacity: 0; }
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
 }
-.xp-fade { animation: xp-fade 1800ms cubic-bezier(0.4, 0, 0.2, 1) forwards; }
-.xp-exit { opacity: 0; transition: opacity 1500ms cubic-bezier(0.4, 0, 0.6, 1); }
-.xp-exit[data-on="true"] { opacity: 1; }
-.xp-range { accent-color: var(--primary); }
+.xp-fade {
+  animation: xp-fade 1800ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+.xp-exit {
+  opacity: 0;
+  transition: opacity 1500ms cubic-bezier(0.4, 0, 0.6, 1);
+}
+.xp-exit[data-on="true"] {
+  opacity: 1;
+}
+.xp-range {
+  accent-color: var(--primary);
+}
 
 /* Loading: dots fill one by one (· → ·· → ···) to show work in progress. */
 @keyframes xp-dots {
-  from { width: 0; }
-  to { width: 3ch; }
+  from {
+    width: 0;
+  }
+  to {
+    width: 3ch;
+  }
 }
 .xp-dots {
   display: inline-block;
@@ -127,21 +213,49 @@
   animation: xp-dots 1.4s steps(4, jump-none) infinite;
 }
 /* Stage canvas fades in once the cell has rendered its first frame. */
-.xp-canvas { opacity: 0; transition: opacity 1200ms cubic-bezier(0.4, 0, 0.2, 1); }
-.xp-canvas[data-ready="true"] { opacity: 1; }
+.xp-canvas {
+  opacity: 0;
+  transition: opacity 1200ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+.xp-canvas[data-ready="true"] {
+  opacity: 1;
+}
 
 /* Deterministic capture mode (?xp-still=1): disable fade overlays and transitions immediately. */
-.xp-stage[data-still="true"] .xp-fade { display: none; }
-.xp-stage[data-still="true"] .xp-exit { transition: none; }
-.xp-stage[data-still="true"] .xp-canvas { transition: none; }
-.xp-stage[data-still="true"] .xp-label { transition: none; }
-.xp-stage[data-still="true"] .xp-optic { transition: none; }
+.xp-stage[data-still="true"] .xp-fade {
+  display: none;
+}
+.xp-stage[data-still="true"] .xp-exit {
+  transition: none;
+}
+.xp-stage[data-still="true"] .xp-canvas {
+  transition: none;
+}
+.xp-stage[data-still="true"] .xp-label {
+  transition: none;
+}
+.xp-stage[data-still="true"] .xp-optic {
+  transition: none;
+}
 
 @media (prefers-reduced-motion: reduce) {
-  .xp-fade { animation-duration: 120ms; }
-  .xp-exit { transition-duration: 120ms; }
-  .xp-label { transition: none; }
-  .xp-optic { transition: none; }
-  .xp-dots { animation: none; width: auto; }
-  .xp-canvas { transition-duration: 120ms; }
+  .xp-fade {
+    animation-duration: 120ms;
+  }
+  .xp-exit {
+    transition-duration: 120ms;
+  }
+  .xp-label {
+    transition: none;
+  }
+  .xp-optic {
+    transition: none;
+  }
+  .xp-dots {
+    animation: none;
+    width: auto;
+  }
+  .xp-canvas {
+    transition-duration: 120ms;
+  }
 }

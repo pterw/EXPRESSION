@@ -22,12 +22,26 @@ export { Alert, AlertDescription, AlertTitle } from "./components/alert"
 export { Checkbox } from "./components/checkbox"
 export { Input } from "./components/input"
 export { Label } from "./components/label"
-export { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from "./components/select"
+export {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectSeparator,
+  SelectTrigger,
+  SelectValue,
+} from "./components/select"
 export { Switch } from "./components/switch"
 export { Textarea } from "./components/textarea"
 
 // Navigation & Overlay
-export { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "./components/accordion"
+export {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "./components/accordion"
 export {
   Dialog,
   DialogClose,
