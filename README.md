@@ -67,7 +67,7 @@ pnpm --filter @vibe/app-vite build:client
 
 Serve the build locally with `pnpm --filter @vibe/app-vite preview`. Add `?xp-fallback=1` to the URL to check the illustrated view.
 
-GitHub Actions runs the same checks for pull requests into `main` and pushes to `main`. Each successful run retains the built site as the `expression-dist` artifact for seven days. Download and extract it into `apps/vite/dist/` to inspect that build with Vite preview. [CI workflow](.github/workflows/ci.yml)
+GitHub Actions runs the same checks as `pnpm verify` for pull requests into `main` and pushes to `main`. Each successful run retains the built site as the `expression-dist` artifact for seven days. Download and extract it into `apps/vite/dist/` to inspect that build with Vite preview. [CI workflow](.github/workflows/ci.yml)
 
 ### Deployment
 
@@ -77,7 +77,7 @@ To host the build elsewhere, publish `apps/vite/dist/` and configure the host to
 
 ## Contributing
 
-Branch from `main` and open a pull request back to `main`. Wait for `build-and-typecheck` and address review feedback before merging. Use Conventional Commits with an imperative subject, a required body, and every line at most 72 characters. [Contributor instructions](AGENTS.md)
+Branch from `main`, run `pnpm verify`, and open a pull request back to `main`. Wait for `build-and-typecheck` and address review feedback before merging. Use Conventional Commits with an imperative subject, a required body, and every line at most 72 characters. [Contributor instructions](AGENTS.md)
 
 For interaction or scene changes, include the chapter, view, and playhead position in the PR so a reviewer can reproduce your checks. Record user-visible changes under Unreleased. [Changelog](CHANGELOG.md)
 
