@@ -29,13 +29,7 @@ export const TL = {
   UNSEAT: 0.5,
 } as const
 
-export const TL_INIT_TRNA = TL.LOAD
-export const TL_SCAN = TL.SCAN
-export const TL_JOIN = TL.JOIN
-export const CYCLE_START = TL.CYCLE_START
-export const CYCLE_LEN = TL.CYCLE_LEN
-export const TL_CYCLES_END = TL.CYCLE_START + TL.CYCLES * TL.CYCLE_LEN
-export const TL_RELEASE_START = TL.RELEASE[0]
+const tlCyclesEnd = TL.CYCLE_START + TL.CYCLES * TL.CYCLE_LEN
 
 /** Small subunit + initiator tRNA (pre-initiation complex) arriving at the 5′ cap (0 → 1). */
 export const tlInitArrive = (p: number) => easeOut(seg(p, ...TL.LOAD))
@@ -46,7 +40,7 @@ export const tlJoin = (p: number) => ease(seg(p, ...TL.JOIN))
 /** Subunits separating from the message after termination (0 → 1). */
 export const tlSplit = (p: number) => ease(seg(p, ...TL.SPLIT))
 
-export function tlU(k: number, p: number) {
+function tlU(k: number, p: number) {
   const s = TL.CYCLE_START + (k - 1) * TL.CYCLE_LEN
   return seg(p, s, s + TL.CYCLE_LEN)
 }
@@ -130,7 +124,7 @@ export function tlPhase(p: number): TlPhase {
   else if (p < TL.SCAN[0]) id = "load"
   else if (p < TL.SCAN[1]) id = "scan"
   else if (p < TL.CYCLE_START) id = "join"
-  else if (p < TL_CYCLES_END) {
+  else if (p < tlCyclesEnd) {
     cycle = Math.min(TL.CYCLES, Math.floor((p - TL.CYCLE_START) / TL.CYCLE_LEN) + 1)
     const u = tlU(cycle, p)
     id = u < TL.ARRIVE[1] ? "arrive" : u < TL.TRANSFER[1] ? "bond" : "move"
