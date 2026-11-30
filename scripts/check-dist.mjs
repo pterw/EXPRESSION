@@ -1,7 +1,7 @@
 import { statSync } from "node:fs"
 
 const file = "apps/vite/dist/index.html"
-let size = 0
+let size
 try {
   size = statSync(file).size
 } catch {

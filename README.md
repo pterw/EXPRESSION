@@ -57,6 +57,8 @@ After the frozen install, run `pnpm verify`. It runs the format check, lint, the
 
 ```sh
 pnpm verify
+pnpm format:check
+pnpm lint
 pnpm --filter @vibe/app-vite test
 pnpm --filter @vibe/app-vite typecheck
 pnpm --filter @vibe/ui exec tsc --noEmit
