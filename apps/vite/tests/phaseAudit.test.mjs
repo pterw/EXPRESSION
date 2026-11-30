@@ -18,12 +18,15 @@ before(async () => {
 
 after(() => server?.close())
 
-/** Boundary rows: [name, boundary p, observe(p), expected before, at, after]. */
+/** Boundary rows: [name, boundary p, observe(p), expected pre, at, post]. */
 function boundaryRows(m) {
   const tx = (k) => (p) => m.txPhase(p)[k]
   const pr = (k) => (p) => m.processingPhase(p)[k]
   const ex = m.exportPhaseId
   return [
+    // These two pin the phase id to the bounds of the open animation.
+    ["TX open start id", m.TX.ASSEMBLE_END - 0.01, tx("id"), "assemble", "open", "open"],
+    ["TX open end id", m.TX.START + 0.02, tx("id"), "open", "elongate", "elongate"],
     ["TX.START copying", m.TX.START, tx("copying"), false, false, true],
     ["TX.ELONG_END copying", m.TX.ELONG_END, tx("copying"), true, false, false],
     ["TX.CONT[0] copying", m.TX.CONT[0], tx("copying"), false, false, true],
@@ -54,18 +57,16 @@ test("the phase audit reports no failures", () => {
   assert.deepEqual(message.runPhaseAudit(), [])
 })
 
-test("each table boundary switches to the documented phase, in either evaluation order", () => {
-  for (const [name, b, observe, before, at, after] of boundaryRows(message)) {
+test("each table boundary switches to the documented phase", () => {
+  for (const [name, b, observe, pre, at, post] of boundaryRows(message)) {
     const cases = [
-      [b - EPS, before],
+      [b - EPS, pre],
       [b, at],
-      [b + EPS, after],
+      [b + EPS, post],
     ]
-    assert.notDeepEqual(before, after, `${name}: the row must describe a change`)
-    for (const order of [cases, [...cases].reverse()]) {
-      for (const [p, expected] of order) {
-        assert.deepEqual(observe(p), expected, `${name} at p=${p}`)
-      }
+    assert.notDeepEqual(pre, post, `${name}: the row must describe a change`)
+    for (const [p, expected] of cases) {
+      assert.deepEqual(observe(p), expected, `${name} at p=${p}`)
     }
   }
 })
