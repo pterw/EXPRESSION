@@ -31,8 +31,15 @@ function boundaryRows(m, t) {
   const transferMidpoint = (TL.CYCLE_LEN * (TL.TRANSFER[0] + TL.TRANSFER[1])) / 2
   return [
     // These two pin the phase id to the bounds of the open animation.
-    ["TX open start id", m.TX.ASSEMBLE_END - 0.01, tx("id"), "assemble", "open", "open"],
-    ["TX open end id", m.TX.START + 0.02, tx("id"), "open", "elongate", "elongate"],
+    [
+      "TX open start id",
+      m.TX.ASSEMBLE_END - m.TX.OPEN_START_OFFSET,
+      tx("id"),
+      "assemble",
+      "open",
+      "open",
+    ],
+    ["TX open end id", m.TX.START + m.TX.OPEN_END_OFFSET, tx("id"), "open", "elongate", "elongate"],
     ["TX.START copying", m.TX.START, tx("copying"), false, false, true],
     ["TX.ELONG_END copying", m.TX.ELONG_END, tx("copying"), true, false, false],
     ["TX.CONT[0] copying", m.TX.CONT[0], tx("copying"), false, false, true],
@@ -41,6 +48,7 @@ function boundaryRows(m, t) {
     ["TX.CAP[1] id", m.TX.CAP[1], tx("id"), "cap", "elongate", "elongate"],
     ["TX.CLEAVE id", m.TX.CLEAVE, tx("id"), "elongate", "release", "release"],
     ["TX.CLEAVE cleaved", m.TX.CLEAVE, tx("cleaved"), false, true, true],
+    ["TX.CONT[0] id", m.TX.CONT[0], tx("id"), "release", "terminate", "terminate"],
     ["TX.HOLD id", m.TX.HOLD, tx("id"), "terminate", "hold", "hold"],
     ["PR.RECOGNITION id", m.PR.RECOGNITION, pr("id"), "intact", "recognition", "recognition"],
     ["PR.ACTIVATION id", m.PR.ACTIVATION, pr("id"), "recognition", "activation", "activation"],
@@ -107,7 +115,7 @@ test("the phase audit reports no failures", () => {
   assert.deepEqual(message.runPhaseAudit(), [])
 })
 
-test("each table boundary switches to the documented phase", () => {
+test("each table boundary switches to the documented phase in either seek direction", () => {
   for (const [name, b, observe, pre, at, post] of boundaryRows(message, timeline)) {
     const cases = [
       [b - EPS, pre],
@@ -115,9 +123,54 @@ test("each table boundary switches to the documented phase", () => {
       [b + EPS, post],
     ]
     assert.notDeepEqual(pre, post, `${name}: the row must describe a change`)
-    for (const [p, expected] of cases) {
-      if (expected === undefined) continue
-      assert.deepEqual(observe(p), expected, `${name} at p=${p}`)
+    for (const direction of [cases, [...cases].reverse()]) {
+      for (const [p, expected] of direction) {
+        if (expected === undefined) continue
+        assert.deepEqual(observe(p), expected, `${name} at p=${p}`)
+      }
+    }
+  }
+})
+
+test("transcription animation bounds follow TX anchors in either seek direction", () => {
+  const { TX } = message
+  const checks = [
+    {
+      name: "DNA close",
+      observe: (p) => message.txPhase(p).open,
+      start: TX.LIFT[0],
+      end: TX.LIFT[1] - TX.DNA_CLOSE_END_OFFSET,
+      rising: false,
+    },
+    {
+      name: "cap formation",
+      observe: (p) => message.txPhase(p).cap,
+      start: TX.CAP[0] + TX.CAP_FORM_START_OFFSET,
+      end: TX.CAP[0] + TX.CAP_FORM_END_OFFSET,
+      rising: true,
+    },
+  ]
+
+  for (const { name, observe, start, end, rising } of checks) {
+    const startSamples = [start - EPS, start, start + EPS]
+    const endSamples = [end - EPS, end, end + EPS]
+    for (const direction of [
+      [...startSamples, ...endSamples],
+      [...startSamples, ...endSamples].reverse(),
+    ]) {
+      const samples = new Map(direction.map((p) => [p, observe(p)]))
+      const [beforeStart, atStart, afterStart] = startSamples.map((p) => samples.get(p))
+      const [beforeEnd, atEnd, afterEnd] = endSamples.map((p) => samples.get(p))
+      assert.equal(beforeStart, atStart, `${name} starts at its lower bound`)
+      assert.ok(
+        rising ? afterStart > atStart : afterStart < atStart,
+        `${name} begins changing just after its lower bound`
+      )
+      assert.ok(
+        rising ? beforeEnd < atEnd : beforeEnd > atEnd,
+        `${name} is still changing just before its upper bound`
+      )
+      assert.equal(atEnd, afterEnd, `${name} ends at its upper bound`)
     }
   }
 })

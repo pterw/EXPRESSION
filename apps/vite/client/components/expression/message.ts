@@ -51,6 +51,12 @@ export const TX = {
   CONT: [0.78, 0.84] as const,
   LIFT: [0.83, 0.89] as const,
   HOLD: 0.89,
+  // Named offsets keep animation handoffs tied to their owning event as its timing is tuned.
+  OPEN_START_OFFSET: 0.01,
+  OPEN_END_OFFSET: 0.02,
+  CAP_FORM_START_OFFSET: 0.02,
+  CAP_FORM_END_OFFSET: 0.06,
+  DNA_CLOSE_END_OFFSET: 0.01,
 }
 export type TxPhaseId = "assemble" | "open" | "elongate" | "cap" | "release" | "terminate" | "hold"
 export interface TxPhase {
@@ -75,27 +81,30 @@ export interface TxPhase {
   copying: boolean
 }
 export function txPhase(p: number): TxPhase {
-  const close = ease(seg(p, 0.83, 0.88))
+  const close = ease(seg(p, TX.LIFT[0], TX.LIFT[1] - TX.DNA_CLOSE_END_OFFSET))
   const id: TxPhaseId =
-    p < 0.11
+    p < TX.ASSEMBLE_END - TX.OPEN_START_OFFSET
       ? "assemble"
-      : p < 0.16
+      : p < TX.START + TX.OPEN_END_OFFSET
         ? "open"
         : p >= TX.CAP[0] && p < TX.CAP[1]
           ? "cap"
           : p < TX.CLEAVE
             ? "elongate"
-            : p < 0.78
+            : // RNA release and Pol II continuation overlap; narration turns to termination as Pol II continues.
+              p < TX.CONT[0]
               ? "release"
               : p < TX.HOLD
                 ? "terminate"
                 : "hold"
   return {
     id,
-    open: ease(seg(p, TX.ASSEMBLE_END - 0.01, TX.START + 0.02)) * (1 - close),
+    open:
+      ease(seg(p, TX.ASSEMBLE_END - TX.OPEN_START_OFFSET, TX.START + TX.OPEN_END_OFFSET)) *
+      (1 - close),
     elong: seg(p, TX.START, TX.ELONG_END),
     capEnzyme: bell(p, TX.CAP[0], TX.CAP[1]),
-    cap: easeOut(seg(p, 0.4, 0.44)),
+    cap: easeOut(seg(p, TX.CAP[0] + TX.CAP_FORM_START_OFFSET, TX.CAP[0] + TX.CAP_FORM_END_OFFSET)),
     cleaved: p >= TX.CLEAVE,
     release: seg(p, TX.RELEASE[0], TX.RELEASE[1]),
     cont: ease(seg(p, TX.CONT[0], TX.CONT[1])),

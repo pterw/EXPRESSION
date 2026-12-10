@@ -14,6 +14,7 @@ This file tracks changes to EXPRESSION.
 
 ### Changed
 
+- Transcription phase, cap, and DNA-close handoffs derive from the named `TX` timing table and offsets; current timing and appearance are unchanged.
 - Static builds can run from a clean checkout.
 - The README explains the lesson, its visual design, and how to run and verify the app.
 - The README wordmark, CI status badge, and deployment documentation reflect the live Vercel deployment and `DESIGN.md` typography.
