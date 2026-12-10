@@ -7,6 +7,7 @@ const EPS = 1e-6
 let server
 let message
 let timeline
+let storeModule
 
 before(async () => {
   server = await createServer({
@@ -16,11 +17,12 @@ before(async () => {
   })
   message = await server.ssrLoadModule("/client/components/expression/message.ts")
   timeline = await server.ssrLoadModule("/client/components/expression/timeline.ts")
+  storeModule = await server.ssrLoadModule("/client/components/expression/store.ts")
 })
 
 after(() => server?.close())
 
-/** Boundary rows: [name, boundary p, observe(p), expected pre, at, post]. */
+/** Contract rows: [name, boundary p, observe(p), expected before, at, and after]. */
 function boundaryRows(m, t) {
   const tx = (k) => (p) => m.txPhase(p)[k]
   const pr = (k) => (p) => m.processingPhase(p)[k]
@@ -111,11 +113,31 @@ function boundaryRows(m, t) {
   ]
 }
 
+/**
+ * Exercise progress through the playhead's scrub action, not just repeated direct phase calls.
+ * Runs in O(n) time and space for n sampled progress values.
+ */
+function scrubSamples(points, observe) {
+  const previousProgress = storeModule.store.getProgress()
+  const samples = new Map()
+  try {
+    for (const p of points) {
+      storeModule.actions.scrub(p)
+      const progress = storeModule.store.getProgress()
+      assert.equal(progress, p, `scrub should set progress to ${p}`)
+      samples.set(p, observe(progress))
+    }
+    return samples
+  } finally {
+    storeModule.actions.scrub(previousProgress)
+  }
+}
+
 test("the phase audit reports no failures", () => {
   assert.deepEqual(message.runPhaseAudit(), [])
 })
 
-test("each table boundary switches to the documented phase in either seek direction", () => {
+test("each table boundary maps before, at, and after to its documented state", () => {
   for (const [name, b, observe, pre, at, post] of boundaryRows(message, timeline)) {
     const cases = [
       [b - EPS, pre],
@@ -123,16 +145,31 @@ test("each table boundary switches to the documented phase in either seek direct
       [b + EPS, post],
     ]
     assert.notDeepEqual(pre, post, `${name}: the row must describe a change`)
-    for (const direction of [cases, [...cases].reverse()]) {
-      for (const [p, expected] of direction) {
-        if (expected === undefined) continue
-        assert.deepEqual(observe(p), expected, `${name} at p=${p}`)
-      }
+    for (const [p, expected] of cases) {
+      if (expected === undefined) continue
+      assert.deepEqual(observe(p), expected, `${name} at p=${p}`)
     }
   }
 })
 
-test("transcription animation bounds follow TX anchors in either seek direction", () => {
+test("scrubbing across transcription boundaries gives the expected phase both ways", () => {
+  for (const [name, b, observe, pre, at, post] of boundaryRows(message, timeline)) {
+    if (!name.startsWith("TX ")) continue
+    const forward = [b - EPS, b, b + EPS]
+    const backward = [...forward].reverse()
+    for (const [direction, points, expected] of [
+      ["forward", forward, [pre, at, post]],
+      ["backward", backward, [post, at, pre]],
+    ]) {
+      const samples = scrubSamples(points, observe)
+      points.forEach((p, index) => {
+        assert.equal(samples.get(p), expected[index], `${name} ${direction} at p=${p}`)
+      })
+    }
+  }
+})
+
+test("transcription animation bounds follow TX anchors while scrubbing both ways", () => {
   const { TX } = message
   const checks = [
     {
@@ -158,7 +195,7 @@ test("transcription animation bounds follow TX anchors in either seek direction"
       [...startSamples, ...endSamples],
       [...startSamples, ...endSamples].reverse(),
     ]) {
-      const samples = new Map(direction.map((p) => [p, observe(p)]))
+      const samples = scrubSamples(direction, observe)
       const [beforeStart, atStart, afterStart] = startSamples.map((p) => samples.get(p))
       const [beforeEnd, atEnd, afterEnd] = endSamples.map((p) => samples.get(p))
       assert.equal(beforeStart, atStart, `${name} starts at its lower bound`)
