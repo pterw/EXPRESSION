@@ -36,11 +36,11 @@ import {
   MITO_K,
   MITO_SWAY,
   N,
-  NUC_SHELL,
   PORE_PICK,
   TRAD,
   TSEG,
 } from "./cellBuild"
+import { NUC_SHELL } from "./cellEr"
 import { createMembraneTextures, nearFade } from "./cellParts"
 
 const IDX = 0
