@@ -53,6 +53,48 @@ test("the ER sheet tapers at the longitudinal tip and both side edges", () => {
   }
 })
 
+/**
+ * GIVEN the Golgi's six stacked cisternae,
+ * WHEN its implicit surface is built,
+ * THEN a central ray crosses all six sacs and color matures cis to trans.
+ */
+test("Golgi preserves cis-to-trans polarity and six separate cisternae", async (t) => {
+  const { buildGolgi } = await server.ssrLoadModule(`${scenes}/cellParts.ts`)
+  const { geo } = buildGolgi()
+  const material = new MeshBasicMaterial({ side: DoubleSide })
+  const mesh = new Mesh(geo, material)
+  t.after(() => {
+    geo.dispose()
+    material.dispose()
+  })
+
+  const ray = new Raycaster(new Vector3(0, -1.2, 0), new Vector3(0, 1, 0), 0, 3)
+  assert.equal(
+    ray.intersectObject(mesh, false).length,
+    12,
+    "six separate sacs expose twelve crossings"
+  )
+
+  const position = geo.getAttribute("position")
+  const color = geo.getAttribute("color")
+  const bands = {
+    cis: { count: 0, red: 0 },
+    trans: { count: 0, red: 0 },
+  }
+  for (let i = 0; i < position.count; i++) {
+    const band = position.getY(i) < -0.25 ? bands.cis : position.getY(i) > 0.25 ? bands.trans : null
+    if (!band) continue
+    band.count++
+    band.red += color.getX(i)
+  }
+
+  assert.ok(bands.cis.count > 0 && bands.trans.count > 0, "both Golgi faces need sampled vertices")
+  assert.ok(
+    bands.trans.red / bands.trans.count > bands.cis.red / bands.cis.count,
+    "the trans-facing Golgi surface is warmer than its cis-facing surface"
+  )
+})
+
 test("tRNA geometry provides three separate codon contacts and a peptide attachment", async (t) => {
   const { trnaGeometry } = await server.ssrLoadModule(`${scenes}/translationTrnaGeometry.ts`)
   const geometry = trnaGeometry()

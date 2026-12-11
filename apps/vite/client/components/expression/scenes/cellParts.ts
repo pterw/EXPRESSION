@@ -809,21 +809,21 @@ export function buildGolgi() {
   const cCis = new THREE.Color("#966494")
   const cTrans = new THREE.Color("#D482A4")
   const geo = meshImplicit(groups.flat(), {
-    voxel: 0.02,
+    voxel: 0.024,
     k: 0.021,
     color: (p, out) => {
       out.copy(cCis).lerp(cTrans, smoothstep(-0.45, 0.52, p.y))
       // Locate nearest cisterna planform distance to lift dilated outer margins and deepen tucked clefts.
       let bestDy = Infinity
-      let bestD2 = 0
+      let bestIndex = 0
       for (let i = 0; i < GOLGI_CIS.length; i++) {
-        const c = GOLGI_CIS[i]
-        const dy = Math.abs(p.y - golgiH(c, p.x, p.z))
+        const dy = Math.abs(p.y - golgiH(GOLGI_CIS[i], p.x, p.z))
         if (dy < bestDy) {
           bestDy = dy
-          bestD2 = planform(c, p.x, p.z, i === GOLGI_CIS.length - 1)
+          bestIndex = i
         }
       }
+      const bestD2 = planform(GOLGI_CIS[bestIndex], p.x, p.z, bestIndex === GOLGI_CIS.length - 1)
       const rimGlow = smoothstep(-0.2, -0.02, bestD2)
       const shade = THREE.MathUtils.lerp(0.87, 1.07, rimGlow)
       out.multiplyScalar(shade)
