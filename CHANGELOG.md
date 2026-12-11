@@ -14,6 +14,7 @@ This file tracks changes to EXPRESSION.
 
 ### Changed
 
+- Tighter camera framing gives RNA processing and translation more room on stage.
 - Static builds can run from a clean checkout.
 - The README explains the lesson, its visual design, and how to run and verify the app.
 - The README wordmark, CI status badge, and deployment documentation reflect the live Vercel deployment and `DESIGN.md` typography.
