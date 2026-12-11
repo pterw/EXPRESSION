@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import test, { after, before } from "node:test"
+import { DoubleSide, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from "three"
 import { createServer } from "vite"
 
 const scenes = "/client/components/expression/scenes"
@@ -50,4 +51,42 @@ test("the ER sheet tapers at the longitudinal tip and both side edges", () => {
     const thickness = er.erProfile(u, v)
     assert.ok(Math.abs(thickness) < 1e-6, `expected a closed edge at (${u}, ${v}): ${thickness}`)
   }
+})
+
+test("tRNA geometry provides three separate codon contacts and a peptide attachment", async (t) => {
+  const { trnaGeometry } = await server.ssrLoadModule(`${scenes}/translationTrnaGeometry.ts`)
+  const geometry = trnaGeometry()
+  const material = new MeshBasicMaterial({ side: DoubleSide })
+  const mesh = new Mesh(geometry, material)
+  t.after(() => {
+    geometry.dispose()
+    material.dispose()
+  })
+
+  // Probe just above the codon bead tops, below the connecting loop.
+  const rays = [
+    [-0.2, true],
+    [-0.1, false],
+    [0, true],
+    [0.1, false],
+    [0.2, true],
+  ]
+  const origin = new Vector3()
+  const up = new Vector3(0, 1, 0)
+  const ray = new Raycaster(origin, up, 0, 0.05)
+  for (const [x, shouldHit] of rays) {
+    ray.set(origin.set(x, 0.1, 0.1), up)
+    assert.equal(ray.intersectObject(mesh, false).length > 0, shouldHit, `codon probe at x=${x}`)
+  }
+
+  // The attachment sphere is fixed in the rig's local coordinates.
+  const aminoAcid = new Vector3(0.3, 1.52, -0.2)
+  const point = new Vector3()
+  const positions = geometry.getAttribute("position")
+  let gapSquared = Infinity
+  for (let i = 0; i < positions.count; i++) {
+    point.fromBufferAttribute(positions, i)
+    gapSquared = Math.min(gapSquared, point.distanceToSquared(aminoAcid))
+  }
+  assert.ok(gapSquared < 0.17 ** 2, "the CCA end must reach inside the attached amino-acid sphere")
 })
