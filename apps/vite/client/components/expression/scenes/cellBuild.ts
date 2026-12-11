@@ -9,7 +9,6 @@ import {
   pillowGeometry,
   rng,
   shellGeometry,
-  shellPoint,
   shellRimGeometry,
   smoothstep,
   sweep,
