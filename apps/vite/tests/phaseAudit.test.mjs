@@ -20,7 +20,14 @@ before(async () => {
 
 after(() => server?.close())
 
-/** Boundary rows: [name, boundary p, observe(p), expected pre, at, post]. */
+/**
+ * Boundary rows: [name, boundary p, observe(p), expected pre, at, post].
+ * Each row is a first-principles contract: the boundary is derived from the
+ * TX/PR/export/TL table (the source of truth), not from the implementation,
+ * so a retuned table value moves the expected switch with it. The test
+ * asserts observable behavior just before, at, and just after the boundary
+ * (both scrub directions). A row is vacuous if pre === post.
+ */
 function boundaryRows(m, t) {
   const tx = (k) => (p) => m.txPhase(p)[k]
   const pr = (k) => (p) => m.processingPhase(p)[k]
@@ -41,8 +48,20 @@ function boundaryRows(m, t) {
     ["TX.CAP[1] id", m.TX.CAP[1], tx("id"), "cap", "elongate", "elongate"],
     ["TX.CLEAVE id", m.TX.CLEAVE, tx("id"), "elongate", "release", "release"],
     ["TX.CLEAVE cleaved", m.TX.CLEAVE, tx("cleaved"), false, true, true],
-    // Release hands off to terminate when Pol II continuation begins (not when release motion ends).
+    // Rule 3: terminate = "polymerase runs on briefly..." so the id hands
+    // off at continuation onset (TX.CONT[0]), not at release-motion end.
     ["TX.CONT[0] id", m.TX.CONT[0], tx("id"), "release", "terminate", "terminate"],
+    // Rule 3: DNA re-anneals during Pol II lift and is fully closed just
+    // before hold (close starts at lift, ends at HOLD - 0.01).
+    ["TX.LIFT[0] DNA fully open", m.TX.LIFT[0], (p) => m.txPhase(p).open === 1, true, true, false],
+    [
+      "TX.HOLD-0.01 DNA fully closed",
+      m.TX.HOLD - 0.01,
+      (p) => m.txPhase(p).open === 0,
+      false,
+      true,
+      true,
+    ],
     ["TX.HOLD id", m.TX.HOLD, tx("id"), "terminate", "hold", "hold"],
     ["PR.RECOGNITION id", m.PR.RECOGNITION, pr("id"), "intact", "recognition", "recognition"],
     ["PR.ACTIVATION id", m.PR.ACTIVATION, pr("id"), "recognition", "activation", "activation"],
