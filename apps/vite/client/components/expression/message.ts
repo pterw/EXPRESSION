@@ -75,27 +75,30 @@ export interface TxPhase {
   copying: boolean
 }
 export function txPhase(p: number): TxPhase {
-  const close = ease(seg(p, 0.83, 0.88))
+  const openStart = TX.ASSEMBLE_END - 0.01
+  const openEnd = TX.START + 0.02
+  // DNA re-anneals during Pol II lift; fully closed just before the hold.
+  const close = ease(seg(p, TX.LIFT[0], TX.HOLD - 0.01))
   const id: TxPhaseId =
-    p < 0.11
+    p < openStart
       ? "assemble"
-      : p < 0.16
+      : p < openEnd
         ? "open"
         : p >= TX.CAP[0] && p < TX.CAP[1]
           ? "cap"
           : p < TX.CLEAVE
             ? "elongate"
-            : p < 0.78
+            : p < TX.CONT[0]
               ? "release"
               : p < TX.HOLD
                 ? "terminate"
                 : "hold"
   return {
     id,
-    open: ease(seg(p, TX.ASSEMBLE_END - 0.01, TX.START + 0.02)) * (1 - close),
+    open: ease(seg(p, openStart, openEnd)) * (1 - close),
     elong: seg(p, TX.START, TX.ELONG_END),
     capEnzyme: bell(p, TX.CAP[0], TX.CAP[1]),
-    cap: easeOut(seg(p, 0.4, 0.44)),
+    cap: easeOut(seg(p, TX.CAP[0] + 0.02, TX.CAP[0] + 0.06)),
     cleaved: p >= TX.CLEAVE,
     release: seg(p, TX.RELEASE[0], TX.RELEASE[1]),
     cont: ease(seg(p, TX.CONT[0], TX.CONT[1])),

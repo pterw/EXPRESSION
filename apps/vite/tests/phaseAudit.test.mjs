@@ -41,6 +41,8 @@ function boundaryRows(m, t) {
     ["TX.CAP[1] id", m.TX.CAP[1], tx("id"), "cap", "elongate", "elongate"],
     ["TX.CLEAVE id", m.TX.CLEAVE, tx("id"), "elongate", "release", "release"],
     ["TX.CLEAVE cleaved", m.TX.CLEAVE, tx("cleaved"), false, true, true],
+    // Release hands off to terminate when Pol II continuation begins (not when release motion ends).
+    ["TX.CONT[0] id", m.TX.CONT[0], tx("id"), "release", "terminate", "terminate"],
     ["TX.HOLD id", m.TX.HOLD, tx("id"), "terminate", "hold", "hold"],
     ["PR.RECOGNITION id", m.PR.RECOGNITION, pr("id"), "intact", "recognition", "recognition"],
     ["PR.ACTIVATION id", m.PR.ACTIVATION, pr("id"), "recognition", "activation", "activation"],
