@@ -30,7 +30,7 @@ export const PRESETS: Preset[] = [
     minK: 0.22,
   },
   { target: [0, 0.3, 0], dir: [0.2, 0.3, 1], half: [3.9, 2.3], polar: [0.14, 2.82], minK: 0.18 },
-  { target: [0, 0.45, 0], dir: [0.05, 0.28, 1], half: [4.6, 1.9], polar: [0.14, 2.82], minK: 0.18 },
+  { target: [0, 0.45, 0], dir: [0.05, 0.28, 1], half: [4.0, 1.9], polar: [0.14, 2.82], minK: 0.18 },
   // Nuclear export: framed 15% tighter (hero half extents × 0.85).
   {
     target: [0.3, 0.1, 0],
@@ -42,7 +42,7 @@ export const PRESETS: Preset[] = [
   {
     target: [0.15, 1.1, 0],
     dir: [0.45, 0.3, 1],
-    half: [3.5, 2.7],
+    half: [3.5, 2.3],
     polar: [0.14, 2.82],
     minK: 0.18,
   },

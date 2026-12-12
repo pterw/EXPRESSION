@@ -86,3 +86,139 @@ The measured interval starts at `buildCell()` entry and finishes immediately bef
 
 5. For the matched pixel count, repeat desktop Cell with contact shading off at device scale 1.5. Compare the actual buffer, camera state, and draw counters with desktop device scale 1. For retained resources use one desktop page and capture metrics after navigating in order to Transcription, Translation, and back to Cell. The console capture API can set the chapter, view, and progress from the table before you sample each stage.
 6. For CPU timing, in a disposable copy add `performance.mark("xp-cell-build-start")` as the first statement in [`buildCell()`](../apps/vite/client/components/expression/scenes/cellBuild.ts), then mark `xp-cell-build-end` immediately before its final return and call `performance.measure("xp-cell-build", "xp-cell-build-start", "xp-cell-build-end")`. Build and preview that copy. Load fresh Cell pages three times at each viewport and read `performance.getEntriesByName("xp-cell-build").map((entry) => entry.duration)`. Keep those measurements separate from the ordinary preview runs.
+
+## Local headless baseline on December 11, 2026
+
+This is a second machine cohort, not a replacement for the RTX 3070 baseline
+above. The app was built from the current branch with Node.js 22.22.3 and pnpm
+9.15.0. Browser automation used headless Chromium 158.0.8127.0 with Puppeteer
+26.1.0 at 1440 × 900, DPR 1. WebGL rendered through ANGLE's Vulkan SwiftShader
+software device, not a physical GPU. The active cell canvas measured 1075 ×
+640 CSS pixels and 1075 × 639 drawing-buffer pixels. Contact shading was Global
+and active, as on the default route.
+
+A single cold page took 12.65 s from the `DOMContentLoaded` return to the
+capture API becoming available. This is one end-to-end harness observation,
+not a median or an isolated `buildCell()` duration. The earlier 7.99 s median
+for `buildCell()` remains the comparable browser construction measurement.
+The build rendered all visited chapters and the illustrated fallback without
+a blank WebGL canvas. Two or three requests logged `ERR_CONNECTION_CLOSED`;
+the environment only permits outbound access to a limited set of hosts, so
+external font or deployment fetches cannot be evaluated here.
+
+| Chapter / view           | Progress | Calls | Triangles | Geometries\* | Textures\* | Programs\* |
+| ------------------------ | -------: | ----: | --------: | -----------: | ---------: | ---------: |
+| Cell · Cutaway           |     0.50 |   117 |   945,080 |           48 |         17 |         31 |
+| Transcription · Overview |     0.42 |    47 |   523,893 |           57 |         17 |         37 |
+| Transcription · Reveal   |     0.42 |    48 |   576,685 |           57 |         17 |         39 |
+| RNA processing           |     0.50 |    29 |   120,749 |           62 |         17 |         39 |
+| Nuclear export           |     0.50 |    47 |   244,557 |           76 |         17 |         50 |
+| Translation · Overview   |     0.48 |    39 |   161,101 |           82 |         17 |         51 |
+| Translation · Reveal     |     0.48 |    44 |   176,201 |           83 |         17 |         53 |
+
+\* Renderer geometry, texture, and program counts came from one page visiting
+chapters in order; they are cumulative retained resources, not isolated
+per-chapter counts. The active view's call and triangle counts are per frame.
+The pixel budget kept DPR at 1 for the sampled desktop.
+
+Repeated foreground rAF samples on SwiftShader varied from 0.5 to 1.4 callbacks
+per second, with long stalls. Those samples are not a valid steady-state target
+for physical hardware and must not be compared to the Windows/RTX FPS values
+above. The screenshots and WebGL counters are still useful for composition and
+scene complexity; the existing GPU-backed trials remain the FPS reference.
+
+A separate production-mode Vite SSR profiling run called `buildCell()` once on
+the same checkout. It took 10.23 s and built 26 pores and 183 ribosomes. The
+CPU profile attributed 2.77 s of self time to `planform()` in `cellParts.ts`,
+1.43 s to `meshImplicit()` there, and 0.67 s to garbage collection. These are
+single local CPU samples, not browser startup medians. Source inspection found
+that the Golgi's implicit surface sampling dominated construction, and its
+color pass calculated a planform whenever a nearer cisterna was found even
+though only the final nearest cisterna's distance was used.
+
+### Golgi mesh pass, same local harness
+
+The measured target was the six stacked Golgi cisternae in `buildGolgi()`. The
+voxel spacing moved from 0.020 to 0.024; the authored cisterna thickness is
+0.046, so it still spans about two voxels. The color pass now selects the
+nearest cisterna first and evaluates only its planform. A regression ray still
+crosses all six separated sacs (12 membrane intersections), and cis-to-trans
+color polarity remains intact.
+
+| Local production-mode sample   |  Before |  After | Change |
+| ------------------------------ | ------: | -----: | -----: |
+| `buildGolgi()` elapsed         |  5.94 s | 4.01 s | −32.6% |
+| Golgi vertices                 |  42,423 | 30,136 | −29.0% |
+| Golgi triangles                |  72,996 | 50,584 | −30.7% |
+| `buildCell()` elapsed          | 10.23 s | 8.13 s | −20.5% |
+| `planform()` CPU self time     |  2.77 s | 1.89 s | −32.0% |
+| `meshImplicit()` CPU self time |  1.43 s | 1.21 s | −15.5% |
+
+These are one-shot Node.js 22.22.3 production-mode Vite SSR CPU samples on the
+same checkout, not a repeated benchmark or a browser FPS claim. The existing
+RTX 3070 construction median remains the hardware reference. At the matched
+1440 × 900 Cell capture, the Golgi stack silhouette and cis-to-trans shading
+show no perceptible change at overview scale; close-up inspection and the
+six-crossing geometry test preserve the distinct cisternae. In the matched
+1440 × 900 browser frame, the full Cell scene now reports 117 draw calls and
+900,256 triangles, down 44,824 triangles (4.7%) from the baseline capture.
+SwiftShader is still the renderer; this is a geometry count, not an FPS claim.
+
+### Camera composition pass
+
+Baseline screenshots showed the RNA-processing model and translating ribosome
+underfilling the desktop stage. Only their owning camera preset fit extents
+changed: RNA processing from `[4.6, 1.9]` to `[4.0, 1.9]`, and translation
+from `[3.5, 2.7]` to `[3.5, 2.3]`. At the matched 1440 × 900 view and 36° FOV,
+the fitted camera distances decrease from 10.55 to 9.18 units (13.0%) and
+12.22 to 10.41 units (14.8%) respectively. These remain inside the authored
+safe frame; scene geometry, palette, and chapter durations are unchanged.
+
+The matched headless browser frames retained 29 calls / 120,749 triangles for
+RNA processing and 39 / 161,101 for translation. The five chapters and all
+available views were reviewed at 1440 × 900; the two reframed chapters were
+also reviewed at 1280 × 800 and 1920 × 1080. The illustrated fallback remained
+visible at those desktop sizes. A browser interaction pass verified selection,
+focus/reset returning to the authored camera target, labels and view switches,
+forward/backward scrubbing, a guided Cell-to-Transcription handoff, and the
+reduced-motion preference. The only console errors were sandbox-blocked
+external requests; there were no JavaScript page errors. Browser samples use
+SwiftShader and do not support GPU frame-time claims.
+
+At 1280 × 800, 1440 × 900, and 1920 × 1080, the illustrated fallback stage
+measured 952 × 550, 1075 × 640, and 1437 × 788 respectively. The fallback SVG
+and primary desktop layout remained present at all three sizes. Captures were
+made in `.scratch/captures/baseline/` and are intentionally untracked.
+
+### Cell named-geometry inventory and visual review, December 11, 2026
+
+A fresh production-mode Vite SSR run recursively inventoried 37 named Cell
+geometry references. Their individual triangle counts sum to 326,447. The
+largest are smooth ER (52,700), rough ER (51,840), Golgi (50,584), and the
+nuclear envelope (38,568). Those four account for 193,692 triangles (59.3% of
+the named-reference total); three distinct mitochondrial inner membranes add
+57,779. This is an inventory of geometry references, not the frame's submitted
+triangle total: shared geometry is rendered repeatedly (including 183 ribosome
+instances), and the browser's active contact-shading compositor adds passes.
+Thus it does not reconcile one-to-one with the 900,256 Cell frame counter.
+
+The largest surfaces have intentional construction detail: the ER sheets use
+540 × 24 sampling, the Golgi was already reduced to 50,584 triangles by the
+measured Task 1 change, and the nuclear envelope uses a 96 × 64 shell grid
+with openings and joined pore rims. A fresh `buildCell()` sample took 8.54 s,
+within the scale of the earlier one-shot 8.13 s SSR sample; this does not
+indicate a new cold-build regression. The named-mesh geometry audit reported
+zero non-finite values and degenerate triangles for each audited component.
+It also retained the 26 open pore channels and scaffold axes, the continuous
+ER topology, zero membrane-extent breaches, and nonnegative mitochondrial
+movement-envelope clearances (minimum 0.200; membrane clearance minimum 0).
+
+Matched 1440 × 900 Cell captures with contact shading Global active and Off
+showed no evident composition, clipping, label, or focal-readability defect.
+Their counters (117 calls / 900,256 triangles active versus 59 / 480,799 Off)
+are not a geometry-only comparison: the active state runs the compositor and
+extra scene passes. The run uses SwiftShader and sampled no steady-state frame
+times, so it establishes neither device GPU cost nor FPS. No further mesh
+simplification, lighting, or shader change was justified by this
+evidence; keeping the existing detail avoids trading away biological shape
+without a demonstrated user-visible performance gain.
