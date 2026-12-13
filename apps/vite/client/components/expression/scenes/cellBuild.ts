@@ -1305,7 +1305,7 @@ export function buildCell() {
     }).translate(0.05, -0.48, 0.04),
   ])
 
-  // The Golgi stack is shown complete (no end slice); the ER reveal is a scooped window (erCutMaterial).
+  // The Golgi stack is shown complete (no end slice); the rough ER uses lumenMaterial.
   // Rollback: restore the plane at local x = GOLGI_CUT_X (cellParts.ts) to bring back the lumen end cut.
   const golgiClip: THREE.Plane[] = []
 

@@ -10,6 +10,7 @@ let shaderExt
 let helpers
 let surfaceFinish
 let softScatter
+let cellMaterials
 
 function compilePhysical(material, overrides = {}) {
   const shader = {
@@ -31,6 +32,7 @@ before(async () => {
   helpers = await server.ssrLoadModule(`${expr}/three/helpers.ts`)
   surfaceFinish = await server.ssrLoadModule(`${expr}/three/surfaceFinish.ts`)
   softScatter = await server.ssrLoadModule(`${expr}/three/softScatter.ts`)
+  cellMaterials = await server.ssrLoadModule(`${expr}/scenes/cellMaterials.ts`)
 })
 
 after(() => server?.close())
@@ -326,4 +328,82 @@ test("lumenMaterial composes with applySurfaceFinish and applySoftScatter in pip
     assert.ok(idx > prev, `expected "${marker}" in order (idx=${idx}, prev=${prev})`)
     prev = idx
   }
+})
+
+/**
+ * Given two physical materials where `nearFade` and `applySurfaceFinish` are attached in opposite
+ * orders,
+ * When both compile against `THREE.ShaderLib.physical`,
+ * Then neither overwrites the other, both include `near-fade-v1` and `xpFinish-v1` in their
+ * cache key, and both emit `vNfW` before `float xpFinishN =`.
+ */
+test("nearFade and applySurfaceFinish compose order-independently", (t) => {
+  const { mat } = helpers
+  const { applySurfaceFinish, sizedProfile } = surfaceFinish
+  const { nearFade } = cellMaterials
+
+  const profile = sizedProfile(8.4)
+  const fadeFirst = applySurfaceFinish(nearFade(mat("#7BAA99")), profile, { name: "fade-first" })
+  const finishFirst = nearFade(
+    applySurfaceFinish(mat("#7BAA99"), profile, { name: "finish-first" })
+  )
+  t.after(() => {
+    fadeFirst.dispose()
+    finishFirst.dispose()
+  })
+
+  for (const m of [fadeFirst, finishFirst]) {
+    const key = m.customProgramCacheKey()
+    assert.ok(key.includes("near-fade-v1"), `missing near-fade-v1 in key: ${key}`)
+    assert.ok(key.includes("xpFinish-v1"), `missing xpFinish-v1 in key: ${key}`)
+
+    const compiled = compilePhysical(m)
+    assert.ok(compiled.vertexShader.includes("vNfW"))
+    assert.ok(compiled.vertexShader.includes("vXpFinishPos"))
+    const nfIdx = compiled.fragmentShader.indexOf("vNfW")
+    const finIdx = compiled.fragmentShader.indexOf("float xpFinishN =")
+    assert.ok(nfIdx > 0 && finIdx > nfIdx, `expected vNfW (${nfIdx}) before xpFinishN (${finIdx})`)
+  }
+})
+
+/**
+ * Given the cell-specific shader materials (`translucentShellMaterial`, `cytoGrowthMaterial`, and
+ * `translucentPeroxiMaterial`),
+ * When compiled against `THREE.ShaderLib.physical`,
+ * Then each has a distinct cache key and injects its uniforms and shader code cleanly.
+ */
+test("cell material factories compile cleanly with distinct cache keys", (t) => {
+  const { mat } = helpers
+  const { cytoGrowthMaterial, translucentPeroxiMaterial, translucentShellMaterial } = cellMaterials
+
+  const shell = translucentShellMaterial(
+    "#7BAA99",
+    { value: 0.5 },
+    { gapStart: 0.1, gapLength: 1.2 }
+  )
+  const cyto = cytoGrowthMaterial(
+    mat("#82B2CE"),
+    { value: 0.4 },
+    { min: 0.06, max: 0.84, tipColor: "#DCEEF7" }
+  )
+  const peroxi = translucentPeroxiMaterial("#8EA96A")
+  t.after(() => {
+    shell.dispose()
+    cyto.dispose()
+    peroxi.dispose()
+  })
+
+  const keys = [shell, cyto, peroxi].map((m) => m.customProgramCacheKey())
+  assert.equal(new Set(keys).size, 3)
+
+  const cShell = compilePhysical(shell)
+  assert.ok(cShell.fragmentShader.includes("uViewMix"))
+  assert.equal(cShell.uniforms.uGapCenter.value, 0.1 + 0.6)
+
+  const cCyto = compilePhysical(cyto)
+  assert.ok(cCyto.vertexShader.includes("aGrowth"))
+  assert.ok(cCyto.fragmentShader.includes("uCytoGrow"))
+
+  const cPeroxi = compilePhysical(peroxi)
+  assert.ok(cPeroxi.fragmentShader.includes("xpPF"))
 })
