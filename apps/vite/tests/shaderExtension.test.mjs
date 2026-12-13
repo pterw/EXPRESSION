@@ -310,7 +310,7 @@ test("lumenMaterial composes with applySurfaceFinish and applySoftScatter in pip
 
   assert.notEqual(withLumen.customProgramCacheKey(), withoutLumen.customProgramCacheKey())
   assert.ok(withLumen.customProgramCacheKey().includes("lumen-v1"))
-  assert.ok(withLumen.customProgramCacheKey().includes("xpFinish-v1"))
+  assert.ok(withLumen.customProgramCacheKey().includes("xpFinish-v2"))
   assert.ok(withLumen.customProgramCacheKey().includes("xpScatter-v1"))
 
   const compiled = compilePhysical(withLumen)
@@ -334,7 +334,7 @@ test("lumenMaterial composes with applySurfaceFinish and applySoftScatter in pip
  * Given two physical materials where `nearFade` and `applySurfaceFinish` are attached in opposite
  * orders,
  * When both compile against `THREE.ShaderLib.physical`,
- * Then neither overwrites the other, both include `near-fade-v1` and `xpFinish-v1` in their
+ * Then neither overwrites the other, both include `near-fade-v1` and `xpFinish-v2` in their
  * cache key, and both emit `vNfW` before `float xpFinishN =`.
  */
 test("nearFade and applySurfaceFinish compose order-independently", (t) => {
@@ -355,7 +355,7 @@ test("nearFade and applySurfaceFinish compose order-independently", (t) => {
   for (const m of [fadeFirst, finishFirst]) {
     const key = m.customProgramCacheKey()
     assert.ok(key.includes("near-fade-v1"), `missing near-fade-v1 in key: ${key}`)
-    assert.ok(key.includes("xpFinish-v1"), `missing xpFinish-v1 in key: ${key}`)
+    assert.ok(key.includes("xpFinish-v2"), `missing xpFinish-v2 in key: ${key}`)
 
     const compiled = compilePhysical(m)
     assert.ok(compiled.vertexShader.includes("vNfW"))

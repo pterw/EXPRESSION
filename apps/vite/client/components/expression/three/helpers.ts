@@ -1,4 +1,5 @@
 import * as THREE from "three"
+import { bakeRelief } from "./relief"
 import { useFrame, type ThreeEvent } from "@react-three/fiber"
 import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js"
 import { actions, store } from "../store"
@@ -108,6 +109,7 @@ export function blobGeometry(o: BlobOptions = {}) {
     g.setIndex(out)
   }
   g.computeVertexNormals()
+  if (col) bakeRelief(g)
   g.computeBoundingSphere()
   return g
 }

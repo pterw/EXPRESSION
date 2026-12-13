@@ -371,9 +371,9 @@ export function TranslationScene() {
       // Central protuberance and the two stalks grow out of the same surface (no separate, intersecting lobes).
       r *=
         1 +
-        lobe(n, LOBE_CP, 0.3, 0.06) +
-        lobe(n, LOBE_L, 0.24, 0.035) +
-        lobe(n, LOBE_P, 0.18, 0.035)
+        lobe(n, LOBE_CP, 0.3, 0.105) +
+        lobe(n, LOBE_L, 0.24, 0.075) +
+        lobe(n, LOBE_P, 0.18, 0.075)
       if (n.z > 0.05 && n.y < 0.4) {
         r *= 1 - 0.32 * smooth(clamp01((n.z - 0.05) / 0.6)) * smooth(clamp01((0.4 - n.y) / 0.8))
       }
@@ -411,7 +411,7 @@ export function TranslationScene() {
             0.12 *
               smooth(clamp01((n.y - 0.5) / 0.3)) *
               smooth(clamp01((0.35 - Math.abs(n.z)) / 0.2))) *
-          (1 + lobe(n, LOBE_HEAD, 0.16, 0.06) + lobe(n, LOBE_PLAT, 0.12, 0.05)),
+          (1 + lobe(n, LOBE_HEAD, 0.16, 0.11) + lobe(n, LOBE_PLAT, 0.12, 0.09)),
       }),
       bead: beadGeometry(),
       link: new THREE.CylinderGeometry(1, 1, 1, 10, 1),
@@ -796,7 +796,9 @@ export function TranslationScene() {
     const ta = trnaAnchor.current
     if (ta) {
       ta.visible = newest >= 0
-      if (newest >= 0) ta.position.copy(pose[newest]).add(P.set(-0.1, 1.15, 0.4))
+      // Keep the tag on the outer shoulder, clear of the peptide in Reveal.
+      if (newest >= 0)
+        ta.position.copy(pose[newest]).addScaledVector(P.set(-0.04, 0.96, 0.34), sc[newest])
     }
     const pa = pepAnchor.current
     if (pa) {

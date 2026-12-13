@@ -4,6 +4,7 @@
 // Only lattice points inside each primitive's padded bounding box are evaluated, so thin structures
 // stay cheap. Output: indexed geometry with gradient normals, consistent winding, optional colours.
 import * as THREE from "three"
+import { bakeRelief } from "./relief"
 
 export type Field = (x: number, y: number, z: number) => number
 
@@ -270,6 +271,7 @@ export function meshImplicit(prims: Prim[], o: ImplicitOptions): THREE.BufferGeo
     geo.setAttribute("color", new THREE.BufferAttribute(col, 3))
   }
   geo.setIndex(idx)
+  if (o.color) bakeRelief(geo)
   geo.computeBoundingSphere()
   return geo
 }

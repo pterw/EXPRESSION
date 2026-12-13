@@ -205,3 +205,34 @@ test("message beads keep a round silhouette within the repeated mesh budget", as
   })
   assert.ok(hits[0].distanceTo(hits[1]) > 1.94)
 })
+
+/**
+ * GIVEN a thick shell painted the same amber on both sides,
+ * WHEN its surface colors are baked,
+ * THEN the concave lining is darker than the exterior without changing hue.
+ */
+test("surface relief separates the inner and outer walls without recoloring them", async (t) => {
+  const { meshImplicit } = await server.ssrLoadModule(`${scenes}/../three/implicit.ts`)
+  const shell = {
+    min: [-1, -1, -1],
+    max: [1, 1, 1],
+    f: (x, y, z) => Math.abs(Math.hypot(x, y, z) - 0.8) - 0.2,
+  }
+  const geo = meshImplicit([shell], { voxel: 0.1, color: (_, out) => out.setRGB(0.8, 0.4, 0.1) })
+  t.after(() => geo.dispose())
+  const { position, color } = geo.attributes
+  const point = new Vector3()
+  const inner = []
+  const outer = []
+  for (let i = 0; i < position.count; i++) {
+    const wall = point.fromBufferAttribute(position, i).length() < 0.8 ? inner : outer
+    const red = color.getX(i)
+    assert.ok(red >= 0.48 && red <= 0.88)
+    assert.ok(Math.abs(red - 2 * color.getY(i)) < 1e-6)
+    assert.ok(Math.abs(red - 8 * color.getZ(i)) < 1e-6)
+    wall.push(red)
+  }
+  assert.ok(inner.length > 0 && outer.length > 0)
+  const mean = (values) => values.reduce((sum, value) => sum + value, 0) / values.length
+  assert.ok(mean(inner) < 0.95 * mean(outer))
+})
