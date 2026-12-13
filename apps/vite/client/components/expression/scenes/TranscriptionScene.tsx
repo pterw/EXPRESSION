@@ -467,7 +467,7 @@ function clampPolGeometry() {
   return meshImplicit(
     parts.map((p) => p.f.prim),
     {
-      voxel: 0.055,
+      voxel: 0.065,
       k: 0.28,
       color: (p, out) => {
         let cavSum = 0
@@ -556,17 +556,22 @@ function buildPolExitChannelCut() {
   const dnaA1 = new THREE.Vector3(1.35, 0.78, 0.24)
   const dnaB0 = new THREE.Vector3(-1.35, -0.66, -0.04)
   const dnaB1 = new THREE.Vector3(1.35, -0.66, -0.04)
-  return (x: number, y: number, z: number) => {
+  const radius = 0.27
+  const blend = 0.14
+  return (surface: number, x: number, y: number, z: number) => {
+    // The deepest possible cut is the RNA channel radius. Beyond the blend
+    // band the smooth maximum would return the original field unchanged.
+    if (surface >= radius + blend) return surface
     let d = 1e3
     for (let i = 0; i < samples.length - 1; i++) {
-      const dist = segDist2(x, y, z, samples[i], samples[i + 1]) - 0.27
+      const dist = segDist2(x, y, z, samples[i], samples[i + 1]) - radius
       if (dist < d) d = dist
     }
     const dA = segDist2(x, y, z, dnaA0, dnaA1) - 0.23
     const dB = segDist2(x, y, z, dnaB0, dnaB1) - 0.23
     if (dA < d) d = dA
     if (dB < d) d = dB
-    return d
+    return smax(surface, -d, blend)
   }
 }
 
@@ -609,9 +614,9 @@ function fusedPolGeometry() {
   const geo = meshImplicit(
     parts.map((p) => p.f.prim),
     {
-      voxel: 0.05,
+      voxel: 0.0625,
       k: FUSE_K,
-      post: (d, x, y, z) => smax(d, -channelCut(x, y, z), 0.14),
+      post: channelCut,
       color: (p, out) => {
         let r = 0
         let g = 0

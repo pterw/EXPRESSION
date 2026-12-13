@@ -575,7 +575,7 @@ function rimPoint(c: Cis, psi: number, inset = 0.9) {
 
 function cisternaPrim(c: Cis, k: number, tgn: boolean): Prim {
   const r = rng(c.seed * 37 + 5)
-  const holes: { x: number; z: number; r: number }[] = []
+  const holes: { x: number; z: number; r: number; distance: number }[] = []
   for (let tries = 0; tries < 400 && holes.length < c.holes; tries++) {
     const ang = r() * TAU
     // Tuck fenestrations toward the lateral/peripheral margins so the cis face reads naturally.
@@ -586,9 +586,17 @@ function cisternaPrim(c: Cis, k: number, tgn: boolean): Prim {
     const x = X + c.ox
     if (planform(c, x, z, tgn) > -(rh + c.rr + 0.035)) continue
     if (holes.some((h) => Math.hypot(h.x - x, h.z - z) < h.r + rh + 0.055)) continue
-    holes.push({ x, z, r: rh })
+    holes.push({ x, z, r: rh, distance: 0 })
   }
   const rc = c.rr * 0.86
+  // Lattice samples run along y. Cache only the last column per sac so
+  // projection samples at arbitrary coordinates cannot reuse stale values.
+  let lastX = NaN
+  let lastZ = NaN
+  let height = 0
+  let slope = 0
+  let d2 = 0
+  let rrLocal = 0
   const zMax = c.b * 1.3 + c.rr * 1.25
   return {
     min: [c.ox - c.a - c.rr * 1.3 - 0.03, c.y - c.rr * 1.3 - 0.08, -zMax],
@@ -598,20 +606,25 @@ function cisternaPrim(c: Cis, k: number, tgn: boolean): Prim {
       zMax,
     ],
     f: (x, y, z) => {
-      const d2 = planform(c, x, z, tgn)
-      const hx = golgiHx(c, x, z)
-      const hz = golgiHz(c, x, z)
-      const dm = (y - golgiH(c, x, z)) / Math.sqrt(1 + hx * hx + hz * hz)
-      const psi = Math.atan2(z / Math.max(0.1, c.b), (x - c.ox) / Math.max(0.1, c.a))
-      // Pillowy, organically dilated rim swells naturally around the cisternal perimeter.
-      const rrLocal =
-        c.rr *
-        (1 + 0.14 * Math.sin(5 * psi + c.seed * 1.9) + 0.08 * Math.cos(3 * psi - c.seed * 1.3))
+      if (x !== lastX || z !== lastZ) {
+        lastX = x
+        lastZ = z
+        d2 = planform(c, x, z, tgn)
+        const hx = golgiHx(c, x, z)
+        const hz = golgiHz(c, x, z)
+        height = golgiH(c, x, z)
+        slope = Math.sqrt(1 + hx * hx + hz * hz)
+        const psi = Math.atan2(z / Math.max(0.1, c.b), (x - c.ox) / Math.max(0.1, c.a))
+        rrLocal =
+          c.rr *
+          (1 + 0.14 * Math.sin(5 * psi + c.seed * 1.9) + 0.08 * Math.cos(3 * psi - c.seed * 1.3))
+        for (const hole of holes) hole.distance = hole.r - Math.hypot(x - hole.x, z - hole.z)
+      }
+      const dm = (y - height) / slope
       const slab = Math.max(d2 + rc * 0.55, Math.abs(dm) - c.tb)
       const rim = Math.hypot(d2 + rc, dm) - rrLocal
       let d = smin(slab, rim, 0.026)
-      for (const h of holes) d = smax(d, -(Math.hypot(x - h.x, z - h.z) - h.r), 0.028)
-      void k
+      for (const h of holes) d = smax(d, h.distance, 0.028)
       return d
     },
   }

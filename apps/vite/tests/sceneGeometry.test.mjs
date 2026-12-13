@@ -132,3 +132,37 @@ test("tRNA geometry provides three separate codon contacts and a peptide attachm
   }
   assert.ok(gapSquared < 0.17 ** 2, "the CCA end must reach inside the attached amino-acid sphere")
 })
+
+/**
+ * GIVEN a signed sphere spanning negative and positive grid coordinates,
+ * WHEN the mesher projects the lattice crossings,
+ * THEN it preserves the radius and outward normals within the field budget.
+ */
+test("surface nets project a signed sphere within a bounded field budget", async (t) => {
+  const { meshImplicit } = await server.ssrLoadModule(`${scenes}/../three/implicit.ts`)
+  let samples = 0
+  const sphere = {
+    min: [-0.51, -0.51, -0.51],
+    max: [0.51, 0.51, 0.51],
+    f(x, y, z) {
+      samples++
+      return Math.hypot(x, y, z) - 0.51
+    },
+  }
+  const geometry = meshImplicit([sphere], { voxel: 0.08 })
+  t.after(() => geometry.dispose())
+  const { position, normal } = geometry.attributes
+  geometry.computeBoundingBox()
+  assert.ok(geometry.boundingBox.min.x < -0.5 && geometry.boundingBox.max.x > 0.5)
+  const point = new Vector3()
+  const direction = new Vector3()
+  for (let i = 0; i < position.count; i++) {
+    point.fromBufferAttribute(position, i)
+    direction.fromBufferAttribute(normal, i)
+    assert.ok(Math.abs(point.length() - 0.51) < 0.001)
+    assert.ok(Math.abs(direction.length() - 1) < 1e-5)
+    assert.ok(point.normalize().dot(direction) > 0.999)
+  }
+  // A padded radius of 0.71 spans at most 19 lattice points per axis.
+  assert.ok(samples <= 19 ** 3 + 8 * position.count, `${samples} field evaluations`)
+})

@@ -42,7 +42,7 @@
 
 **Interfaces** — Keep `meshImplicit(prims: Prim[], o: ImplicitOptions): THREE.BufferGeometry` and the existing field and color callbacks. Preserve clipping, bounds and indexed output for all consumers.
 
-- [ ] Add “surface nets project a signed sphere within a bounded field budget”. Count calls to an independent distance field centered at the origin. Check every vertex and normal, and require both hemispheres.
+- [x] Add “surface nets project a signed sphere within a bounded field budget”. Count calls to an independent distance field centered at the origin. Check every vertex and normal, and require both hemispheres.
 
 ```js
 assert.ok(Math.abs(point.length() - 0.51) < 0.001)
@@ -51,10 +51,10 @@ assert.ok(point.normalize().dot(normal) > 0.999)
 assert.ok(samples <= 19 ** 3 + 8 * position.count)
 ```
 
-- [ ] Run `pnpm --filter @vibe/app-vite test`. Expect the evaluation budget to fail with spacing 0.08, radius 0.51 and no blend.
-- [ ] Reuse a single central gradient for bounded projection and shading. Avoid redundant lattice work for uniform regions. Trim expensive field calculations outside relevant surfaces where doing so preserves the zero set. Keep retained data local to the build.
-- [ ] Repeat the suite. Require the sphere, Golgi ray, tRNA contacts, ER and phase checks to pass. Inspect the cut channel and folded surfaces in the browser.
-- [ ] Commit as `perf(geometry): reduce implicit surface sampling work`.
+- [x] Run `pnpm --filter @vibe/app-vite test`. Expect the evaluation budget to fail with spacing 0.08, radius 0.51 and no blend.
+- [x] Reuse a single central gradient for bounded projection and shading. Avoid redundant lattice work for uniform regions. Trim expensive field calculations outside relevant surfaces where doing so preserves the zero set. Keep retained data local to the build.
+- [x] Repeat the suite. Require the sphere, Golgi ray, tRNA contacts, ER and phase checks to pass. Inspect the cut channel and folded surfaces in the browser.
+- [x] Commit as `perf(geometry): reduce implicit surface sampling work`.
 
 ### Task 3 — Spend triangles on silhouettes
 
