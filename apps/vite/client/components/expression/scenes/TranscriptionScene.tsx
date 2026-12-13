@@ -28,6 +28,7 @@ import { meshImplicit, smax, smin, type Prim } from "../three/implicit"
 import { MOLECULAR_COLORS as C, ORGANELLE_COLORS as O, PALETTE_FINISH } from "../three/visuals"
 import { applySurfaceFinish, finishFor } from "../three/surfaceFinish"
 import { applySoftScatter, SCATTER } from "../three/softScatter"
+import { extendMaterialShader } from "../three/shaderExtension"
 import { isCaptureStill } from "../three/capture"
 import { publishInstanceMatrices } from "../three/instanceMatrices"
 import {
@@ -646,29 +647,18 @@ function fusedPolGeometry() {
  */
 function polRevealMaterial(m: THREE.MeshPhysicalMaterial) {
   const u = { uClampAlpha: { value: 1 } }
-  const prev = m.onBeforeCompile
-  m.onBeforeCompile = (sh, r) => {
-    prev.call(m, sh, r)
-    Object.assign(sh.uniforms, u)
-    sh.vertexShader = sh.vertexShader
-      .replace(
-        "#include <common>",
-        "#include <common>\nattribute float aClamp;\nvarying float vClamp;"
-      )
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvClamp = aClamp;")
-    sh.fragmentShader = sh.fragmentShader
-      .replace(
-        "#include <common>",
-        "#include <common>\nuniform float uClampAlpha;\nvarying float vClamp;"
-      )
-      .replace(
-        "#include <alphamap_fragment>",
-        `#include <alphamap_fragment>
-if (!gl_FrontFacing) diffuseColor.rgb *= 0.82;
-diffuseColor.a *= mix(1.0, uClampAlpha, vClamp);`
-      )
-  }
-  m.customProgramCacheKey = () => "pol-fused-reveal-v2"
+  extendMaterialShader(m, {
+    id: "polFusedReveal",
+    key: "pol-fused-reveal-v2",
+    uniforms: u,
+    slots: {
+      vertexCommon: "attribute float aClamp;\nvarying float vClamp;",
+      vertexBegin: "vClamp = aClamp;",
+      fragmentCommon: "uniform float uClampAlpha;\nvarying float vClamp;",
+      fragmentAlpha:
+        "if (!gl_FrontFacing) diffuseColor.rgb *= 0.82;\ndiffuseColor.a *= mix(1.0, uClampAlpha, vClamp);",
+    },
+  })
   return { m, u }
 }
 

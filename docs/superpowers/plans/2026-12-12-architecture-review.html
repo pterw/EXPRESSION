@@ -1,0 +1,855 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Architecture review for EXPRESSION</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script type="module">
+      import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs"
+      mermaid.initialize({ startOnLoad: true, theme: "neutral", securityLevel: "loose" })
+    </script>
+    <style>
+      .seam {
+        stroke-dasharray: 4 4;
+      }
+      .leak {
+        stroke: #dc2626;
+      }
+      .deep {
+        background: linear-gradient(135deg, #0f172a, #1e293b);
+      }
+    </style>
+  </head>
+  <body class="bg-stone-50 text-slate-900 font-sans">
+    <main class="max-w-5xl mx-auto px-6 py-12 space-y-12">
+      <header
+        class="border-b border-slate-200 pb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"
+      >
+        <div>
+          <p class="text-xs uppercase tracking-widest text-slate-500">Architecture review</p>
+          <h1 class="text-3xl font-serif font-semibold tracking-tight text-slate-900">
+            EXPRESSION
+          </h1>
+          <p class="text-sm text-slate-500 mt-1">
+            2026-12-12 · apps/vite/client/components/expression
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-4 text-xs text-slate-600">
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-4 h-3 border border-slate-400 bg-white inline-block rounded-sm"></span>
+            module
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-5 border-t-2 border-dashed border-slate-500 inline-block"></span>
+            seam
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-5 border-t-2 border-red-600 inline-block"></span>
+            leakage
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-4 h-3 deep border border-slate-800 inline-block rounded-sm"></span>
+            deep module
+          </span>
+        </div>
+      </header>
+
+      <section id="candidates" class="space-y-10">
+        <!-- Candidate 1: Cross-section + boxes-and-arrows -->
+        <article
+          id="cand-1"
+          class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-5"
+        >
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <h2 class="text-xl font-serif font-semibold text-slate-900">
+              1. Unify shader extension hooks and cell material composition
+            </h2>
+            <div class="flex items-center gap-2">
+              <span
+                class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-800"
+                >Strong</span
+              >
+              <span
+                class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700"
+                >in-process</span
+              >
+            </div>
+          </div>
+
+          <ul class="font-mono text-xs text-slate-600 flex flex-wrap gap-x-4 gap-y-1">
+            <li>three/surfaceFinish.ts</li>
+            <li>three/softScatter.ts</li>
+            <li>three/helpers.ts</li>
+            <li>scenes/cellMaterials.ts</li>
+            <li>scenes/cellParts.ts</li>
+            <li>scenes/CellScene.tsx</li>
+            <li>scenes/*Scene.tsx</li>
+          </ul>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <!-- Before: Cross-section -->
+            <div
+              class="rounded-lg border border-slate-200 bg-stone-50 p-4 flex flex-col justify-between min-h-[300px]"
+            >
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-3">
+                Before · Fragmented hook chains
+              </p>
+              <div class="space-y-2 my-auto">
+                <div
+                  class="h-11 border-l-4 border-red-600 bg-white px-3 flex items-center justify-between rounded-r shadow-xs"
+                >
+                  <span class="text-xs uppercase tracking-wider font-medium"
+                    >lumenMaterial / nearFade</span
+                  >
+                  <span class="text-[11px] text-red-600">overwrites hook + key</span>
+                </div>
+                <div
+                  class="h-11 border-l-4 border-red-600 bg-white px-3 flex items-center justify-between rounded-r shadow-xs"
+                >
+                  <span class="text-xs uppercase tracking-wider font-medium"
+                    >polReveal / radialFade</span
+                  >
+                  <span class="text-[11px] text-red-600">chains hook, drops key</span>
+                </div>
+                <div
+                  class="h-11 border-l-4 border-amber-500 bg-white px-3 flex items-center justify-between rounded-r shadow-xs"
+                >
+                  <span class="text-xs uppercase tracking-wider font-medium"
+                    >applySurfaceFinish</span
+                  >
+                  <span class="text-[11px] text-amber-700">tintAfterLumen flag leak</span>
+                </div>
+                <div
+                  class="h-11 border-l-4 border-slate-400 bg-white px-3 flex items-center justify-between rounded-r shadow-xs"
+                >
+                  <span class="text-xs uppercase tracking-wider font-medium">cellMaterials.ts</span>
+                  <span class="text-[11px] text-red-600">reaches into cellBuild</span>
+                </div>
+              </div>
+              <p class="text-[11px] text-slate-500 mt-3">
+                Callers encode hook order in comments; 3 dead exports remain.
+              </p>
+            </div>
+
+            <!-- After: Deep module -->
+            <div
+              class="rounded-lg border border-slate-200 bg-stone-50 p-4 flex flex-col justify-between min-h-[300px]"
+            >
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-3">
+                After · One shader-extension seam
+              </p>
+              <div class="my-auto space-y-3">
+                <div
+                  class="flex items-center justify-center gap-2 text-xs uppercase tracking-wider"
+                >
+                  <span class="px-2.5 py-1 bg-white border border-slate-300 rounded"
+                    >CellScene</span
+                  >
+                  <span class="px-2.5 py-1 bg-white border border-slate-300 rounded"
+                    >Tx / Ex / Tl Scenes</span
+                  >
+                </div>
+                <div class="border-t-2 border-dashed border-slate-400 relative text-center">
+                  <span
+                    class="bg-stone-50 px-2 text-[10px] uppercase tracking-widest text-slate-500 -top-2.5 relative"
+                    >seam</span
+                  >
+                </div>
+                <div class="deep text-white rounded-lg p-4 border-2 border-slate-900 space-y-2">
+                  <div class="text-xs uppercase tracking-wider font-semibold text-emerald-300">
+                    Shader extension module
+                  </div>
+                  <div class="grid grid-cols-2 gap-1.5 text-[11px] text-slate-300">
+                    <div class="bg-slate-800/70 px-2 py-1 rounded">ordered slot registry</div>
+                    <div class="bg-slate-800/70 px-2 py-1 rounded">auto cache-key append</div>
+                    <div class="bg-slate-800/70 px-2 py-1 rounded">anchor guard</div>
+                    <div class="bg-slate-800/70 px-2 py-1 rounded">finish + scatter + fade</div>
+                  </div>
+                </div>
+              </div>
+              <p class="text-[11px] text-slate-500 mt-3">
+                Composition order lives inside one module; cell material builders consolidate
+                cleanly.
+              </p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm pt-1">
+            <div>
+              <p>
+                <strong class="font-medium text-slate-900">Problem:</strong> Seven modules patch
+                material shaders inconsistently—six overwrite prior hooks or cache keys—forcing
+                callers to track ordering rules and workarounds like
+                <code class="font-mono text-xs">tintAfterLumen</code>.
+              </p>
+              <p class="mt-2">
+                <strong class="font-medium text-slate-900">Solution:</strong> Consolidate shader
+                patching behind one deep extension module with explicit injection slots and
+                automatic cache-key chaining, and unify the split cell material helpers behind it.
+              </p>
+            </div>
+            <div>
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-1.5">Wins</p>
+              <ul class="list-disc pl-4 space-y-1 text-slate-700 text-sm">
+                <li>Locality: shader ordering lives in one module</li>
+                <li>Leverage: one interface serves every scene</li>
+                <li>Removes tintAfterLumen and 3 dead exports</li>
+                <li>Shader hook composition becomes testable in Node</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <!-- Candidate 2: Mermaid flowchart -->
+        <article
+          id="cand-2"
+          class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-5"
+        >
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <h2 class="text-xl font-serif font-semibold text-slate-900">
+              2. Collapse parallel look-preview stores and mutable palette globals
+            </h2>
+            <div class="flex items-center gap-2">
+              <span
+                class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-800"
+                >Strong</span
+              >
+              <span
+                class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700"
+                >in-process</span
+              >
+            </div>
+          </div>
+
+          <ul class="font-mono text-xs text-slate-600 flex flex-wrap gap-x-4 gap-y-1">
+            <li>three/lookPreview.ts</li>
+            <li>three/visuals.ts</li>
+            <li>three/capture.ts</li>
+            <li>three/AOComposer.tsx</li>
+            <li>Header.tsx</li>
+            <li>StageCanvas.tsx</li>
+            <li>Stage.tsx</li>
+          </ul>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div
+              class="rounded-lg border border-slate-200 bg-stone-50 p-4 min-h-[300px] flex flex-col justify-between"
+            >
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-2">
+                Before · 5 micro-stores + global mutation
+              </p>
+              <pre class="mermaid">
+flowchart LR
+  URL[4 URL parsers] -.leak.-> LP[lookPreview: 5 stores]
+  URL -.leak.-> RF[visuals.RENDER_FLAGS]
+  LP -->|Object.assign| GLOB[Mutable palette globals]
+  GLOB --> SC[StageCanvas key remount]
+  HD[Header ch===4 check] -.leak.-> AO[AOComposer]
+  classDef leak stroke:#dc2626,stroke-width:2px;
+  class RF,GLOB,HD leak
+              </pre>
+              <p class="text-[11px] text-slate-500 mt-2">
+                Two modules parse ?xp-ao and ?xp-light differently; 2 flag fields are dead.
+              </p>
+            </div>
+            <div
+              class="rounded-lg border border-slate-200 bg-stone-50 p-4 min-h-[300px] flex flex-col justify-between"
+            >
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-2">
+                After · One look-settings module
+              </p>
+              <pre class="mermaid">
+flowchart LR
+  U[Single URL reader] --> LS[[LookSettings deep module]]
+  LS --> SC[StageCanvas + AOComposer]
+  LS --> HD[Header]
+  LS --> CAP[capture.ts]
+  classDef deep fill:#0f172a,color:#f8fafc,stroke:#0f172a,stroke-width:2px;
+  class LS deep
+              </pre>
+              <p class="text-[11px] text-slate-500 mt-2">
+                Pure snapshot + palette lookup replaces 25 exports and import-time mutation.
+              </p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm pt-1">
+            <div>
+              <p>
+                <strong class="font-medium text-slate-900">Problem:</strong> Five identical
+                micro-stores in <code class="font-mono text-xs">lookPreview.ts</code>, four separate
+                URL query parsers, mutable palette objects, and a duplicated chapter-4 check in
+                <code class="font-mono text-xs">Header.tsx</code> scatter render configuration
+                across seven files.
+              </p>
+              <p class="mt-2">
+                <strong class="font-medium text-slate-900">Solution:</strong> Merge render toggles,
+                URL precedence, AO eligibility, and immutable palette lookup into one deep
+                look-settings module.
+              </p>
+            </div>
+            <div>
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-1.5">Wins</p>
+              <ul class="list-disc pl-4 space-y-1 text-slate-700 text-sm">
+                <li>Interface shrinks from 25+ exports to one</li>
+                <li>Stops import-time Object.assign mutation</li>
+                <li>Locality: URL flag rules live in one place</li>
+                <li>Testable snapshot transitions without DOM globals</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <!-- Candidate 3: Hand-built boxes-and-arrows -->
+        <article
+          id="cand-3"
+          class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-5"
+        >
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <h2 class="text-xl font-serif font-semibold text-slate-900">
+              3. Consolidate instructional phase tables and key chapters by id
+            </h2>
+            <div class="flex items-center gap-2">
+              <span
+                class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-800"
+                >Strong</span
+              >
+              <span
+                class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700"
+                >in-process</span
+              >
+            </div>
+          </div>
+
+          <ul class="font-mono text-xs text-slate-600 flex flex-wrap gap-x-4 gap-y-1">
+            <li>message.ts</li>
+            <li>timeline.ts</li>
+            <li>sceneEvents.ts</li>
+            <li>chapters.ts</li>
+            <li>store.ts</li>
+            <li>SceneDirector.tsx</li>
+            <li>three/AOComposer.tsx</li>
+          </ul>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div
+              class="rounded-lg border border-slate-200 bg-stone-50 p-4 flex flex-col justify-between min-h-[300px]"
+            >
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-3">
+                Before · Split phase tables &amp; index coupling
+              </p>
+              <div class="relative my-auto space-y-3 text-xs">
+                <div class="grid grid-cols-2 gap-3">
+                  <div class="bg-white border border-slate-300 rounded p-2.5">
+                    <div class="uppercase tracking-wider font-semibold">timeline.ts</div>
+                    <div class="text-[11px] text-slate-500">math + TL phase</div>
+                  </div>
+                  <div class="bg-white border border-red-500 rounded p-2.5">
+                    <div class="uppercase tracking-wider font-semibold">message.ts</div>
+                    <div class="text-[11px] text-red-600">TX/PR/EX + mutable camera hooks</div>
+                  </div>
+                </div>
+                <div
+                  class="bg-white border border-red-500 rounded p-2.5 flex justify-between items-center"
+                >
+                  <span class="uppercase tracking-wider font-semibold">sceneEvents.ts</span>
+                  <span class="text-[11px] text-red-600">copies 0.08 / 0.72 thresholds</span>
+                </div>
+                <div
+                  class="bg-white border border-amber-500 rounded p-2.5 flex justify-between items-center"
+                >
+                  <span class="uppercase tracking-wider font-semibold">11 files index 0..4</span>
+                  <span class="text-[11px] text-amber-700">positional chapter array coupling</span>
+                </div>
+              </div>
+              <p class="text-[11px] text-slate-500 mt-3">
+                message.ts imports timeline.ts, mutates camera state, and runs audit on load.
+              </p>
+            </div>
+
+            <div
+              class="rounded-lg border border-slate-200 bg-stone-50 p-4 flex flex-col justify-between min-h-[300px]"
+            >
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-3">
+                After · Pure phase engine + ChapterId lookup
+              </p>
+              <div class="my-auto space-y-3 text-xs">
+                <div class="flex gap-2">
+                  <div class="flex-1 bg-white border border-slate-300 rounded p-2 text-center">
+                    <span class="uppercase tracking-wider font-medium">math.ts</span>
+                  </div>
+                  <div class="flex-1 bg-white border border-slate-300 rounded p-2 text-center">
+                    <span class="uppercase tracking-wider font-medium">SceneDirector</span>
+                    <span class="block text-[10px] text-slate-500">owns guidedShot</span>
+                  </div>
+                </div>
+                <div class="border-t-2 border-dashed border-slate-400"></div>
+                <div class="deep text-white rounded-lg p-3.5 border-2 border-slate-900 space-y-1.5">
+                  <div class="uppercase tracking-wider font-semibold text-emerald-300">
+                    Instructional phase module
+                  </div>
+                  <div class="text-[11px] text-slate-300">
+                    Pure Cell · Tx · Pr · Ex · Tl phases + audit · keyed by ChapterId
+                  </div>
+                </div>
+                <div
+                  class="bg-white border border-slate-300 rounded p-2 text-center text-[11px] text-slate-600"
+                >
+                  sceneEvents reads cellPhase(p) · no duplicated bounds
+                </div>
+              </div>
+              <p class="text-[11px] text-slate-500 mt-3">
+                Pure phase calculation decouples completely from camera callbacks and DOM mounting.
+              </p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm pt-1">
+            <div>
+              <p>
+                <strong class="font-medium text-slate-900">Problem:</strong> Instructional timing is
+                split arbitrarily across <code class="font-mono text-xs">timeline.ts</code> and
+                <code class="font-mono text-xs">message.ts</code>, camera hooks leak into
+                <code class="font-mono text-xs">message.ts</code>,
+                <code class="font-mono text-xs">sceneEvents.ts</code> copies cell bounds, and 11
+                files hardcode positional chapter indices.
+              </p>
+              <p class="mt-2">
+                <strong class="font-medium text-slate-900">Solution:</strong> Separate pure
+                interpolation math, unify all five chapter phases behind one pure module keyed by
+                chapter id, and move guided camera shot callbacks into
+                <code class="font-mono text-xs">SceneDirector.tsx</code>.
+              </p>
+            </div>
+            <div>
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-1.5">Wins</p>
+              <ul class="list-disc pl-4 space-y-1 text-slate-700 text-sm">
+                <li>Locality: all chapter phases in one module</li>
+                <li>Removes duplicate cell thresholds in captions</li>
+                <li>Pure phase module runs without scene mounts</li>
+                <li>Eliminates fragile 0..4 index assumptions</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <!-- Candidate 4: Mass diagram -->
+        <article
+          id="cand-4"
+          class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-5"
+        >
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <h2 class="text-xl font-serif font-semibold text-slate-900">
+              4. Invert hotspot focus anchors to remove parallel offset tables
+            </h2>
+            <div class="flex items-center gap-2">
+              <span
+                class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800"
+                >Worth exploring</span
+              >
+              <span
+                class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700"
+                >in-process</span
+              >
+            </div>
+          </div>
+
+          <ul class="font-mono text-xs text-slate-600 flex flex-wrap gap-x-4 gap-y-1">
+            <li>labels.ts</li>
+            <li>LabelProjector.tsx</li>
+            <li>SceneDirector.tsx</li>
+            <li>Stage.tsx</li>
+            <li>ContextPanel.tsx</li>
+            <li>scenes/ProcessingScene.tsx</li>
+          </ul>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <!-- Mass diagram: Before -->
+            <div
+              class="rounded-lg border border-slate-200 bg-stone-50 p-4 flex flex-col justify-between min-h-[300px]"
+            >
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-3">
+                Before · Interface as tall as implementation
+              </p>
+              <div class="my-auto flex gap-3 items-stretch h-44">
+                <div
+                  class="flex-1 flex flex-col border border-red-400 rounded bg-white overflow-hidden"
+                >
+                  <div
+                    class="bg-red-50 border-b border-red-200 p-2 h-28 flex flex-col justify-center"
+                  >
+                    <div class="text-xs uppercase tracking-wider font-semibold text-red-700">
+                      labels.ts interface
+                    </div>
+                    <div class="text-[11px] text-red-600 mt-1">
+                      24 negative offsets + 5 Maps + split resolver
+                    </div>
+                  </div>
+                  <div class="p-2 flex-1 flex items-center text-[11px] text-slate-500">
+                    thin map lookups
+                  </div>
+                </div>
+                <div class="w-40 flex flex-col gap-2">
+                  <div class="flex-1 border border-slate-300 bg-white rounded p-2 text-[11px]">
+                    <span class="font-medium block">SceneDirector</span>
+                    <span class="text-red-600">chrome inset copy</span>
+                  </div>
+                  <div class="flex-1 border border-slate-300 bg-white rounded p-2 text-[11px]">
+                    <span class="font-medium block">Stage + Panel</span>
+                    <span class="text-red-600">instance key leaks</span>
+                  </div>
+                </div>
+              </div>
+              <p class="text-[11px] text-slate-500 mt-3">
+                Moving a pin in any scene silently shifts camera focus unless FOCUS_SPECS updates
+                too.
+              </p>
+            </div>
+
+            <!-- Mass diagram: After -->
+            <div
+              class="rounded-lg border border-slate-200 bg-stone-50 p-4 flex flex-col justify-between min-h-[300px]"
+            >
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-3">
+                After · Small interface, deep target module
+              </p>
+              <div
+                class="my-auto flex flex-col border-2 border-slate-900 rounded-lg overflow-hidden h-44"
+              >
+                <div
+                  class="bg-slate-200 border-b border-slate-400 px-3 py-2 flex items-center justify-between"
+                >
+                  <span class="text-xs uppercase tracking-wider font-semibold"
+                    >Target &amp; Stage Chrome Interface</span
+                  >
+                  <span class="text-[11px] text-slate-600">center + radius + lift</span>
+                </div>
+                <div class="deep text-white p-3 flex-1 flex flex-col justify-center space-y-1">
+                  <div class="text-xs uppercase tracking-wider text-emerald-300 font-semibold">
+                    Deep Implementation
+                  </div>
+                  <div class="text-[11px] text-slate-300">
+                    Auto pin lift · shared stage-inset measurement · active-instance resolution ·
+                    occlusion cache
+                  </div>
+                </div>
+              </div>
+              <p class="text-[11px] text-slate-500 mt-3">
+                Scenes supply true structure centres once; label pins and camera focus derive from
+                them.
+              </p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm pt-1">
+            <div>
+              <p>
+                <strong class="font-medium text-slate-900">Problem:</strong> Scenes place anchors at
+                lifted label pins while <code class="font-mono text-xs">labels.ts</code> keeps 24
+                manual negative offsets to recover structure centres, and chrome measurement and
+                active-instance logic are duplicated across callers.
+              </p>
+              <p class="mt-2">
+                <strong class="font-medium text-slate-900">Solution:</strong> Invert anchors to
+                register true centre plus lift metadata directly, deleting
+                <code class="font-mono text-xs">FOCUS_SPECS</code>, and share one stage-inset and
+                instance-resolution helper.
+              </p>
+            </div>
+            <div>
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-1.5">Wins</p>
+              <ul class="list-disc pl-4 space-y-1 text-slate-700 text-sm">
+                <li>Deletes 24 manual offset constants</li>
+                <li>Locality: scene anchors own centre and lift</li>
+                <li>Removes duplicate DOM inset walks</li>
+                <li>Target focus math becomes directly testable</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <!-- Candidate 5: Call-graph collapse -->
+        <article
+          id="cand-5"
+          class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-5"
+        >
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <h2 class="text-xl font-serif font-semibold text-slate-900">
+              5. Deepen PR #13 geometry modules and retire shallow matrix shells
+            </h2>
+            <div class="flex items-center gap-2">
+              <span
+                class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800"
+                >Worth exploring</span
+              >
+              <span
+                class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700"
+                >in-process</span
+              >
+            </div>
+          </div>
+
+          <ul class="font-mono text-xs text-slate-600 flex flex-wrap gap-x-4 gap-y-1">
+            <li>scenes/transcriptionPolymeraseData.ts</li>
+            <li>scenes/TranscriptionScene.tsx</li>
+            <li>scenes/cellEr.ts</li>
+            <li>scenes/translationTrnaGeometry.ts</li>
+            <li>three/instanceMatrices.ts</li>
+          </ul>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <!-- Before: Call-graph -->
+            <div
+              class="rounded-lg border border-slate-200 bg-stone-50 p-4 flex flex-col justify-between min-h-[300px]"
+            >
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-3">
+                Before · Data split without builder locality
+              </p>
+              <div class="my-auto space-y-2 text-xs">
+                <div class="border border-slate-300 bg-white rounded p-2.5">
+                  <span class="uppercase tracking-wider font-semibold block"
+                    >transcriptionPolymeraseData.ts</span
+                  >
+                  <span class="text-[11px] text-red-600"
+                    >exports 8 raw arrays (duplicated scales/offsets)</span
+                  >
+                </div>
+                <div class="pl-4 border-l-2 border-red-400 space-y-1.5">
+                  <div class="bg-white border border-slate-300 rounded p-2 text-[11px]">
+                    TranscriptionScene builds Pol II inline (1,349 lines)
+                  </div>
+                </div>
+                <div class="border border-slate-300 bg-white rounded p-2.5">
+                  <span class="uppercase tracking-wider font-semibold block"
+                    >three/instanceMatrices.ts</span
+                  >
+                  <span class="text-[11px] text-red-600">3-line helper bypassed by 5 callers</span>
+                </div>
+                <div class="border border-slate-300 bg-white rounded p-2.5">
+                  <span class="uppercase tracking-wider font-semibold block">cellEr.ts</span>
+                  <span class="text-[11px] text-amber-700"
+                    >exports NUC_SHELL + mutable erPath singleton</span
+                  >
+                </div>
+              </div>
+              <p class="text-[11px] text-slate-500 mt-3">
+                Fails the deletion test: raw data exports force callers to reconstruct the assembly.
+              </p>
+            </div>
+
+            <!-- After: Collapsed deep modules -->
+            <div
+              class="rounded-lg border border-slate-200 bg-stone-50 p-4 flex flex-col justify-between min-h-[300px]"
+            >
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-3">
+                After · Deep builders own data + construction
+              </p>
+              <div class="my-auto space-y-3 text-xs">
+                <div class="deep text-white rounded-lg p-3.5 border-2 border-slate-900">
+                  <div class="uppercase tracking-wider font-semibold text-emerald-300">
+                    transcriptionPolymerase.ts
+                  </div>
+                  <div class="text-[11px] text-slate-400 mt-1 space-y-0.5">
+                    <div>· domain specs (faded internal)</div>
+                    <div>· meldDomains + channelCut + fusedPolGeometry (internal)</div>
+                  </div>
+                </div>
+                <div class="bg-white border border-slate-300 rounded p-2.5 text-[11px]">
+                  <span class="uppercase tracking-wider font-semibold text-slate-800 block"
+                    >three/helpers.ts</span
+                  >
+                  <span class="text-slate-600"
+                    >Absorbs matrix publish helper next to cylinderMatrix</span
+                  >
+                </div>
+                <div class="bg-white border border-slate-300 rounded p-2.5 text-[11px]">
+                  <span class="uppercase tracking-wider font-semibold text-slate-800 block"
+                    >cellEr.ts</span
+                  >
+                  <span class="text-slate-600">Receives shell bounds; pure erPath(u, out)</span>
+                </div>
+              </div>
+              <p class="text-[11px] text-slate-500 mt-3">
+                Pol II exit-channel geometry becomes directly testable in Node without R3F.
+              </p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm pt-1">
+            <div>
+              <p>
+                <strong class="font-medium text-slate-900">Problem:</strong> Recent data splits
+                moved raw coordinate tables into
+                <code class="font-mono text-xs">transcriptionPolymeraseData.ts</code> while leaving
+                assembly logic inside <code class="font-mono text-xs">TranscriptionScene.tsx</code>,
+                and left <code class="font-mono text-xs">instanceMatrices.ts</code> as a 3-line
+                pass-through bypassed in five places.
+              </p>
+              <p class="mt-2">
+                <strong class="font-medium text-slate-900">Solution:</strong> Pull polymerase
+                construction into the polymerase module so data and geometry share one deep seam,
+                relocate nuclear bounds out of <code class="font-mono text-xs">cellEr.ts</code>, and
+                fold the matrix publish helper into
+                <code class="font-mono text-xs">helpers.ts</code>.
+              </p>
+            </div>
+            <div>
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-1.5">Wins</p>
+              <ul class="list-disc pl-4 space-y-1 text-slate-700 text-sm">
+                <li>Locality: Pol II specs and meld unite</li>
+                <li>Removes duplicated clamp scales and offsets</li>
+                <li>Deletes shallow 3-line matrix module</li>
+                <li>Tests Pol II channel clearance in Node</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <!-- Candidate 6: Hand-built cross-section -->
+        <article
+          id="cand-6"
+          class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-5"
+        >
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <h2 class="text-xl font-serif font-semibold text-slate-900">
+              6. Separate pure chapter models from React Three Fiber scene adapters
+            </h2>
+            <div class="flex items-center gap-2">
+              <span
+                class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800"
+                >Worth exploring</span
+              >
+              <span
+                class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700"
+                >in-process</span
+              >
+            </div>
+          </div>
+
+          <ul class="font-mono text-xs text-slate-600 flex flex-wrap gap-x-4 gap-y-1">
+            <li>scenes/TranscriptionScene.tsx</li>
+            <li>scenes/ProcessingScene.tsx</li>
+            <li>scenes/ExportScene.tsx</li>
+            <li>scenes/TranslationScene.tsx</li>
+            <li>three/helpers.ts</li>
+          </ul>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div
+              class="rounded-lg border border-slate-200 bg-stone-50 p-4 flex flex-col justify-between min-h-[300px]"
+            >
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-3">
+                Before · R3F scenes trap pure models
+              </p>
+              <div class="my-auto space-y-2 text-xs">
+                <div class="border-l-4 border-red-600 bg-white p-2.5 rounded-r">
+                  <div class="uppercase tracking-wider font-semibold">
+                    Transcription / Processing / Export / Translation .tsx
+                  </div>
+                  <div class="text-[11px] text-slate-600 mt-1">
+                    827–1,349 lines mixing SDF builders, kinematics,
+                    <code class="font-mono">useFrame</code>, JSX
+                  </div>
+                </div>
+                <div class="border-l-4 border-amber-500 bg-white p-2.5 rounded-r">
+                  <div class="uppercase tracking-wider font-semibold">
+                    4× copy-paste capDome + divergent fade
+                  </div>
+                  <div class="text-[11px] text-red-600">
+                    Translation omits material needsUpdate on alpha toggle
+                  </div>
+                </div>
+                <div class="border-l-4 border-slate-400 bg-white p-2.5 rounded-r">
+                  <div class="uppercase tracking-wider font-semibold">
+                    tests/sceneGeometry.test.mjs
+                  </div>
+                  <div class="text-[11px] text-red-600">cannot import .tsx scenes in Node</div>
+                </div>
+              </div>
+              <p class="text-[11px] text-slate-500 mt-3">
+                Pure spatial contracts (NPC clearance, lariat, tRNA docking) stay unverified.
+              </p>
+            </div>
+
+            <div
+              class="rounded-lg border border-slate-200 bg-stone-50 p-4 flex flex-col justify-between min-h-[300px]"
+            >
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-3">
+                After · Pure model behind thin R3F adapter
+              </p>
+              <div class="my-auto space-y-3 text-xs">
+                <div
+                  class="bg-white border border-slate-300 rounded p-2.5 flex justify-between items-center"
+                >
+                  <span class="uppercase tracking-wider font-semibold">*Scene.tsx adapters</span>
+                  <span class="text-[11px] text-slate-500">bind refs, materials, hotspots</span>
+                </div>
+                <div class="border-t-2 border-dashed border-slate-400 relative text-center">
+                  <span
+                    class="bg-stone-50 px-2 text-[10px] uppercase tracking-widest text-slate-500 -top-2.5 relative"
+                    >seam</span
+                  >
+                </div>
+                <div class="deep text-white rounded-lg p-3.5 border-2 border-slate-900 space-y-1">
+                  <div class="uppercase tracking-wider font-semibold text-emerald-300">
+                    Pure *Model.ts modules + helpers
+                  </div>
+                  <div class="text-[11px] text-slate-300">
+                    Geometry builders + pure pose kinematics + shared capDome &amp; alpha helper
+                  </div>
+                </div>
+              </div>
+              <p class="text-[11px] text-slate-500 mt-3">
+                Same clean seam already proven by cellBuild.ts + cellParts.ts.
+              </p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm pt-1">
+            <div>
+              <p>
+                <strong class="font-medium text-slate-900">Problem:</strong> Chapters 02–05 bundle
+                procedural geometry and pure kinematics inside React Three Fiber
+                <code class="font-mono text-xs">.tsx</code> monoliths, preventing Node geometry
+                tests and duplicating helpers like
+                <code class="font-mono text-xs">capDome</code> four times.
+              </p>
+              <p class="mt-2">
+                <strong class="font-medium text-slate-900">Solution:</strong> Extract pure Three.js
+                geometry and pose modules per chapter behind thin scene adapters, and centralize
+                <code class="font-mono text-xs">capDome</code> and material-alpha toggling in
+                <code class="font-mono text-xs">three/helpers.ts</code>.
+              </p>
+            </div>
+            <div>
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-1.5">Wins</p>
+              <ul class="list-disc pl-4 space-y-1 text-slate-700 text-sm">
+                <li>Tests all chapter geometry in Node</li>
+                <li>Removes 4× duplicated capDome builder</li>
+                <li>Thin adapters isolate R3F side effects</li>
+                <li>Unifies transparent flag updates across scenes</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <section
+        id="top-recommendation"
+        class="rounded-xl border-2 border-slate-900 deep text-white p-6 space-y-2"
+      >
+        <p class="text-xs uppercase tracking-widest text-emerald-300">Top recommendation</p>
+        <h2 class="text-2xl font-serif font-semibold">
+          <a href="#cand-1" class="hover:underline underline-offset-4">
+            1. Unify shader extension hooks and cell material composition
+          </a>
+        </h2>
+        <p class="text-sm text-slate-300">
+          Every procedural rendering and surface-finish experiment crosses this seam; consolidating
+          shader composition first gives immediate leverage and locality across all five scenes
+          while removing ordering traps and dead exports.
+        </p>
+      </section>
+    </main>
+  </body>
+</html>

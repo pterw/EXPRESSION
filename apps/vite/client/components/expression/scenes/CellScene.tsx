@@ -8,19 +8,13 @@ import {
   disposeResources,
   hotspotHandlers,
   instancedTarget,
-  lumenMaterial,
-  mat,
   noRaycast,
   objectTarget,
   rng,
-  roleMat,
-  roleParams,
   smoothstep,
   type PickEvent,
 } from "../three/helpers"
-import { MOLECULAR_COLORS as C, ORGANELLE_COLORS as O, PALETTE_FINISH } from "../three/visuals"
-import { applySurfaceFinish, finishFor } from "../three/surfaceFinish"
-import { applySoftScatter, SCATTER } from "../three/softScatter"
+import { finishFor } from "../three/surfaceFinish"
 import { isCaptureStill } from "../three/capture"
 import { cellTravel, setCellFollow } from "../message"
 import {
@@ -31,6 +25,7 @@ import {
   G_ROT,
   GOLGI_LIGHT,
   GOLGI_SCALE,
+  MEM_SHELL,
   MITO,
   MITO_K,
   MITO_SWAY,
@@ -40,13 +35,7 @@ import {
   TSEG,
 } from "./cellBuild"
 import { NUC_SHELL } from "./cellEr"
-import {
-  WHOLE_OPACITY,
-  cytoGrowthMaterial,
-  translucentPeroxiMaterial,
-  translucentShellMaterial,
-} from "./cellMaterials"
-import { createMembraneTextures, nearFade } from "./cellParts"
+import { createCellMaterials, WHOLE_OPACITY } from "./cellMaterials"
 
 const IDX = 0
 const bell = (p: number, a: number, b: number) => Math.sin(Math.PI * seg(p, a, b))
@@ -117,261 +106,22 @@ export function CellScene() {
   // World-space copies of each mitochondrion's cut planes (updated every frame as they sway).
   const mitoClip = useMemo(() => g.mito.map((mi) => mi.planes.map((p) => p.clone())), [g])
 
-  const m = useMemo(() => {
-    const aniso = Math.min(4, gl.capabilities.getMaxAnisotropy())
-    const erTex = createMembraneTextures(31, aniso)
-    const golgiTex = createMembraneTextures(79, aniso)
-    return {
-      // Cutaway membrane: only the patch right in front of a very close camera fades (see nearFade).
-      // Optical roles (helpers.ROLE): membranes keep a soft wet coat, protein machinery is matte, the
-      // cutaway shell no longer reads as glazed plastic (was clearcoat 0.85 / roughness 0.3).
-      // Task 04 finish: applied AFTER nearFade (which replaces onBeforeCompile), so it chains on top;
-      // the fade's alpha write and transparency are untouched. Cut rims stay untextured.
-      memOuter: applySurfaceFinish(
-        nearFade(
-          roleMat("membrane", C.membrane, {
-            roughness: 0.46,
-            clearcoat: 0.14,
-            clearcoatRoughness: 0.42,
-            vertexColors: true,
-          })
-        ),
-        FINISH_M.cellShell,
-        { name: "cell-shell" }
-      ),
-      memRim: nearFade(roleMat("membrane", "#B7D7C9", { roughness: 0.56, side: THREE.DoubleSide })),
-      memInner: applySurfaceFinish(
-        nearFade(
-          roleMat("membrane", "#CFE2DA", { roughness: 0.72, clearcoat: 0, vertexColors: true })
-        ),
-        FINISH_M.cellShell,
-        { name: "cell-inner" }
-      ),
-      memWhole: translucentShellMaterial(C.membrane, uViewMix),
-      // Lysosomes: deep berry with a satin finish — a hue no other organelle uses, so they read at a glance.
-      lyso: g.lysosomes.map(() =>
-        roleMat("membrane", "#A03F6C", {
-          roughness: 0.48,
-          clearcoat: 0.22,
-          clearcoatRoughness: 0.3,
-          vertexColors: true,
-        })
-      ),
-      // Peroxisomes: warm olive-sage Fresnel translucent membrane revealing a dense crystalline urate-oxidase core.
-      peroxi: g.peroxisomes.map(() => translucentPeroxiMaterial("#8EA96A")),
-      peroxiCore: roleMat("protein", "#D2DF9E", { roughness: 0.55 }),
-      // Centrioles: clear gold, apart from the tan mitochondria (microtubule bundles: fibre-matte).
-      centriole: roleMat("fibre", "#D2AE58", { roughness: 0.6 }),
-      // Cytoskeleton (toggle): fibre-matte with GPU progressive polymerization from the centrosome MTOC.
-      // Microtubules cool tubulin blue-steel radiating from centrosome, cortical actin pale silver-mist,
-      // pericentriolar cloud faint gold haze around centrioles.
-      microtubule: cytoGrowthMaterial(roleMat("fibre", "#82B2CE", { roughness: 0.68 }), uCytoGrow, {
-        min: 0.06,
-        max: 0.84,
-        tipColor: "#DCEEF7",
-        tag: "mt",
-      }),
-      microfilament: cytoGrowthMaterial(
-        roleMat("fibre", "#C6D5E0", { roughness: 0.72 }),
+  const m = useMemo(
+    () =>
+      createCellMaterials({
+        maxAnisotropy: gl.capabilities.getMaxAnisotropy(),
+        wedge: MEM_SHELL,
+        finish: FINISH_M,
+        mitoCount: MITO.length,
+        mitoClip,
+        golgiClip: g.golgiClip,
+        lysosomeCount: g.lysosomes.length,
+        peroxisomeCount: g.peroxisomes.length,
+        uViewMix,
         uCytoGrow,
-        { min: 0.45, max: 1.0, tipColor: "#E4EEF5", tag: "af" }
-      ),
-      microfilamentWedge: cytoGrowthMaterial(
-        roleMat("fibre", "#C6D5E0", {
-          roughness: 0.72,
-          transparent: true,
-          opacity: 0,
-          depthWrite: false,
-        }),
-        uCytoGrow,
-        { min: 0.45, max: 1.0, tipColor: "#E4EEF5", tag: "afw" }
-      ),
-      pcm: mat("#E2C98A", {
-        roughness: 0.6,
-        clearcoat: 0,
-        sheen: 0,
-        transparent: true,
-        opacity: 0.34,
-        depthWrite: false,
       }),
-      // Nuclear envelope: one continuous surface (leaflets, fusion rims, cut lip) coloured per vertex.
-      nucleus: applySoftScatter(
-        applySurfaceFinish(
-          roleMat("membrane", "#ffffff", {
-            roughness: 0.52,
-            clearcoat: 0.12,
-            side: THREE.DoubleSide,
-            vertexColors: true,
-            emissive: C.nucleus,
-          }),
-          FINISH_M.nucleus,
-          { name: "nuclear-envelope" }
-        ),
-        SCATTER
-      ),
-      // Nuclear pore complexes: protein machinery (violet family), eightfold rings around open channels.
-      // Mid violet-grey close in value to the envelope, so the complexes read as embedded, not pasted on.
-      pore: roleMat("protein", "#8D90B4", { roughness: 0.62 }),
-      // Nucleolus: same uniform surface finish as every other organelle (measured from its geometry).
-      nucleolus: applySurfaceFinish(
-        roleMat("protein", "#5B6788", { roughness: 0.72 }),
-        FINISH_M.nucleolus,
-        { name: "nucleolus" }
-      ),
-      // Chromatin: euchromatin (sea-glass turquoise) → heterochromatin (deep cerulean-teal) vertex-coloured loops.
-      chromatin: roleMat("nucleic", "#ffffff", {
-        roughness: 0.44,
-        clearcoat: PALETTE_FINISH.chromatinCoat,
-        vertexColors: true,
-        emissive: "#6BC7C9",
-      }),
-      // Rough ER: periwinkle sheets sharing a continuous lipid-membrane texture set with Smooth ER.
-      // Junction match: vertex-coloured (envelope colour at the root → ER periwinkle, see cellBuild) with the
-      // envelope's roughness / clearcoat, so the ER and the outer nuclear membrane read as one membrane.
-      er: applySoftScatter(
-        applySurfaceFinish(
-          lumenMaterial(
-            "#ffffff",
-            "#3E5578",
-            roleParams("membrane", "#ffffff", {
-              roughness: 0.52,
-              clearcoat: 0.14,
-              vertexColors: true,
-              emissive: C.er,
-              map: erTex.map,
-              roughnessMap: erTex.roughnessMap,
-              bumpMap: erTex.bumpMap,
-              bumpScale: 0.008,
-            })
-          ),
-          FINISH_M.er,
-          { tintAfterLumen: true, name: "rough-er" }
-        ),
-        SCATTER
-      ),
-      // Smooth ER: shares the ER lipid-membrane texture family for a continuous sheet → tubule transition,
-      // with soft velvety clearcoat and vertex-coloured rough-ER periwinkle → SER sea-glass cyan blend.
-      ser: applySoftScatter(
-        applySurfaceFinish(
-          roleMat("membrane", "#ffffff", {
-            roughness: 0.45,
-            clearcoat: 0.2,
-            clearcoatRoughness: 0.34,
-            vertexColors: true,
-            emissive: "#78B6D2",
-            sheenColor: new THREE.Color("#88CBD6"),
-            map: erTex.map,
-            roughnessMap: erTex.roughnessMap,
-            bumpMap: erTex.bumpMap,
-            bumpScale: 0.009,
-          }),
-          FINISH_M.er,
-          { name: "smooth-er" }
-        ),
-        SCATTER
-      ),
-      // Ribosomes: deep violet (machinery family), dark enough to stand out as dots on the ER.
-      ribo: roleMat("protein", "#5D5A9E", { roughness: 0.6, vertexColors: true }),
-      // Golgi: subtle cis→trans vertex-colour maturation + cleft/rim shading with dedicated organic lipid-membrane textures.
-      golgi: applySoftScatter(
-        applySurfaceFinish(
-          lumenMaterial(
-            "#ffffff",
-            O.golgiLumen,
-            roleParams("membrane", "#ffffff", {
-              roughness: 0.44,
-              clearcoat: 0.22,
-              clearcoatRoughness: 0.3,
-              vertexColors: true,
-              emissive: C.golgi,
-              sheenColor: new THREE.Color(C.golgi),
-              map: golgiTex.map,
-              roughnessMap: golgiTex.roughnessMap,
-              bumpMap: golgiTex.bumpMap,
-              bumpScale: 0.009,
-              clippingPlanes: g.golgiClip,
-            })
-          ),
-          FINISH_M.golgi,
-          { tintAfterLumen: true, name: "golgi" }
-        ),
-        SCATTER
-      ),
-      // Vesicles: soft satin membrane bubbles (Golgi family) with visible cargo inside (no pinpoint glare).
-      vesicle: mat("#D6A8C2", {
-        roughness: 0.28,
-        clearcoat: 0.35,
-        clearcoatRoughness: 0.25,
-        transparent: true,
-        opacity: 0.5,
-        depthWrite: false,
-      }),
-      cargo: roleMat("protein", "#F0D6E4", { roughness: 0.6 }),
-      mitoOuter: MITO.map((_, i) =>
-        applySoftScatter(
-          applySurfaceFinish(
-            roleMat("membrane", C.mitochondria, { roughness: 0.55, clearcoat: 0.12 }),
-            FINISH_M.mito[i],
-            { name: "mito-outer" }
-          ),
-          SCATTER
-        )
-      ),
-      // Intermembrane face of the outer membrane and cut lip harmonized with the warm interior cristae.
-      mitoOuterIn: mat("#B5856E", { roughness: 0.72, clearcoat: 0, sheen: 0 }),
-      mitoRim: mat("#D2A78F", { roughness: 0.58, clearcoat: 0, sheen: 0, side: THREE.DoubleSide }),
-      // Inner membrane: smooth lamellar cristae with warm apricot-amber soft scatter and subtle interior
-      // ambient lift so recessed folds stay luminously sculpted from every angle (never dead black-brown).
-      mitoInner: MITO.map((_, i) =>
-        applySoftScatter(
-          applySurfaceFinish(
-            mat("#ffffff", {
-              roughness: 0.62,
-              clearcoat: 0,
-              sheen: 0.16,
-              sheenRoughness: 0.65,
-              sheenColor: new THREE.Color("#F2B892"),
-              side: THREE.DoubleSide,
-              vertexColors: true,
-              emissive: "#B86B45",
-              emissiveIntensity: 0.12,
-              clippingPlanes: mitoClip[i],
-              clipIntersection: true,
-            }),
-            FINISH_M.mitoInner[i],
-            { name: "mito-inner" }
-          ),
-          { strength: 0.24, thickness: 0.16, tint: new THREE.Color("#FFD8B0") }
-        )
-      ),
-      featured: applySoftScatter(
-        applySurfaceFinish(
-          roleMat("protein", C.machineryAlt, { roughness: 0.58, vertexColors: true }),
-          FINISH_M.featured,
-          { name: "cell-featured-large" }
-        ),
-        SCATTER
-      ),
-      featuredSmall: applySoftScatter(
-        applySurfaceFinish(
-          roleMat("protein", C.machinery, { roughness: 0.6, vertexColors: true }),
-          FINISH_M.featured,
-          { name: "cell-featured-small" }
-        ),
-        SCATTER
-      ),
-      hit: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
-      rna: roleMat("nucleic", C.rna, { roughness: 0.45, emissiveIntensity: 0.08 }),
-      // Selection halo for small instanced structures (design-system primary teal).
-      sel: new THREE.MeshBasicMaterial({
-        color: "#78D9D0",
-        transparent: true,
-        opacity: 0.55,
-        side: THREE.BackSide,
-        depthWrite: false,
-      }),
-    }
-  }, [g, gl, mitoClip, uViewMix, uCytoGrow, FINISH_M])
+    [g, gl, mitoClip, uViewMix, uCytoGrow, FINISH_M]
+  )
   useEffect(() => () => disposeResources(g), [g])
   useEffect(() => () => disposeResources(m), [m])
 

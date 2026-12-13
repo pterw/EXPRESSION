@@ -31,6 +31,7 @@ import {
 import { MOLECULAR_COLORS as C } from "../three/visuals"
 import { applySurfaceFinish, finishFor } from "../three/surfaceFinish"
 import { applySoftScatter, SCATTER } from "../three/softScatter"
+import { extendMaterialShader } from "../three/shaderExtension"
 import { isCaptureStill } from "../three/capture"
 import { publishInstanceMatrices } from "../three/instanceMatrices"
 
@@ -191,26 +192,21 @@ const FADE_SHADER_R0 = FADE_R0 + BIL + 0.01
 function radialFade<T extends THREE.Material>(material: T, mode: "lathe" | "cap"): T {
   material.transparent = true
   material.depthWrite = false
-  const r0 = FADE_SHADER_R0.toFixed(3)
-  const r1 = FADE_R1.toFixed(3)
-  const prev = material.onBeforeCompile
-  material.onBeforeCompile = (sh, r) => {
-    prev.call(material, sh, r)
-    sh.vertexShader = sh.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying float vEnvFadeR;")
-      .replace(
-        "#include <begin_vertex>",
-        `#include <begin_vertex>\nvEnvFadeR = ${mode === "lathe" ? "length(position.xz)" : "abs(position.x)"};`
-      )
-    sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying float vEnvFadeR;")
-      .replace(
-        "#include <color_fragment>",
-        `#include <color_fragment>\ndiffuseColor.a *= 1.0 - smoothstep(${r0}, ${r1}, vEnvFadeR);`
-      )
-  }
-  material.customProgramCacheKey = () => `env-fade-${mode}-band-v4`
-  return material
+  return extendMaterialShader(material, {
+    id: "envRadialFade",
+    key: `env-fade-${mode}-band-v4`,
+    uniforms: {
+      uEnvFadeR0: { value: FADE_SHADER_R0 },
+      uEnvFadeR1: { value: FADE_R1 },
+    },
+    slots: {
+      vertexCommon: "varying float vEnvFadeR;",
+      vertexBegin: `vEnvFadeR = ${mode === "lathe" ? "length(position.xz)" : "abs(position.x)"};`,
+      fragmentCommon:
+        "uniform float uEnvFadeR0;\nuniform float uEnvFadeR1;\nvarying float vEnvFadeR;",
+      fragmentColorBase: "diffuseColor.a *= 1.0 - smoothstep(uEnvFadeR0, uEnvFadeR1, vEnvFadeR);",
+    },
+  })
 }
 
 /** Mid-line (r, y) of the envelope with exact sample rings at FADE_R0 (core/band split indices s0, s1). */
