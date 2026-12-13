@@ -222,3 +222,100 @@ times, so it establishes neither device GPU cost nor FPS. No further mesh
 simplification, lighting, or shader change was justified by this
 evidence; keeping the existing detail avoids trading away biological shape
 without a demonstrated user-visible performance gain.
+
+## Procedural rendering on Three.js r187 · 2026-12-13
+
+Compared with `218805d`, the median wait for the first Cell frame fell
+**49.7%**. The sum of the four first-switch medians fell **58.3%**,
+from 6,799 to 2,832 ms. These results for `97a96d5` meet the
+[specified budgets](superpowers/specs/2026-12-13-procedural-rendering.md).
+The first run still took nearly 12 seconds to show Cell.
+
+### What changed
+
+Each sign-changing grid edge now contributes to the four cells that share
+it. One gradient supplies both a bounded surface projection and a normal.
+Repeated message beads use 180 indexed faces. The large machinery keeps
+its grooves and channels, with local relief baked into existing colors.
+The contact pass combines masking and blending in one draw. These timings
+include the runtime upgrade and rendering changes together.
+
+### Timing in milliseconds
+
+| Visit                |  Main median (range) | Revised median (range) |
+| -------------------- | -------------------: | ---------------------: |
+| Cell ready           | 9,049 (8,354–18,913) |   4,551 (4,111–11,779) |
+| Transcription        |  4,341 (4,028–5,552) |    1,461 (1,459–2,734) |
+| RNA processing       |        504 (426–562) |          266 (207–301) |
+| Nuclear export       |  1,429 (1,152–4,851) |        831 (692–3,267) |
+| Translation          |        525 (442–916) |          274 (231–666) |
+| Transcription Reveal |          77 (60–956) |            61 (61–855) |
+| Translation Reveal   |          62 (60–721) |            83 (67–948) |
+| Cell revisit         |           40 (40–41) |             39 (33–40) |
+
+Translation Reveal took 21 ms longer at the median. In the original
+Overview → Reveal sequence the shell stayed opaque, hiding the peptide.
+Three compiles opacity into the shader. Invalidating the material on blend
+mode changes exposes the peptide and adds a program on first use. Before
+this correction the upgraded version also hid the chain and took 53 ms
+at the median. The ranges overlap, so the individual cost of compilation
+is uncertain.
+
+### Submitted work with contact shading active
+
+| Chapter and view       | Progress | Main triangles | Revised triangles | Reduction | Calls before → after |
+| ---------------------- | -------: | -------------: | ----------------: | --------: | -------------------: |
+| Cell Cutaway           |     0.50 |        900,256 |           714,759 |     20.6% |            117 → 116 |
+| Transcription Overview |     0.42 |        523,893 |           245,868 |     53.1% |              47 → 46 |
+| RNA processing         |     0.50 |        120,749 |            50,788 |     57.9% |              29 → 28 |
+| Nuclear export         |     0.50 |        244,557 |           211,916 |     13.3% |              47 → 46 |
+| Translation Overview   |     0.48 |        161,101 |           112,764 |     30.0% |              39 → 38 |
+| Transcription Reveal   |     0.42 |        576,685 |           279,708 |     51.5% |              48 → 47 |
+| Translation Reveal     |     0.48 |        176,201 |           127,864 |     27.4% |              44 → 43 |
+
+On first Cell, programs / geometries / textures changed from 31 / 48 / 17
+to 32 / 38 / 18. After all visits they changed from 53 / 83 / 17 to
+55 / 73 / 18. Previously visited chapters stay mounted. These are resource
+counts, with no estimate of GPU bytes. The combined gzip estimate for the
+entry and stage scripts rose from 380.54 to 433.60 kB. Vite still warns
+about the main chunk size. Fiber 9.8.2 creates a deprecated Three.js
+`Clock`, which emits a warning.
+
+### How to reproduce
+
+1. Use Node 24.16.0, pnpm 9.15.0, a frozen install and the Vite 6.4.6
+   production preview on localhost. Use headless Chrome 158.0.8127.108
+   with GPU acceleration. These runs used Windows, ANGLE Direct3D 11 and
+   an NVIDIA GeForce RTX 3070, 1440 × 900 at DPR 1 with a 1075 × 640 buffer.
+2. Start a browser per build. In each of three new page contexts visit
+   `/?xp-capture=1&xp-p=0.5&xp-labels=1&xp-cyto=0`. Wait for a canvas
+   wider than 350 buffer pixels and `window.__xpCapture`. Repeat
+   `waitSettled(1)` and `getMetrics()` until `glInfo.calls` is positive.
+   Read `performance.now()` relative to navigation start.
+3. Visit the seven rows above in order, then return to Cell Cutaway.
+   Time each awaited `setState` with chapter, view, progress, labels and
+   still mode, including its five frame waits. Wait 20 more frames outside
+   that interval before recording counters. Save screenshots on run one.
+   The last three rows of the timing table are revisits. Cache state
+   outside each context can carry across runs. This measures local waits,
+   without isolating network transfer, GPU time or steady frame rate.
+
+### Interaction and failure checks
+
+In Chrome, we inspected the table poses, Cell Translucent and oblique angles.
+At 48% in Translation, changing views twice and returning from 91% showed
+the chain on each Reveal visit. At 91% the five residues were free.
+We checked distinct lysosome picks, repeated selection, Focus, Reset, orbit
+during playback, Follow, automatic chapter handoff and backward seeks.
+The desktop keyboard check covered the range control and visible focus.
+At 390 × 844 with reduced motion emulated, the chapter selector and
+captions fit. The illustrated view indicator now sits in the heading,
+clear of the current event. Both sizes used the illustrated route.
+These are desktop browser checks with a narrow viewport, without a
+physical phone or a second GPU.
+
+Simulated WebGL context loss removed the canvas. Three warned about
+`WEBGL_lose_context` during teardown. Separately, injecting
+a failure at initial contact-pass sizing in development left 59 direct
+draws and disabled contact shading. Six observed resources emitted
+disposal events after the fix, compared with zero before it.

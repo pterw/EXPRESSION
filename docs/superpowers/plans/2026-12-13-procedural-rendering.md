@@ -33,7 +33,7 @@
 
 - [x] Check the old dependency tree against the target versions and remove the obsolete React 18 installation shortcut from both manifests.
 - [x] Update manifests, regenerate the lock with pnpm and inspect peer resolution. Run both typechecks from `pnpm verify`, recording incompatibilities before changing source.
-- [x] Correct diagnosed type and lifecycle issues. Run `pnpm verify` and load the built preview. Require positive WebGL counters, active contact shading and a working Reveal with no shader errors.
+- [x] Correct diagnosed type and lifecycle issues. Run `pnpm verify` and load the built preview. Require positive WebGL counters, active contact shading and a working Reveal with no shader errors. Check that initial sizing failure releases the assembled compositor and leaves the direct renderer active.
 - [x] Commit as `build(deps): upgrade the React and Three.js rendering stack`.
 
 ### Task 2 — Reduce implicit surface construction cost
@@ -42,7 +42,7 @@
 
 **Interfaces** — Keep `meshImplicit(prims: Prim[], o: ImplicitOptions): THREE.BufferGeometry` and the existing field and color callbacks. Preserve clipping, bounds and indexed output for all consumers.
 
-- [x] Add “surface nets project a signed sphere within a bounded field budget”. Count calls to an independent distance field centered at the origin. Check every vertex and normal, and require both hemispheres.
+- [x] Add “surface nets project a signed sphere within a bounded field budget”. Count calls to an independent distance field centered at the origin. Check every vertex and normal, require both hemispheres and verify outward winding and two faces per edge.
 
 ```js
 assert.ok(Math.abs(point.length() - 0.51) < 0.001)
@@ -94,10 +94,11 @@ assert.ok(Math.abs(hit.distance - 1) < 0.03)
 
 **Interfaces** — Use the existing `window.__xpCapture.setState`, `waitSettled` and `getMetrics` on the built preview without changing their inputs.
 
-- [ ] Repeat the spec protocol. Record the baseline, results, method, environment, limitations and retained resources in the performance document.
-- [ ] Exercise guided handoff, manual navigation, play, scrubbing both ways, picking, labels, orbit, Focus, Reset, Follow, both view choices, narrow navigation and fallback. Inspect the console and compare multiple angles.
-- [ ] Review the branch against the spec. Commit the evidence as `docs(performance): record rendering and transition measurements`.
-- [ ] Verify the committed tree in a fresh checkout. Push the validated branch, check hosted results and fill the original draft template with the evidence.
+- [x] Repeat the spec protocol. Record the baseline, results, method, environment, limitations and retained resources in the performance document.
+- [x] Exercise guided handoff, manual navigation, play, scrubbing both ways, picking, labels, orbit, Focus, Reset, Follow, both view choices, narrow navigation and fallback. Inspect the console and compare multiple angles.
+- [x] Review the branch against the spec. Commit the evidence as `docs(performance): record rendering and transition measurements`.
+
+**Post-commit verification** — Record results against the final head in the draft pull request. Verify the committed tree in a fresh checkout. Push the validated branch, check hosted results and fill the original draft template with the evidence.
 
 ## Definition of done
 
