@@ -25,7 +25,7 @@ import {
   type BlobOptions,
 } from "../three/helpers"
 import { meshImplicit, smax, smin, type Prim } from "../three/implicit"
-import { MOLECULAR_COLORS as C, ORGANELLE_COLORS as O, PALETTE_FINISH } from "../three/visuals"
+import { getPalette } from "../three/visuals"
 import { applySurfaceFinish, finishFor } from "../three/surfaceFinish"
 import { applySoftScatter, SCATTER } from "../three/softScatter"
 import { extendMaterialShader } from "../three/shaderExtension"
@@ -85,7 +85,10 @@ function releasedPath(s: number, out: THREE.Vector3) {
 const domainIn = (k: number, p: number) => easeOut(seg(p, k * 0.018, 0.05 + k * 0.018))
 
 /** Domain tints: slightly different members of one machine (read when the geometry is built). */
-const domainColors = () => [C.machinery, O.polJaw, O.polStalk, O.polKnob, O.polClamp]
+const domainColors = () => {
+  const { molecular: C, organelle: O } = getPalette()
+  return [C.machinery, O.polJaw, O.polStalk, O.polKnob, O.polClamp]
+}
 /** Colour blend reach either side of a contact, and the outward flare (fillet) at the contact. */
 const MELD_R = 0.5
 const FILLET = 0.06
@@ -721,6 +724,7 @@ export function TranscriptionScene() {
   const capEnzFinish = useMemo(() => finishFor("transcription: capping enzyme", g.capEnzyme), [g])
 
   const polReveal = useMemo(() => {
+    const { molecular: C } = getPalette()
     const rev = polRevealMaterial(
       roleMat("protein", "#ffffff", {
         roughness: 0.56,
@@ -738,8 +742,9 @@ export function TranscriptionScene() {
     return rev
   }, [polFinish])
 
-  const m = useMemo(
-    () => ({
+  const m = useMemo(() => {
+    const { molecular: C, organelle: O, finish: PALETTE_FINISH } = getPalette()
+    return {
       // Roles keep this scene's roughness (its contrast is the regression reference) but drop the
       // glazed clearcoat; the white-based rungs (instance-coloured) get no white sheen.
       strandA: roleMat("nucleic", C.dnaAlt, { roughness: 0.48 }),
@@ -873,9 +878,8 @@ export function TranscriptionScene() {
         clearcoat: PALETTE_FINISH.rungCoat,
         sheen: 0,
       }),
-    }),
-    [polFinish, polReveal, histoneFinish, capEnzFinish]
-  )
+    }
+  }, [polFinish, polReveal, histoneFinish, capEnzFinish])
   useEffect(() => () => disposeResources(g), [g])
   useEffect(() => () => disposeResources(m), [m])
 
@@ -926,8 +930,9 @@ export function TranscriptionScene() {
     if (rb.instanceColor) rb.instanceColor.needsUpdate = true
   }, [])
 
-  const tmp = useMemo(
-    () => ({
+  const tmp = useMemo(() => {
+    const { molecular: C } = getPalette()
+    return {
       A: new THREE.Vector3(),
       B: new THREE.Vector3(),
       pA: new THREE.Vector3(),
@@ -947,9 +952,8 @@ export function TranscriptionScene() {
       colDown: new THREE.Color("#B98E5C"),
       pos: Array.from({ length: MAXR }, () => new THREE.Vector3()),
       on: new Array<boolean>(MAXR).fill(false),
-    }),
-    []
-  )
+    }
+  }, [])
 
   // eslint-disable-next-line complexity -- per-frame transcription animation; split each phase into a helper before adding one
   useFrame((_, dt) => {

@@ -1,7 +1,7 @@
 // Shared optical look: molecular palette (fixed across chapters) + per-chapter stage profiles.
 // Pure data, no Three.js runtime import, so the DOM shell and fallback can use it too.
 // Colours are sRGB hex inputs; Three.js converts them to linear working space once.
-import { getPaletteMode, subscribePaletteMode, type PaletteMode } from "./lookPreview"
+import { lookSettings, type PaletteMode } from "./lookSettings"
 
 // Task 02 palette (against the accepted studio light). Previous cad4500 values in trailing comments.
 const MOLECULAR_TASK02 = {
@@ -112,63 +112,37 @@ const DISPLAY_PREVIOUS: Palette<typeof DISPLAY_TASK02> = {
 }
 const FINISH_PREVIOUS: Finish = { trnaCoat: 0.12, chromatinCoat: 0.12, rungCoat: 0.14 }
 
-/**
- * Live palette records. Read them when materials are built (scene useMemo / build functions), never
- * cache them at module scope: the dev comparison swaps the values and remounts the 3D scenes.
- */
-export const MOLECULAR_COLORS: Palette<typeof MOLECULAR_TASK02> = { ...MOLECULAR_TASK02 }
-export const ORGANELLE_COLORS: Palette<typeof ORGANELLE_TASK02> = { ...ORGANELLE_TASK02 }
-export const DISPLAY_COLORS: Palette<typeof DISPLAY_TASK02> = { ...DISPLAY_TASK02 }
-/** Task 02 clearcoat trims (tRNA, chromatin, DNA bases), swapped with the palette. */
-export const PALETTE_FINISH: Finish = { ...FINISH_TASK02 }
+export type PaletteBundle = Readonly<{
+  molecular: Readonly<Palette<typeof MOLECULAR_TASK02>>
+  organelle: Readonly<Palette<typeof ORGANELLE_TASK02>>
+  display: Readonly<Palette<typeof DISPLAY_TASK02>>
+  finish: Readonly<Finish>
+}>
 
-function applyPalette(mode: PaletteMode) {
-  const prev = mode === "previous"
-  Object.assign(MOLECULAR_COLORS, prev ? MOLECULAR_PREVIOUS : MOLECULAR_TASK02)
-  Object.assign(ORGANELLE_COLORS, prev ? ORGANELLE_PREVIOUS : ORGANELLE_TASK02)
-  Object.assign(DISPLAY_COLORS, prev ? DISPLAY_PREVIOUS : DISPLAY_TASK02)
-  Object.assign(PALETTE_FINISH, prev ? FINISH_PREVIOUS : FINISH_TASK02)
-}
-// Subscribed at module load, before any React consumer, so values are swapped before re-render.
-applyPalette(getPaletteMode())
-subscribePaletteMode(() => {
-  applyPalette(getPaletteMode())
-  // Review aid: confirms the swap (the 3D scenes then remount and rebuild every material).
-  console.info(
-    `[EXPRESSION] palette → ${getPaletteMode()}: rna ${MOLECULAR_COLORS.rna}, dna ${MOLECULAR_COLORS.dna}, trna ${MOLECULAR_COLORS.trna}, machinery ${MOLECULAR_COLORS.machinery}`
-  )
+export const PALETTE_TASK02: PaletteBundle = Object.freeze({
+  molecular: Object.freeze(MOLECULAR_TASK02),
+  organelle: Object.freeze(ORGANELLE_TASK02),
+  display: Object.freeze(DISPLAY_TASK02),
+  finish: Object.freeze(FINISH_TASK02),
 })
 
-/** CSS custom properties consumed by `.xp-swatch[data-kind=…]` in expression.css. */
-export const swatchVars = () =>
-  Object.fromEntries(Object.entries(DISPLAY_COLORS).map(([k, v]) => [`--xp-c-${k}`, v])) as Record<
-    string,
-    string
-  >
+export const PALETTE_PREVIOUS: PaletteBundle = Object.freeze({
+  molecular: Object.freeze(MOLECULAR_PREVIOUS),
+  organelle: Object.freeze(ORGANELLE_PREVIOUS),
+  display: Object.freeze(DISPLAY_PREVIOUS),
+  finish: Object.freeze(FINISH_PREVIOUS),
+})
 
-export type MolecularRole = keyof typeof MOLECULAR_COLORS
-
-/**
- * Optical A/B switches, read once from the URL (no UI). Defaults: refined materials + sculpted light,
- * ambient occlusion OFF until approved in preview.
- *   ?xp-mat=baseline    previous uniform satin materials
- *   ?xp-light=baseline  previous light multipliers (SHAPE_BASELINE)
- *   ?xp-ao=1            experimental GTAO pass (EffectComposer → GTAO → OutputPass)
- */
-function readFlags() {
-  let q: URLSearchParams | null = null
-  try {
-    q = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null
-  } catch {
-    q = null
-  }
-  return {
-    roleMaterials: q?.get("xp-mat") !== "baseline",
-    sculptLight: q?.get("xp-light") !== "baseline",
-    ao: q?.get("xp-ao") === "1",
-  }
+/** Return the immutable palette bundle for the given mode (or current active look setting). */
+export function getPalette(mode: PaletteMode = lookSettings.get().palette): PaletteBundle {
+  return mode === "previous" ? PALETTE_PREVIOUS : PALETTE_TASK02
 }
-export const RENDER_FLAGS = readFlags()
+
+/** CSS custom properties consumed by `.xp-swatch[data-kind=…]` in expression.css. */
+export const swatchVars = (mode?: PaletteMode) =>
+  Object.fromEntries(
+    Object.entries(getPalette(mode).display).map(([k, v]) => [`--xp-c-${k}`, v])
+  ) as Record<string, string>
 
 export interface SceneLook {
   backgroundCenter: string

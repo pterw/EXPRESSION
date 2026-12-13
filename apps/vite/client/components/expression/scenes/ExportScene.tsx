@@ -28,7 +28,7 @@ import {
   spherePrim,
   type Prim,
 } from "../three/implicit"
-import { MOLECULAR_COLORS as C } from "../three/visuals"
+import { getPalette } from "../three/visuals"
 import { applySurfaceFinish, finishFor } from "../three/surfaceFinish"
 import { applySoftScatter, SCATTER } from "../three/softScatter"
 import { extendMaterialShader } from "../three/shaderExtension"
@@ -424,6 +424,7 @@ function buildNpcScaffold() {
       )
     )
   }
+  const { molecular: C } = getPalette()
   const cOuter = new THREE.Color(C.machineryAlt)
   const cInner = new THREE.Color("#7B7EA4")
   const cStrand = new THREE.Color(C.machinery)
@@ -628,8 +629,9 @@ export function ExportScene() {
 
   // Surface finish + soft scattering, same uniform profile as the cell / transcription families
   // (measured from geometry). Cut faces, fibres, FG mesh, RNA, cap and receptors stay clean.
-  const m = useMemo(
-    () => ({
+  const m = useMemo(() => {
+    const { molecular: C } = getPalette()
+    return {
       // Opaque core of the envelope (r <= FADE_R0, geometrically split — no discard, clean GTAO G-buffer).
       // True outward-facing manifold normals allow FrontSide, eliminating transparent bilayer self-overdraw.
       membraneCore: applySoftScatter(
@@ -699,9 +701,8 @@ export function ExportScene() {
         ),
         SCATTER
       ),
-    }),
-    [g]
-  )
+    }
+  }, [g])
   useEffect(() => () => disposeResources(g), [g])
   useEffect(() => () => disposeResources(m), [m])
 

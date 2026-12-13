@@ -10,11 +10,7 @@
 // Both octaves fade smoothly as their features approach pixel size (no aliasing, no LOD pops).
 // A single shared amplitude uniform (About → Surface finish) zeroes every channel without recompiling.
 import * as THREE from "three"
-import {
-  getSurfaceFinishEnabled,
-  getSurfaceFinishExaggerated,
-  subscribeSurfaceFinishEnabled,
-} from "./lookPreview"
+import { lookSettings, type SurfaceFinishLevel } from "./lookSettings"
 import { extendMaterialShader } from "./shaderExtension"
 
 export type SurfaceProfile = {
@@ -33,11 +29,12 @@ export type SurfaceProfile = {
  * 0 = Off, 1 = On, EXAGGERATE = review-only ×3 so the code path is unmistakable in preview.
  */
 export const EXAGGERATE = 3
-const level = () =>
-  getSurfaceFinishEnabled() ? (getSurfaceFinishExaggerated() ? EXAGGERATE : 1) : 0
-export const XP_FINISH_AMP = { value: level() }
-subscribeSurfaceFinishEnabled(() => {
-  XP_FINISH_AMP.value = level()
+const level = (finish: SurfaceFinishLevel) =>
+  finish === "off" ? 0 : finish === "x3" ? EXAGGERATE : 1
+export const XP_FINISH_AMP = { value: level(lookSettings.get().finish) }
+lookSettings.subscribe(() => {
+  const next = level(lookSettings.get().finish)
+  if (XP_FINISH_AMP.value !== next) XP_FINISH_AMP.value = next
 })
 const DEV = !!(import.meta as { env?: { DEV?: boolean } }).env?.DEV
 let compiled = 0

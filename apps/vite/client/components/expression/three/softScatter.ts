@@ -11,7 +11,7 @@
 // world-locked while orbiting (no camera headlight, no Fresnel rim). Alpha, depth, sorting,
 // emissive (selection) and render order are untouched. One shared 0/1 uniform toggles it.
 import * as THREE from "three"
-import { getSoftScatterEnabled, subscribeSoftScatterEnabled } from "./lookPreview"
+import { lookSettings } from "./lookSettings"
 import { extendMaterialShader } from "./shaderExtension"
 
 export type ScatterProfile = {
@@ -24,9 +24,10 @@ export type ScatterProfile = {
 }
 
 /** Shared uniforms (stable objects). The rig publishes the accepted key light into them. */
-export const XP_SCATTER_AMP = { value: getSoftScatterEnabled() ? 1 : 0 }
-subscribeSoftScatterEnabled(() => {
-  XP_SCATTER_AMP.value = getSoftScatterEnabled() ? 1 : 0
+export const XP_SCATTER_AMP = { value: lookSettings.get().scatter ? 1 : 0 }
+lookSettings.subscribe(() => {
+  const next = lookSettings.get().scatter ? 1 : 0
+  if (XP_SCATTER_AMP.value !== next) XP_SCATTER_AMP.value = next
 })
 /** Surface-to-light direction of the key in world space (normalized). */
 export const XP_SCATTER_KEY_DIR = { value: new THREE.Vector3(-6, 9, 8).normalize() }

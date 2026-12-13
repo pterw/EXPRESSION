@@ -1,11 +1,14 @@
 import { CHAPTERS } from "./chapters"
-import { DISPLAY_COLORS as D } from "./three/visuals"
+import { useLookSettings } from "./three/lookSettings"
+import { getPalette } from "./three/visuals"
 
-// Same semantic roles as the 3D stage and legend (one source: DISPLAY_COLORS, read per render so the
-// dev palette comparison applies here too).
+// Same semantic roles as the 3D stage and legend (one source: visuals palette, read per render so
+// the dev palette comparison applies here too).
 const LINE = "hsl(203.2 24.4% 34%)"
 
 function Schematic({ chapter }: { chapter: number }) {
+  const palette = useLookSettings((s) => s.palette)
+  const D = getPalette(palette).display
   const RNA = D.rna
   const DNA = D.dna
   const DNA2 = D.dnaAlt
