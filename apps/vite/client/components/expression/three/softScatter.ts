@@ -12,6 +12,7 @@
 // emissive (selection) and render order are untouched. One shared 0/1 uniform toggles it.
 import * as THREE from "three"
 import { getSoftScatterEnabled, subscribeSoftScatterEnabled } from "./lookPreview"
+import { extendMaterialShader } from "./shaderExtension"
 
 export type ScatterProfile = {
   /** Fraction of key radiance × albedo added at full backlight (membrane ~0.025–0.06). */
@@ -66,52 +67,33 @@ if (uXpScatterAmp > 0.0) {
 }`
 
 /**
- * Chains after the material's existing hook(s) (lumen, surface finish, …) and extends its cache key.
- * Idempotent per material. Skips (with a warning) if the r170 anchors are missing.
+ * Attaches the soft-scattering extension via `extendMaterialShader`. Idempotent per material; skips
+ * with a warning if the r170 lighting anchors are missing.
  */
 export function applySoftScatter<T extends THREE.MeshPhysicalMaterial>(
   material: T,
   profile: ScatterProfile
 ): T {
-  const ud = material.userData as { xpScatter?: boolean }
-  if (ud.xpScatter) return material
-  ud.xpScatter = true
   const clamp01 = (v: number) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0)
-  const uniforms = {
-    uXpScatterAmp: XP_SCATTER_AMP,
-    uXpScatterKey: XP_SCATTER_KEY,
-    uXpScatterKeyDir: XP_SCATTER_KEY_DIR,
-    uXpScatterStrength: {
-      value: Number.isFinite(profile.strength) ? Math.min(0.2, Math.max(0, profile.strength)) : 0,
+  return extendMaterialShader(material, {
+    id: "xpScatter",
+    key: VERSION,
+    uniforms: {
+      uXpScatterAmp: XP_SCATTER_AMP,
+      uXpScatterKey: XP_SCATTER_KEY,
+      uXpScatterKeyDir: XP_SCATTER_KEY_DIR,
+      uXpScatterStrength: {
+        value: Number.isFinite(profile.strength) ? Math.min(0.2, Math.max(0, profile.strength)) : 0,
+      },
+      uXpScatterThin: { value: 1 - clamp01(profile.thickness) },
+      uXpScatterTint: { value: profile.tint.clone() },
     },
-    uXpScatterThin: { value: 1 - clamp01(profile.thickness) },
-    uXpScatterTint: { value: profile.tint.clone() },
-  }
-  const prevHook = material.onBeforeCompile
-  const prevKey = material.customProgramCacheKey()
-  material.onBeforeCompile = (shader, renderer) => {
-    prevHook.call(material, shader, renderer)
-    const f = shader.fragmentShader
-    if (
-      !f.includes("#include <common>") ||
-      !f.includes("#include <opaque_fragment>") ||
-      !f.includes("vec3 outgoingLight") ||
-      f.includes("uXpScatterAmp")
-    ) {
-      console.warn(
-        "[EXPRESSION] soft scattering skipped: shader anchors missing or already patched"
-      )
-      return
-    }
-    Object.assign(shader.uniforms, uniforms)
-    shader.fragmentShader = f
-      .replace("#include <common>", `#include <common>\n${FRAG_DECL}`)
-      .replace("#include <opaque_fragment>", `${FRAG_ADD}\n#include <opaque_fragment>`)
-  }
-  const key = `${prevKey}|${VERSION}`
-  material.customProgramCacheKey = () => key
-  material.needsUpdate = true
-  return material
+    slots: {
+      fragmentCommon: FRAG_DECL,
+      fragmentLight: FRAG_ADD,
+    },
+    requireFragment: ["vec3 outgoingLight"],
+  })
 }
 
 /**
@@ -124,5 +106,3 @@ export const SCATTER: ScatterProfile = {
   thickness: 0.3,
   tint: new THREE.Color("#FFE9DC"),
 }
-/** Kept for reference: the Golgi now uses SCATTER like every other opted-in element. */
-export const GOLGI_SCATTER = SCATTER

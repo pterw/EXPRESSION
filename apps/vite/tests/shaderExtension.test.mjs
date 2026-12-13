@@ -7,6 +7,9 @@ const expr = "/client/components/expression"
 
 let server
 let shaderExt
+let helpers
+let surfaceFinish
+let softScatter
 
 function compilePhysical(material, overrides = {}) {
   const shader = {
@@ -25,6 +28,9 @@ before(async () => {
     optimizeDeps: { noDiscovery: true, include: [] },
   })
   shaderExt = await server.ssrLoadModule(`${expr}/three/shaderExtension.ts`)
+  helpers = await server.ssrLoadModule(`${expr}/three/helpers.ts`)
+  surfaceFinish = await server.ssrLoadModule(`${expr}/three/surfaceFinish.ts`)
+  softScatter = await server.ssrLoadModule(`${expr}/three/softScatter.ts`)
 })
 
 after(() => server?.close())
@@ -272,4 +278,52 @@ test("missing anchor or required fragment token skips only the incompatible exte
   assert.equal(compiled.uniforms.uGood.value, 3)
   assert.ok(compiled.fragmentShader.includes("// GOOD_SIBLING"))
   assert.deepEqual(applied, ["good-sibling"])
+})
+
+/**
+ * Given a lumen material composed with `applySurfaceFinish` and `applySoftScatter`, and a
+ * non-lumen material composed with `applySurfaceFinish` and `applySoftScatter`,
+ * When both are compiled against `THREE.ShaderLib.physical`,
+ * Then cache keys stay distinct, `uLumen` precedes `xpFinishN` colour tint, and `xpFinishN`
+ * precedes `uXpScatterAmp` before `#include <opaque_fragment>` without any ordering flag.
+ */
+test("lumenMaterial composes with applySurfaceFinish and applySoftScatter in pipeline order", (t) => {
+  const { lumenMaterial, mat } = helpers
+  const { applySurfaceFinish, sizedProfile } = surfaceFinish
+  const { applySoftScatter, SCATTER } = softScatter
+
+  const profile = sizedProfile(2.5)
+  const withLumen = applySoftScatter(
+    applySurfaceFinish(lumenMaterial("#ffffff", "#3E5578"), profile, { name: "test-lumen" }),
+    SCATTER
+  )
+  const withoutLumen = applySoftScatter(
+    applySurfaceFinish(mat("#ffffff"), profile, { name: "test-plain" }),
+    SCATTER
+  )
+  t.after(() => {
+    withLumen.dispose()
+    withoutLumen.dispose()
+  })
+
+  assert.notEqual(withLumen.customProgramCacheKey(), withoutLumen.customProgramCacheKey())
+  assert.ok(withLumen.customProgramCacheKey().includes("lumen-v1"))
+  assert.ok(withLumen.customProgramCacheKey().includes("xpFinish-v1"))
+  assert.ok(withLumen.customProgramCacheKey().includes("xpScatter-v1"))
+
+  const compiled = compilePhysical(withLumen)
+  const markers = [
+    "#include <color_fragment>",
+    "diffuseColor.rgb = uLumen;",
+    "float xpFinishN =",
+    "#include <alphamap_fragment>",
+    "if (uXpScatterAmp > 0.0)",
+    "#include <opaque_fragment>",
+  ]
+  let prev = -1
+  for (const marker of markers) {
+    const idx = compiled.fragmentShader.indexOf(marker)
+    assert.ok(idx > prev, `expected "${marker}" in order (idx=${idx}, prev=${prev})`)
+    prev = idx
+  }
 })

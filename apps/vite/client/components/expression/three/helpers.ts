@@ -5,6 +5,7 @@ import { actions, store } from "../store"
 import { worldVisible, type Target } from "../labels"
 import { RENDER_FLAGS } from "./visuals"
 import { isCaptureStill } from "./capture"
+import { extendMaterialShader } from "./shaderExtension"
 
 /* ---------- seeded randomness + cheap smooth noise ---------- */
 export function rng(seed: number) {
@@ -524,17 +525,15 @@ export function lumenMaterial(
 ) {
   const m = mat(color, { side: THREE.DoubleSide, ...o })
   const lc = new THREE.Color(lumen)
-  m.onBeforeCompile = (sh) => {
-    sh.uniforms.uLumen = { value: lc }
-    sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform vec3 uLumen;")
-      .replace(
-        "#include <color_fragment>",
-        "#include <color_fragment>\nif (!gl_FrontFacing) diffuseColor.rgb = uLumen;"
-      )
-  }
-  m.customProgramCacheKey = () => "lumen-v1"
-  return m
+  return extendMaterialShader(m, {
+    id: "lumen",
+    key: "lumen-v1",
+    uniforms: { uLumen: { value: lc } },
+    slots: {
+      fragmentCommon: "uniform vec3 uLumen;",
+      fragmentColorBase: "if (!gl_FrontFacing) diffuseColor.rgb = uLumen;",
+    },
+  })
 }
 
 /**

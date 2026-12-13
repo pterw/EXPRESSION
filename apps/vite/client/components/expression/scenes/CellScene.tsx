@@ -245,7 +245,7 @@ export function CellScene() {
             })
           ),
           FINISH_M.er,
-          { tintAfterLumen: true, name: "rough-er" }
+          { name: "rough-er" }
         ),
         SCATTER
       ),
@@ -293,7 +293,7 @@ export function CellScene() {
             })
           ),
           FINISH_M.golgi,
-          { tintAfterLumen: true, name: "golgi" }
+          { name: "golgi" }
         ),
         SCATTER
       ),

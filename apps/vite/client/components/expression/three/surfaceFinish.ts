@@ -15,6 +15,7 @@ import {
   getSurfaceFinishExaggerated,
   subscribeSurfaceFinishEnabled,
 } from "./lookPreview"
+import { extendMaterialShader } from "./shaderExtension"
 
 export type SurfaceProfile = {
   /** Broad-octave frequency in cycles per local unit (fine octave = 3×). */
@@ -116,24 +117,15 @@ const FRAG_NORMAL = /* glsl */ `
   }
 }`
 
-function insertAfter(src: string, anchor: string, code: string) {
-  return src.replace(anchor, `${anchor}\n${code}`)
-}
-function insertBefore(src: string, anchor: string, code: string) {
-  return src.replace(anchor, `${code}\n${anchor}`)
-}
-
 /**
- * Chains the finish after the material's existing onBeforeCompile and keeps its program cache key
- * (prefix) so prior shader variants never collide. Idempotent per material.
- * tintAfterLumen: insert the colour tint just before <alphamap_fragment>, i.e. after any colour a
- * previous hook wrote at <color_fragment> (lumen materials), instead of right after <color_fragment>.
+ * Attaches the UV-independent surface finish extension to `material` via `extendMaterialShader`.
+ * The colour tint runs in `fragmentColorTint`, guaranteeing it executes after any base/lumen colour
+ * assignment without caller ordering flags. Idempotent per material.
  */
 export function applySurfaceFinish<T extends THREE.MeshPhysicalMaterial>(
   material: T,
   profile: SurfaceProfile,
   options: {
-    tintAfterLumen?: boolean
     name?: string
     /**
      * Added to the local sample position: give parts of one assembly their rest offset in the shared
@@ -142,65 +134,34 @@ export function applySurfaceFinish<T extends THREE.MeshPhysicalMaterial>(
     offset?: [number, number, number]
   } = {}
 ): T {
-  const ud = material.userData as { xpFinish?: boolean }
-  if (ud.xpFinish) return material
-  ud.xpFinish = true
   if (options.name) material.name = options.name
   const safe = (v: number) => (Number.isFinite(v) && v > 0 ? v : 0)
-  const uniforms = {
-    uXpFinishAmp: XP_FINISH_AMP,
-    uXpFinishFreq: { value: safe(profile.frequency) },
-    uXpFinishColour: { value: safe(profile.colourAmount) },
-    uXpFinishRough: { value: safe(profile.roughnessAmount) },
-    uXpFinishBump: { value: safe(profile.bumpHeight) },
-    uXpFinishOffset: { value: new THREE.Vector3(...(options.offset ?? [0, 0, 0])) },
-  }
-  // Capture BEFORE replacing: the default key is derived from the callback source.
-  const prevHook = material.onBeforeCompile
-  const prevKey = material.customProgramCacheKey()
-  const after = !!options.tintAfterLumen
-  const colourAnchor = after ? "#include <alphamap_fragment>" : "#include <color_fragment>"
-
-  material.onBeforeCompile = (shader, renderer) => {
-    prevHook.call(material, shader, renderer)
-    const v = shader.vertexShader
-    const f = shader.fragmentShader
-    const anchors = [
-      v.includes("#include <common>"),
-      v.includes("#include <begin_vertex>"),
-      f.includes("#include <common>"),
-      f.includes(colourAnchor),
-      f.includes("#include <roughnessmap_fragment>"),
-      f.includes("#include <normal_fragment_maps>"),
-    ]
-    if (anchors.some((ok) => !ok) || f.includes("uXpFinishAmp")) {
-      console.warn("[EXPRESSION] surface finish skipped: shader anchors missing or already patched")
-      return
-    }
-    Object.assign(shader.uniforms, uniforms)
-    shader.vertexShader = insertAfter(
-      insertAfter(v, "#include <common>", VERT_DECL),
-      "#include <begin_vertex>",
-      VERT_BODY
-    )
-    let fs = insertAfter(f, "#include <common>", FRAG_DECL)
-    fs = after
-      ? insertBefore(fs, colourAnchor, FRAG_SAMPLE)
-      : insertAfter(fs, colourAnchor, FRAG_SAMPLE)
-    fs = insertAfter(fs, "#include <roughnessmap_fragment>", FRAG_ROUGH)
-    fs = insertAfter(fs, "#include <normal_fragment_maps>", FRAG_NORMAL)
-    shader.fragmentShader = fs
-    // Dev confirmation that the patch really ran (once per material compile).
-    if (DEV)
-      console.info(
-        `[EXPRESSION] surface finish patched into shader #${++compiled} (${material.name || material.type})`
-      )
-  }
-  // Structural variant only (no animated values, no random ids).
-  const key = `${prevKey}|${VERSION}${after ? ":lumen" : ""}`
-  material.customProgramCacheKey = () => key
-  material.needsUpdate = true
-  return material
+  return extendMaterialShader(material, {
+    id: "xpFinish",
+    key: VERSION,
+    uniforms: {
+      uXpFinishAmp: XP_FINISH_AMP,
+      uXpFinishFreq: { value: safe(profile.frequency) },
+      uXpFinishColour: { value: safe(profile.colourAmount) },
+      uXpFinishRough: { value: safe(profile.roughnessAmount) },
+      uXpFinishBump: { value: safe(profile.bumpHeight) },
+      uXpFinishOffset: { value: new THREE.Vector3(...(options.offset ?? [0, 0, 0])) },
+    },
+    slots: {
+      vertexCommon: VERT_DECL,
+      vertexBegin: VERT_BODY,
+      fragmentCommon: FRAG_DECL,
+      fragmentColorTint: FRAG_SAMPLE,
+      fragmentRoughness: FRAG_ROUGH,
+      fragmentNormal: FRAG_NORMAL,
+    },
+    onApplied: (mat) => {
+      if (DEV)
+        console.info(
+          `[EXPRESSION] surface finish patched into shader #${++compiled} (${mat.name || mat.type})`
+        )
+    },
+  })
 }
 
 /**
@@ -255,28 +216,6 @@ export function familyProfile(
 export const PILOT_CYCLES = RIBOSOME_FINISH.frequency * 3.5
 export function sizedProfile(size: number, bump = 1): SurfaceProfile {
   return familyProfile(PILOT_CYCLES / Math.max(0.1, size), 1, 1, bump)
-}
-
-/** Presets by approximate object size (local units across). Prefer finishFor(geometry) (measured). */
-export const FINISH = {
-  /** Golgi cisternae stack (~1.2 across). */
-  golgi: sizedProfile(1.2),
-  /** Rough + smooth ER share ONE field (same frequency) so the junction stays seamless (~2.5). */
-  er: sizedProfile(2.5),
-  /** Nuclear envelope (~2.9 across). */
-  nucleus: sizedProfile(2.9),
-  /** Cell cutaway shell (~8.4 across); cut rims stay untextured. */
-  cellShell: sizedProfile(8.4),
-  /** Cytoplasmic face of the cut shell. */
-  cellInner: sizedProfile(8.4),
-  /** Mitochondrial outer membrane (~1.3 long). */
-  mitoOuter: sizedProfile(1.3),
-  /** Mitochondrial inner membrane / cristae: same colour / roughness change, half bump (no false folds). */
-  mitoInner: sizedProfile(1.3, 0.5),
-  /** Pol II (~3.5 across, = pilot). */
-  machinery: sizedProfile(3.5),
-  /** Spliceosome body (~1.9 across). */
-  spliceosome: sizedProfile(1.9),
 }
 
 /** Largest bounding-box extent of a geometry in its LOCAL units (the space the finish samples). */
