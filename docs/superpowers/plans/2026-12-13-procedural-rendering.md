@@ -86,6 +86,7 @@ assert.ok(Math.abs(hit.distance - 1) < 0.03)
 - [x] Bake local concavity into existing vertex colors using adjacent indexed faces in linear time. Retain hue and bound the effect. Strengthen grazing light, refine the procedural finish and reduce background contrast. Inspect reverse and oblique angles for seams and clipped highlights.
 - [x] Give the event a distinctive primary accent, improve label separation and reflow legend and hints without dropping information. Check desktop and narrow layouts, keyboard focus and reduced motion. Record visible changes under Unreleased.
 - [x] Run the app tests and production build, check all views and the illustrated route, then commit as `feat(stage): bring out molecular relief and the active event`.
+- [x] Recheck Translation at .48 after Overview → Reveal → Overview. The shell must expose the peptide on every Reveal visit. Cover shader invalidation on both transitions and share the existing opacity and depth policy with Processing.
 
 ### Task 5 — Measure and verify the complete journey
 

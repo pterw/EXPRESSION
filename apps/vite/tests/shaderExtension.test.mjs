@@ -38,6 +38,30 @@ before(async () => {
 after(() => server?.close())
 
 /**
+ * Given an opaque physical surface using the default blend mode,
+ * When it fades out and back in or revisits the same blend mode,
+ * Then Three receives exactly one shader invalidation per mode change.
+ */
+test("fading surfaces refresh the opaque shader only at blend transitions", () => {
+  const material = new MeshPhysicalMaterial()
+  const initial = material.version
+  for (const [opacity, transparent, depthWrite, updates] of [
+    [1, false, true, 0],
+    [0.95, true, true, 1],
+    [0.3, true, false, 1],
+    [1, false, true, 2],
+    [0.3, true, false, 3],
+  ]) {
+    helpers.setFadeOpacity(material, opacity)
+    assert.equal(material.opacity, opacity)
+    assert.equal(material.transparent, transparent)
+    assert.equal(material.depthWrite, depthWrite)
+    assert.equal(material.version - initial, updates)
+  }
+  material.dispose()
+})
+
+/**
  * Given all declared shader slots in `SHADER_SLOTS`,
  * When each slot's anchor is checked against Three.js `ShaderLib.physical`,
  * Then every vertex and fragment anchor exists in the corresponding shader template.

@@ -448,6 +448,19 @@ export function sphereMatrix(p: THREE.Vector3, s: number, out: THREE.Matrix4) {
   return out.compose(p, IDQ, _s.set(s, s, s))
 }
 
+/** Three bakes OPAQUE into the shader. Reuse it between transitions, never across them. */
+export function setTransparency(material: THREE.Material, transparent: boolean) {
+  if (material.transparent === transparent) return
+  material.transparent = transparent
+  material.needsUpdate = true
+}
+
+export function setFadeOpacity(material: THREE.Material, opacity: number) {
+  material.opacity = opacity
+  setTransparency(material, opacity < 0.999)
+  material.depthWrite = opacity > 0.9
+}
+
 /* ---------- materials + highlight ---------- */
 /**
  * Satin biological surface: zero metalness, a tight clearcoat highlight that traces curvature and

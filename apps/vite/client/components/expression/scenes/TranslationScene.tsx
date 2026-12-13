@@ -25,6 +25,8 @@ import {
 import { MESSAGE } from "../message"
 import {
   beadGeometry,
+  setFadeOpacity,
+  setTransparency,
   blobGeometry,
   cylinderMatrix,
   disposeResources,
@@ -666,10 +668,7 @@ export function TranslationScene() {
       sm.scale.setScalar(Math.max(0.001, ss))
       // The pre-initiation complex fades in as it approaches (same ramp as the initiator tRNA).
       const op = smoothstep(0, 0.45, arr)
-      m.small.opacity = op
-      const tr = op < 0.999
-      if (m.small.transparent !== tr) m.small.transparent = tr
-      m.small.depthWrite = op > 0.9
+      setFadeOpacity(m.small, op)
     }
     publishInstanceMatrices(cod)
     publishInstanceMatrices(utr)
@@ -691,10 +690,7 @@ export function TranslationScene() {
         const leave = Math.max(clamp01(trnaSigma(j, p) - 2), tlTerminalExit(j, p))
         const op = smoothstep(0, 0.45, arr) * (1 - smoothstep(0.45, 1, leave))
         const tm = m.trnas[j]
-        tm.opacity = op
-        const tr = op < 0.999
-        if (tm.transparent !== tr) tm.transparent = tr
-        tm.depthWrite = op > 0.9
+        setFadeOpacity(tm, op)
       }
       if (sc[j] > 0.6 && trnaSigma(j, p) < 2) newest = j
     }
@@ -760,10 +756,7 @@ export function TranslationScene() {
         .addScaledVector(DEPART, fout)
       rf.scale.setScalar(Math.max(0.001, (0.45 + 0.55 * fin) * (1 - 0.85 * fout)))
       const fop = smoothstep(0, 0.45, fin) * (1 - smoothstep(0.45, 1, fout))
-      m.factor.opacity = fop
-      const ftr = fop < 0.999
-      if (m.factor.transparent !== ftr) m.factor.transparent = ftr
-      m.factor.depthWrite = fop > 0.9
+      setFadeOpacity(m.factor, fop)
       const fa = factorAnchor.current
       if (fa) {
         fa.visible = rf.visible && fin > 0.6 && fout < 0.3
@@ -781,10 +774,8 @@ export function TranslationScene() {
         : front.value + (target - front.value) * Math.min(1, dt * 7)
     if (Math.abs(front.value - target) < 0.002) front.value = target
     const seeThrough = front.value < 0.999
-    if (m.large.transparent !== seeThrough || m.large.depthWrite === seeThrough) {
-      m.large.transparent = seeThrough
-      m.large.depthWrite = !seeThrough
-    }
+    setTransparency(m.large, seeThrough)
+    m.large.depthWrite = !seeThrough
     if (innerRef.current) innerRef.current.visible = seeThrough
     if (tunnelRef.current) {
       const revK = clamp01((1 - front.value) / (1 - REVEAL_FRONT))
