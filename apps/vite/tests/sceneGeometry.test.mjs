@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test, { after, before } from "node:test"
-import { DoubleSide, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from "three"
+import { DoubleSide, Mesh, MeshBasicMaterial, Raycaster, Triangle, Vector3 } from "three"
 import { createServer } from "vite"
 
 const scenes = "/client/components/expression/scenes"
@@ -136,7 +136,7 @@ test("tRNA geometry provides three separate codon contacts and a peptide attachm
 /**
  * GIVEN a signed sphere spanning negative and positive grid coordinates,
  * WHEN the mesher projects the lattice crossings,
- * THEN it preserves the radius and outward normals within the field budget.
+ * THEN the sphere stays closed and outward facing within the radius and field budgets.
  */
 test("surface nets project a signed sphere within a bounded field budget", async (t) => {
   const { meshImplicit } = await server.ssrLoadModule(`${scenes}/../three/implicit.ts`)
@@ -163,6 +163,24 @@ test("surface nets project a signed sphere within a bounded field budget", async
     assert.ok(Math.abs(direction.length() - 1) < 1e-5)
     assert.ok(point.normalize().dot(direction) > 0.999)
   }
+  const faces = geometry.index.array
+  assert.ok(faces.length > 0)
+  const triangle = new Triangle()
+  const edges = new Map()
+  for (let i = 0; i < faces.length; i += 3) {
+    const [a, b, c] = faces.subarray(i, i + 3)
+    triangle.setFromAttributeAndIndices(position, a, b, c)
+    assert.ok(triangle.getNormal(direction).dot(triangle.a) > 0, "face points outside")
+    for (const [u, v] of [
+      [a, b],
+      [b, c],
+      [c, a],
+    ]) {
+      const edge = Math.min(u, v) * position.count + Math.max(u, v)
+      edges.set(edge, (edges.get(edge) ?? 0) + 1)
+    }
+  }
+  for (const count of edges.values()) assert.equal(count, 2, "two faces meet at each edge")
   // A padded radius of 0.71 spans at most 19 lattice points per axis.
   assert.ok(samples <= 19 ** 3 + 8 * position.count, `${samples} field evaluations`)
 })
