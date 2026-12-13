@@ -27,14 +27,14 @@
 
 ### Task 1 — Upgrade the renderer as a compatible set
 
-**Files** — `package.json`, `apps/vite/package.json`, `packages/ui/package.json`, `pnpm-lock.yaml`, `AGENTS.md`. Limit source adaptations to affected ref and renderer call sites under `X` and incompatible existing shared UI component types.
+**Files** — `package.json`, `apps/vite/package.json`, `packages/ui/package.json`, `pnpm-lock.yaml`, `AGENTS.md`. Update `X/scenes/TranslationScene.tsx` and `X/three/AOComposer.tsx`. Remove the React 18 compatibility casts in `apps/vite/client/lib/router.tsx` and use the router directly in `apps/vite/client/App.tsx`.
 
 **Interfaces** — Preserve the public UI exports, canvas callbacks and Three.js object types. Ref attachments return void unless they own cleanup.
 
-- [ ] Check the old dependency tree against the target versions and remove the obsolete React 18 installation shortcut from both manifests.
-- [ ] Update manifests, regenerate the lock with pnpm and inspect peer resolution. Run both typechecks from `pnpm verify`, recording incompatibilities before changing source.
-- [ ] Correct diagnosed type and lifecycle issues. Run `pnpm verify` and load the built preview. Require positive WebGL counters, active contact shading and a working Reveal with no shader errors.
-- [ ] Commit as `build(deps): upgrade the React and Three.js rendering stack`.
+- [x] Check the old dependency tree against the target versions and remove the obsolete React 18 installation shortcut from both manifests.
+- [x] Update manifests, regenerate the lock with pnpm and inspect peer resolution. Run both typechecks from `pnpm verify`, recording incompatibilities before changing source.
+- [x] Correct diagnosed type and lifecycle issues. Run `pnpm verify` and load the built preview. Require positive WebGL counters, active contact shading and a working Reveal with no shader errors.
+- [x] Commit as `build(deps): upgrade the React and Three.js rendering stack`.
 
 ### Task 2 — Reduce implicit surface construction cost
 

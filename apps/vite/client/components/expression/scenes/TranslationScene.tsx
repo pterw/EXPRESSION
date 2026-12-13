@@ -886,7 +886,14 @@ export function TranslationScene() {
       </group>
 
       {trnas.map((j) => (
-        <group key={j} ref={(el) => (trnaRefs.current[j] = el)} visible={false} {...h("tl.trna")}>
+        <group
+          key={j}
+          ref={(el) => {
+            trnaRefs.current[j] = el
+          }}
+          visible={false}
+          {...h("tl.trna")}
+        >
           <mesh geometry={g.trna} material={m.trnas[j]} />
         </group>
       ))}
@@ -894,7 +901,9 @@ export function TranslationScene() {
       {trnas.map((r) => (
         <mesh
           key={r}
-          ref={(el) => (resRefs.current[r] = el)}
+          ref={(el) => {
+            resRefs.current[r] = el
+          }}
           geometry={g.bead}
           material={m.peptides[r]}
           visible={false}

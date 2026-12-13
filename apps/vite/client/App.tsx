@@ -1,5 +1,5 @@
 import { ThemeProvider } from "next-themes"
-import { BrowserRouter, Route, Routes } from "./lib/router"
+import { BrowserRouter, Route, Routes } from "react-router-dom"
 import Index from "./pages/Index"
 import NotFound from "./pages/NotFound"
 
