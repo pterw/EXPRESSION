@@ -181,7 +181,7 @@ export function Stage() {
   const nextLook = SCENE_LOOKS[Math.min(chapter + 1, SCENE_LOOKS.length - 1)]
   const live = mode !== "fallback"
   // DEV-ONLY palette comparison: re-render legend swatches and the fallback view on switch.
-  useLookSettings((s) => s.palette)
+  const palette = useLookSettings((s) => s.palette)
   const still = useSyncExternalStore(subscribeCaptureStill, isCaptureStill, isCaptureStill)
 
   useEffect(() => {
@@ -239,7 +239,7 @@ export function Stage() {
   return (
     <section
       className="xp-stage overflow-hidden rounded-xl border border-border bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-      style={swatchVars()}
+      style={swatchVars(palette)}
       data-still={still ? "true" : undefined}
       aria-label={`Model stage: ${ch.location}. Press Space to play or pause.`}
       tabIndex={0}

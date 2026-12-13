@@ -37,7 +37,7 @@ import {
   useHighlight,
 } from "../three/helpers"
 import { isDev } from "../three/geometryAudit"
-import { MOLECULAR_COLORS as C, ORGANELLE_COLORS as O, PALETTE_FINISH } from "../three/visuals"
+import { getPalette } from "../three/visuals"
 import {
   applySurfaceFinish,
   finishFor,
@@ -427,6 +427,7 @@ export function TranslationScene() {
   }, [])
 
   const reveal = useMemo(() => {
+    const { molecular: C } = getPalette()
     const r = revealMaterial(
       C.machineryAlt,
       roleParams("protein", C.machineryAlt, { roughness: 0.56, vertexColors: true })
@@ -435,8 +436,9 @@ export function TranslationScene() {
     applySurfaceFinish(r.m, RIBOSOME_FINISH, { name: "ribosome-large-reveal" })
     return r
   }, [])
-  const m = useMemo(
-    () => ({
+  const m = useMemo(() => {
+    const { molecular: C, organelle: O, finish: PALETTE_FINISH } = getPalette()
+    return {
       // Ribosome subunits: baked cavity shading defines the tRNA groove, lobes and tunnel mouth.
       // Small subunit: a cooler slate-blue of the machinery family, so it reads apart from the lavender
       // large subunit at a glance.
@@ -509,9 +511,8 @@ export function TranslationScene() {
         ),
         SCATTER
       ),
-    }),
-    [reveal, g]
-  )
+    }
+  }, [reveal, g])
   useEffect(() => () => disposeResources(g), [g])
   useEffect(() => () => disposeResources(m), [m])
 

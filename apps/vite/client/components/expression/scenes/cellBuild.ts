@@ -15,7 +15,7 @@ import {
   tube,
   type ShellOptions,
 } from "../three/helpers"
-import { MOLECULAR_COLORS as C } from "../three/visuals"
+import { getPalette } from "../three/visuals"
 import { PRESETS } from "../SceneDirector"
 import {
   applyTriplanarUVs,
@@ -212,6 +212,7 @@ function contained(p: V3, r: number) {
 
 // eslint-disable-next-line complexity -- one-time build of every cell part; move the next part into its own builder first
 export function buildCell() {
+  const { molecular: C } = getPalette()
   const t0 = typeof performance !== "undefined" ? performance.now() : 0
   const obstacles: Obstacle[] = []
   const add = (kind: string, a: V3, b: V3, r: number) =>

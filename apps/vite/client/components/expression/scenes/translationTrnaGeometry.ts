@@ -2,15 +2,14 @@ import * as THREE from "three"
 import { capsulePrim, curvePrims, meshImplicit, spherePrim, type Prim } from "../three/implicit"
 import { geoStats, isDev, logAudit } from "../three/geometryAudit"
 import { smoothstep } from "../three/helpers"
-import { MOLECULAR_COLORS as C, ORGANELLE_COLORS as O } from "../three/visuals"
-
+import { getPalette } from "../three/visuals"
 /** Position of the amino-acid attachment in tRNA local coordinates. Copy before transforming. */
 export const ACC = new THREE.Vector3(0.3, 1.52, -0.2)
 
 // One authoritative source for the tRNA body / anticodon (palette in three/visuals.ts); read when the
 // geometry is built so the dev palette comparison can swap them.
-const trnaBody = () => new THREE.Color(C.trna)
-const trnaAnticodon = () => new THREE.Color(O.trnaAnticodon)
+const trnaBody = () => new THREE.Color(getPalette().molecular.trna)
+const trnaAnticodon = () => new THREE.Color(getPalette().organelle.trnaAnticodon)
 const PITCH = 0.3
 
 /** A-form helical arm: rounded ends, two backbone ridges winding around major/minor grooves. */

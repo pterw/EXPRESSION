@@ -3,7 +3,7 @@ import { lumenMaterial, mat, roleMat, roleParams } from "../three/helpers"
 import { extendMaterialShader } from "../three/shaderExtension"
 import { applySoftScatter, SCATTER } from "../three/softScatter"
 import { applySurfaceFinish, type SurfaceProfile } from "../three/surfaceFinish"
-import { MOLECULAR_COLORS as C, ORGANELLE_COLORS as O, PALETTE_FINISH } from "../three/visuals"
+import { getPalette } from "../three/visuals"
 
 /** Resting opacity of the whole-cell membrane. */
 export const WHOLE_OPACITY = 0.34
@@ -286,6 +286,7 @@ export function createCellMaterials({
   uViewMix,
   uCytoGrow,
 }: CreateCellMaterialsParams) {
+  const { molecular: C, organelle: O, finish: PALETTE_FINISH } = getPalette()
   const aniso = Math.min(4, maxAnisotropy)
   const erTex = createMembraneTextures(31, aniso)
   const golgiTex = createMembraneTextures(79, aniso)

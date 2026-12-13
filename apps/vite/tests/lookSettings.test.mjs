@@ -6,6 +6,7 @@ const expr = "/client/components/expression"
 
 let server
 let mod
+let visuals
 
 before(async () => {
   server = await createServer({
@@ -14,6 +15,7 @@ before(async () => {
     optimizeDeps: { noDiscovery: true, include: [] },
   })
   mod = await server.ssrLoadModule(`${expr}/three/lookSettings.ts`)
+  visuals = await server.ssrLoadModule(`${expr}/three/visuals.ts`)
 })
 
 after(() => server?.close())
@@ -235,4 +237,50 @@ test("isAOEligible and effectiveAOMode match translation chapter and support bou
   const unsupported = { ...supported, aoSupported: false }
   assert.equal(mod.effectiveAOMode(supported), "translation")
   assert.equal(mod.effectiveAOMode(unsupported), "off")
+})
+
+/**
+ * Given: frozen PALETTE_TASK02 and PALETTE_PREVIOUS bundles and default lookSettings.
+ * When: inspecting freeze state, comparing distinct roles, and toggling lookSettings palette.
+ * Then: outer and inner palette records are frozen, key roles differ across modes,
+ *       and getPalette/swatchVars track the active mode without mutating either palette.
+ */
+test("palette bundles are deeply frozen and switch without mutation", () => {
+  const bundles = [visuals.PALETTE_TASK02, visuals.PALETTE_PREVIOUS]
+  for (const bundle of bundles) {
+    assert.equal(Object.isFrozen(bundle), true)
+    for (const slice of [bundle.molecular, bundle.organelle, bundle.display, bundle.finish]) {
+      assert.equal(Object.isFrozen(slice), true)
+    }
+  }
+
+  assert.notEqual(
+    visuals.PALETTE_TASK02.molecular.rna,
+    visuals.PALETTE_PREVIOUS.molecular.rna,
+    "task02 and previous RNA colors must be distinct"
+  )
+  assert.notEqual(
+    visuals.PALETTE_TASK02.display.rna,
+    visuals.PALETTE_PREVIOUS.display.rna,
+    "task02 and previous display RNA swatches must be distinct"
+  )
+
+  const orig = mod.lookSettings.get().palette
+  const snapTask02 = structuredClone(visuals.PALETTE_TASK02)
+  const snapPrevious = structuredClone(visuals.PALETTE_PREVIOUS)
+  try {
+    mod.lookSettings.set({ palette: "previous" })
+    assert.equal(visuals.getPalette(), visuals.PALETTE_PREVIOUS)
+    assert.equal(visuals.swatchVars()["--xp-c-rna"], visuals.PALETTE_PREVIOUS.display.rna)
+
+    mod.lookSettings.set({ palette: "task02" })
+    assert.equal(visuals.getPalette(), visuals.PALETTE_TASK02)
+    assert.equal(visuals.swatchVars()["--xp-c-rna"], visuals.PALETTE_TASK02.display.rna)
+    assert.equal(visuals.getPalette("previous"), visuals.PALETTE_PREVIOUS)
+
+    assert.deepEqual(visuals.PALETTE_TASK02, snapTask02)
+    assert.deepEqual(visuals.PALETTE_PREVIOUS, snapPrevious)
+  } finally {
+    mod.lookSettings.set({ palette: orig })
+  }
 })

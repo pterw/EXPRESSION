@@ -20,7 +20,7 @@ import {
   useHighlight,
 } from "../three/helpers"
 import { meshImplicit, smax, type Prim } from "../three/implicit"
-import { MOLECULAR_COLORS as C } from "../three/visuals"
+import { getPalette } from "../three/visuals"
 import { applySurfaceFinish, finishFor } from "../three/surfaceFinish"
 import { applySoftScatter, SCATTER } from "../three/softScatter"
 import { isCaptureStill } from "../three/capture"
@@ -224,8 +224,9 @@ export function ProcessingScene() {
     []
   )
 
-  const m = useMemo(
-    () => ({
+  const m = useMemo(() => {
+    const { molecular: C } = getPalette()
+    return {
       exon: roleMat("nucleic", C.rna, { roughness: 0.44, emissiveIntensity: 0.06 }),
       intron: roleMat("nucleic", C.intron, { roughness: 0.5, transparent: true, opacity: 1 }),
       intronAlt: roleMat("nucleic", "#8F74AE", { roughness: 0.55, transparent: true, opacity: 1 }),
@@ -295,9 +296,8 @@ export function ProcessingScene() {
         SCATTER
       ),
       flash: catalyticGlowMaterial(),
-    }),
-    [g]
-  )
+    }
+  }, [g])
   useEffect(() => () => disposeResources(g), [g])
   useEffect(() => () => disposeResources(m), [m])
 
