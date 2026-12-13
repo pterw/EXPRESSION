@@ -45,6 +45,7 @@ import {
   RIBOSOME_INNER_FINISH,
 } from "../three/surfaceFinish"
 import { applySoftScatter, SCATTER } from "../three/softScatter"
+import { extendMaterialShader } from "../three/shaderExtension"
 import { isCaptureStill } from "../three/capture"
 import { publishInstanceMatrices } from "../three/instanceMatrices"
 import { ACC, auditTrna, trnaGeometry } from "./translationTrnaGeometry"
@@ -150,25 +151,18 @@ const INNER_PICK_Z = CUT_Z + 0.18
 function revealMaterial(color: string, o: THREE.MeshPhysicalMaterialParameters = {}) {
   const m = mat(color, { transparent: true, ...o })
   const u = { uFront: { value: 1 }, uCut: { value: CUT_Z } }
-  m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, u)
-    sh.vertexShader = sh.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying float vRevZ;")
-      .replace(
-        "#include <worldpos_vertex>",
-        "#include <worldpos_vertex>\nvRevZ = (modelMatrix * vec4(transformed, 1.0)).z;"
-      )
-    sh.fragmentShader = sh.fragmentShader
-      .replace(
-        "#include <common>",
-        "#include <common>\nuniform float uFront;\nuniform float uCut;\nvarying float vRevZ;"
-      )
-      .replace(
-        "#include <alphamap_fragment>",
-        "#include <alphamap_fragment>\ndiffuseColor.a *= mix(1.0, uFront, smoothstep(uCut - 0.24, uCut + 0.32, vRevZ));"
-      )
-  }
-  m.customProgramCacheKey = () => "reveal-v2"
+  extendMaterialShader(m, {
+    id: "tlReveal",
+    key: "reveal-v2",
+    uniforms: u,
+    slots: {
+      vertexCommon: "varying float vRevZ;",
+      vertexWorldPos: "vRevZ = (modelMatrix * vec4(transformed, 1.0)).z;",
+      fragmentCommon: "uniform float uFront;\nuniform float uCut;\nvarying float vRevZ;",
+      fragmentAlpha:
+        "diffuseColor.a *= mix(1.0, uFront, smoothstep(uCut - 0.24, uCut + 0.32, vRevZ));",
+    },
+  })
   return { m, u }
 }
 
@@ -182,28 +176,17 @@ function revealInnerMaterial(
   o: THREE.MeshPhysicalMaterialParameters = {}
 ) {
   const m = mat(color, { transparent: true, depthWrite: false, ...o })
-  const prev = m.onBeforeCompile
-  m.onBeforeCompile = (sh, r) => {
-    prev.call(m, sh, r)
-    Object.assign(sh.uniforms, u)
-    sh.vertexShader = sh.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying float vRevZ;")
-      .replace(
-        "#include <worldpos_vertex>",
-        "#include <worldpos_vertex>\nvRevZ = (modelMatrix * vec4(transformed, 1.0)).z;"
-      )
-    sh.fragmentShader = sh.fragmentShader
-      .replace(
-        "#include <common>",
-        "#include <common>\nuniform float uFront;\nuniform float uCut;\nvarying float vRevZ;"
-      )
-      .replace(
-        "#include <alphamap_fragment>",
-        `#include <alphamap_fragment>\nfloat revK = clamp((1.0 - uFront) / ${(1 - REVEAL_FRONT).toFixed(4)}, 0.0, 1.0);\ndiffuseColor.a *= revK * (1.0 - smoothstep(uCut - 0.24, uCut + 0.22, vRevZ));`
-      )
-  }
-  m.customProgramCacheKey = () => "reveal-inner-v2"
-  return m
+  return extendMaterialShader(m, {
+    id: "tlRevealInner",
+    key: "reveal-inner-v2",
+    uniforms: u,
+    slots: {
+      vertexCommon: "varying float vRevZ;",
+      vertexWorldPos: "vRevZ = (modelMatrix * vec4(transformed, 1.0)).z;",
+      fragmentCommon: "uniform float uFront;\nuniform float uCut;\nvarying float vRevZ;",
+      fragmentAlpha: `float revK = clamp((1.0 - uFront) / ${(1 - REVEAL_FRONT).toFixed(4)}, 0.0, 1.0);\ndiffuseColor.a *= revK * (1.0 - smoothstep(uCut - 0.24, uCut + 0.22, vRevZ));`,
+    },
+  })
 }
 
 /**
@@ -288,19 +271,17 @@ function tunnelBoreMaterial() {
     opacity: 0,
     depthWrite: false,
   })
-  m.onBeforeCompile = (sh) => {
-    sh.vertexShader = sh.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying float vTunT;")
-      .replace("#include <uv_vertex>", "#include <uv_vertex>\nvTunT = uv.y;")
-    sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying float vTunT;")
-      .replace(
-        "#include <alphamap_fragment>",
-        "#include <alphamap_fragment>\ndiffuseColor.a *= smoothstep(0.0, 0.24, vTunT) * (1.0 - smoothstep(0.76, 1.0, vTunT));"
-      )
-  }
-  m.customProgramCacheKey = () => "tunnel-bore-v1"
-  return m
+  return extendMaterialShader(m, {
+    id: "tlTunnelBore",
+    key: "tunnel-bore-v1",
+    slots: {
+      vertexCommon: "varying float vTunT;",
+      vertexUv: "vTunT = uv.y;",
+      fragmentCommon: "varying float vTunT;",
+      fragmentAlpha:
+        "diffuseColor.a *= smoothstep(0.0, 0.24, vTunT) * (1.0 - smoothstep(0.76, 1.0, vTunT));",
+    },
+  })
 }
 
 function mrnaY(x: number) {
