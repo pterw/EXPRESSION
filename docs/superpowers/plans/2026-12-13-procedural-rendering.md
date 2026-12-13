@@ -77,14 +77,15 @@ assert.ok(Math.abs(hit.distance - 1) < 0.03)
 
 ### Task 4 — Sculpt surfaces and improve instructional hierarchy
 
-**Files** — `X/three/{helpers.ts,implicit.ts,visuals.ts,surfaceFinish.ts}`, `X/scenes/{CellScene.tsx,TranslationScene.tsx}`, `X/Stage.tsx`, `X/expression.css`, `CHANGELOG.md`.
+**Files** — `X/three/{helpers.ts,implicit.ts,visuals.ts,surfaceFinish.ts,relief.ts}`, `X/scenes/{cellMaterials.ts,TranslationScene.tsx}`, `X/Stage.tsx`, `X/IllustratedView.tsx`, `X/expression.css`, `apps/vite/tests/sceneGeometry.test.mjs`, `apps/vite/tests/shaderExtension.test.mjs`, `CHANGELOG.md`.
 
 **Interfaces** — Preserve geometry positions for shading, semantic colors, finish controls, generated tokens, measured label bands and the existing event caption source.
 
-- [ ] Inspect baseline overview and Reveal frames for weak contour separation, flat machinery, crowded legend and competing caption and camera text.
-- [ ] Bake local concavity into existing vertex colors using adjacent indexed faces in linear time. Retain hue and bound the effect. Strengthen grazing light, refine the procedural finish and reduce background contrast. Inspect reverse and oblique angles for seams and clipped highlights.
-- [ ] Give the event a distinctive primary accent, improve label separation and reflow legend and hints without dropping information. Check desktop and narrow layouts, keyboard focus and reduced motion. Record visible changes under Unreleased.
-- [ ] Run the app tests and production build, check all views and the illustrated route, then commit as `feat(stage): bring out molecular relief and the active event`.
+- [x] Inspect baseline overview and Reveal frames for weak contour separation, flat machinery, crowded legend and competing caption and camera text.
+- [x] Check a uniform amber shell at radii 0.6 and 1.0. Require the inner wall to average at least 5% darker with the same 8:4:1 channel ratio. Expect equal brightness before shading.
+- [x] Bake local concavity into existing vertex colors using adjacent indexed faces in linear time. Retain hue and bound the effect. Strengthen grazing light, refine the procedural finish and reduce background contrast. Inspect reverse and oblique angles for seams and clipped highlights.
+- [x] Give the event a distinctive primary accent, improve label separation and reflow legend and hints without dropping information. Check desktop and narrow layouts, keyboard focus and reduced motion. Record visible changes under Unreleased.
+- [x] Run the app tests and production build, check all views and the illustrated route, then commit as `feat(stage): bring out molecular relief and the active event`.
 
 ### Task 5 — Measure and verify the complete journey
 

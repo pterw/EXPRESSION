@@ -84,17 +84,17 @@ function StageLabels({ chapter }: { chapter: number }) {
                 onClick={() => actions.toggleSelect(l.id, labelInstance(l.id))}
                 onMouseEnter={() => actions.hover(l.id, labelInstance(l.id))}
                 onMouseLeave={() => actions.hover(null)}
-                className="pointer-events-auto whitespace-nowrap rounded-md border border-border bg-background px-ds-sm py-ds-xs font-label text-[13px] font-medium leading-tight text-foreground shadow-md transition-colors duration-150 hover:border-primary data-[selected=true]:border-primary data-[selected=true]:bg-accent"
+                className="pointer-events-auto whitespace-nowrap rounded-md border border-foreground/30 bg-background px-ds-sm py-ds-xs font-label text-[13px] font-medium leading-tight text-foreground shadow-lg transition-colors duration-150 hover:border-primary data-[selected=true]:border-primary data-[selected=true]:bg-accent"
               >
                 {l.text}
               </button>
             ) : (
-              <span className="whitespace-nowrap rounded-md border border-border bg-background px-ds-sm py-ds-xs font-label text-[13px] font-medium leading-tight text-foreground shadow-md">
+              <span className="whitespace-nowrap rounded-md border border-foreground/30 bg-background px-ds-sm py-ds-xs font-label text-[13px] font-medium leading-tight text-foreground shadow-lg">
                 {l.text}
               </span>
             )}
-            <span className="h-3 w-px bg-background" />
-            <span className="size-1.5 rounded-full border border-background bg-foreground" />
+            <span className="h-3 w-px bg-foreground shadow-[0_0_0_1px_var(--background)]" />
+            <span className="size-2 rounded-full border border-background bg-primary" />
           </div>
         </div>
       ))}
@@ -106,7 +106,7 @@ function StageLabels({ chapter }: { chapter: number }) {
 function CellBackdrop() {
   return (
     <svg
-      className="pointer-events-none absolute inset-0 h-full w-full opacity-70"
+      className="pointer-events-none absolute inset-0 h-full w-full opacity-35"
       viewBox="0 0 1600 900"
       preserveAspectRatio="xMidYMid slice"
       aria-hidden="true"
@@ -156,7 +156,7 @@ function CellBackdrop() {
 function EventCaption({ chapter }: { chapter: number }) {
   const caption = useProgress((p) => eventCaption(chapter, p))
   return (
-    <p className="w-fit max-w-[min(100%,68ch)] rounded-lg border border-border/60 bg-background/90 px-ds-md py-ds-sm font-body text-[length:clamp(0.875rem,0.83rem+0.2vw,1rem)] font-normal leading-[1.4] text-foreground shadow-md">
+    <p className="w-fit max-w-[min(100%,68ch)] rounded-md border border-border border-l-[3px] border-l-primary bg-background/95 px-ds-md py-ds-sm font-body text-[length:clamp(0.875rem,0.83rem+0.2vw,1rem)] font-medium leading-[1.45] text-pretty text-foreground shadow-md">
       {caption}
     </p>
   )
@@ -299,17 +299,18 @@ export function Stage() {
         <div className="flex min-w-0 max-w-full flex-col gap-ds-xs rounded-lg border border-border/60 bg-background/90 px-ds-sm py-ds-xs">
           <p className="font-caption text-caption tracking-[0.08em] text-foreground">
             {ch.location.toUpperCase()}{" "}
+            {!live && <span className="text-primary">· Illustrated view </span>}
             <span className="text-muted-foreground">
               / {ch.stageViews && live ? ch.stageViews[view === "b" ? 1 : 0] : ch.stageView}
             </span>
           </p>
-          <ul className="flex flex-wrap items-center gap-x-ds-md gap-y-ds-xs">
+          <ul className="flex flex-wrap items-center gap-x-ds-sm gap-y-ds-xs sm:gap-x-ds-md">
             <li className="xp-scale font-caption text-caption text-muted-foreground">{ch.scale}</li>
             {ch.legend.map((item, index) => (
               <li
                 key={item.label}
                 data-index={index}
-                className="flex items-center gap-ds-xs font-caption text-caption text-foreground"
+                className="flex items-center gap-ds-xs font-body text-sm font-medium text-foreground"
               >
                 <span
                   className="xp-swatch h-2 w-4 rounded-full"
@@ -398,7 +399,7 @@ export function Stage() {
         </div>
         {live && (
           <div className="ml-auto flex shrink-0 items-center gap-ds-sm">
-            <p className="hidden whitespace-nowrap rounded-md bg-background/80 px-ds-sm py-ds-xs font-caption text-caption text-muted-foreground xl:block">
+            <p className="hidden whitespace-nowrap rounded-md bg-background/80 px-ds-sm py-ds-xs font-body text-sm text-muted-foreground xl:block">
               Drag to orbit · Scroll or pinch to zoom
             </p>
             <button
