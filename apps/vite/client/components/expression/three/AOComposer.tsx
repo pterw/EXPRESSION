@@ -169,6 +169,19 @@ type Bundle = {
   blendPass: ShaderPass
 }
 
+function disposeBundle(b: Bundle) {
+  b.maskRT.depthTexture = null
+  b.gtao.dispose()
+  // r187 leaves both of these materials out of GTAOPass.dispose().
+  b.gtao.gtaoMaterial.dispose()
+  b.gtao.blendMaterial.dispose()
+  b.output.dispose()
+  b.maskRT.dispose()
+  b.maskMat.dispose()
+  b.blendPass.dispose()
+  b.composer.dispose()
+}
+
 /** maskRT shares the G-buffer depth; detach before any resize / dispose so the shared texture survives. */
 function sizeMask(b: Bundle, w: number, h: number) {
   const depth = b.gtao.depthTexture
@@ -332,6 +345,7 @@ export function AOComposer() {
       applySize(b)
       ref.current = b
     } catch (e) {
+      if (b) disposeBundle(b)
       console.warn("[EXPRESSION] contact shading unavailable:", e)
       lookSettings.markAOUnsupported("setup failed")
       return
@@ -339,17 +353,7 @@ export function AOComposer() {
     return () => {
       ref.current = null
       lookSettings.set({ aoActive: false })
-      if (!b) return
-      b.maskRT.depthTexture = null
-      b.gtao.dispose()
-      // r187 leaves both of these materials out of GTAOPass.dispose().
-      b.gtao.gtaoMaterial.dispose()
-      b.gtao.blendMaterial.dispose()
-      b.output.dispose()
-      b.maskRT.dispose()
-      b.maskMat.dispose()
-      b.blendPass.dispose()
-      b.composer.dispose()
+      if (b) disposeBundle(b)
     }
   }, [gl, scene, camera])
 
