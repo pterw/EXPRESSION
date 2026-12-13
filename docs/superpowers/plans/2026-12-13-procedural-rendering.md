@@ -62,7 +62,7 @@ assert.ok(samples <= 19 ** 3 + 8 * position.count)
 
 **Interfaces** — Introduce `beadGeometry(): THREE.BufferGeometry` in helpers. Each chapter owns its own indexed unit sphere. Keep all instance counts, placement, matrix publication and hit handlers.
 
-- [ ] Add “message beads keep a round silhouette within the repeated mesh budget”. Import via the existing Vite test server. Check the indexed mesh against the spec, measuring triangle centers and opposite ray hits.
+- [x] Add “message beads keep a round silhouette within the repeated mesh budget”. Import via the existing Vite test server. Check the indexed mesh against the spec, measuring triangle centers and opposite ray hits.
 
 ```js
 assert.ok(index.count / 3 <= 200)
@@ -70,10 +70,10 @@ assert.ok(center.length() > 0.97 && center.length() <= 1.000001)
 assert.ok(Math.abs(hit.distance - 1) < 0.03)
 ```
 
-- [ ] Run the app tests and observe failure before implementing the factory.
-- [ ] Use a smooth welded detail-2 icosahedron for repeated beads. Reduce the incidental ribosome lobes to detail 2 and the rough ER grid to 360 × 20. Retain featured geometry, open pores and continuous folds. Reduce distant histone subdivisions where visible detail permits.
-- [ ] Run the app tests and compare captures with the spec budgets. Inspect picks on separate instances, selection clearing and the same pose after a backward seek.
-- [ ] Commit as `perf(scenes): simplify repeated molecules and folded sheets`.
+- [x] Run the app tests and observe failure before implementing the factory.
+- [x] Use a smooth welded detail-2 icosahedron for repeated beads. Reduce the incidental ribosome lobes to detail 2 and the rough ER grid to 360 × 20. Retain featured geometry, open pores and continuous folds. Reduce distant histone subdivisions where visible detail permits.
+- [x] Run the app tests and compare captures with the spec budgets. Inspect picks on separate instances, selection clearing and the same pose after a backward seek.
+- [x] Commit as `perf(scenes): simplify repeated molecules and folded sheets`.
 
 ### Task 4 — Sculpt surfaces and improve instructional hierarchy
 

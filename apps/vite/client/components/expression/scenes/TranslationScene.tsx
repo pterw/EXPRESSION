@@ -24,6 +24,7 @@ import {
 } from "../timeline"
 import { MESSAGE } from "../message"
 import {
+  beadGeometry,
   blobGeometry,
   cylinderMatrix,
   disposeResources,
@@ -412,7 +413,7 @@ export function TranslationScene() {
               smooth(clamp01((0.35 - Math.abs(n.z)) / 0.2))) *
           (1 + lobe(n, LOBE_HEAD, 0.16, 0.06) + lobe(n, LOBE_PLAT, 0.12, 0.05)),
       }),
-      bead: new THREE.SphereGeometry(1, 24, 18),
+      bead: beadGeometry(),
       link: new THREE.CylinderGeometry(1, 1, 1, 10, 1),
       trna: auditTrna(trnaGeometry()),
       capDome: blobGeometry({

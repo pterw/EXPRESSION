@@ -6,6 +6,7 @@ import { store, useXState } from "../store"
 import { clamp01, easeOut, lerp, seg } from "../timeline"
 import { MESSAGE, regionOfBead, TX, txPhase } from "../message"
 import {
+  beadGeometry,
   blobGeometry,
   cavityShade,
   cylinderMatrix,
@@ -676,7 +677,7 @@ export function TranscriptionScene() {
   const chromatin = useMemo(() => buildFlankingChromatin(), [])
   const g = useMemo(() => {
     const geo = {
-      bead: new THREE.SphereGeometry(1, 22, 16),
+      bead: beadGeometry(),
       rung: new THREE.CylinderGeometry(1, 1, 1, 14, 1),
       // Pol II domains (assembly) + the fused, filleted unit shown once assembled.
       core: blobGeometry(DOMAIN_BLOBS[0]),
@@ -687,7 +688,7 @@ export function TranscriptionScene() {
       fused: fusedPolGeometry(),
       // Organic 8-subunit histone octamer spool (rounded hockey-puck disc with subtle subunit lobing).
       histone: blobGeometry({
-        detail: 9,
+        detail: 6,
         scale: [0.76, 0.44, 0.76],
         amp: 0.07,
         freq: 2.2,

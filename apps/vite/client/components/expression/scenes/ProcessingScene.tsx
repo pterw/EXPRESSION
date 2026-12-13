@@ -6,6 +6,7 @@ import { store, useXState } from "../store"
 import { seg } from "../timeline"
 import { MESSAGE, PR, processingPhase } from "../message"
 import {
+  beadGeometry,
   blobGeometry,
   cavityShade,
   cylinderMatrix,
@@ -171,7 +172,7 @@ export function ProcessingScene() {
 
   const g = useMemo(
     () => ({
-      bead: new THREE.SphereGeometry(1, 24, 18),
+      bead: beadGeometry(),
       link: new THREE.CylinderGeometry(1, 1, 1, 10, 1),
       // 5′ cap: a smooth dome at the front of the message.
       capDome: blobGeometry({

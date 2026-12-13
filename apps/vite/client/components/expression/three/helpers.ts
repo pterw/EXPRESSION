@@ -31,6 +31,15 @@ export const smoothstep = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t)
 }
 
+/** Uniform angular sampling keeps the outline round without crowding triangles
+ * at the poles. Beads use solid colours, so weld across the unused UV seam.
+ */
+export function beadGeometry(): THREE.BufferGeometry {
+  const sphere = new THREE.IcosahedronGeometry(1, 2)
+  sphere.deleteAttribute("uv")
+  return mergeVertices(sphere)
+}
+
 /* ---------- organic blob geometry (smooth normals, optional cut) ---------- */
 export interface BlobOptions {
   detail?: number

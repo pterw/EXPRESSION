@@ -7,6 +7,7 @@ import { clamp01, lerp } from "../timeline"
 import { EXPORT, exportHead, exportRelease, MESSAGE, setExportFinal } from "../message"
 import { PRESETS } from "../SceneDirector"
 import {
+  beadGeometry,
   blobGeometry,
   cylinderMatrix,
   disposeResources,
@@ -620,7 +621,7 @@ export function ExportScene() {
         shape: (n) => (n.x < 0 ? 1 - 0.45 * -n.x : 1),
       }),
       npcScaffold: buildNpcScaffold(),
-      bead: new THREE.SphereGeometry(1, 22, 16),
+      bead: beadGeometry(),
       link: new THREE.CylinderGeometry(1, 1, 1, 10, 1),
       adaptor: buildExportAdaptor(),
       carrier: blobGeometry({ detail: 8, scale: [0.19, 0.2, 0.2], amp: 0.11, freq: 2.5, seed: 41 }),
