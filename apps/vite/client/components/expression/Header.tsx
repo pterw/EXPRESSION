@@ -1,53 +1,12 @@
-import { useEffect, useState, useSyncExternalStore } from "react"
+import { useEffect, useState } from "react"
 import { Info, X } from "lucide-react"
 import { useXState } from "./store"
-import {
-  getAOActive,
-  getAOMode,
-  getAOSupported,
-  setAOMode,
-  subscribeAOEnabled,
-} from "./three/lookPreview"
-import {
-  getLightingMode,
-  getPaletteMode,
-  getSoftScatterEnabled,
-  getSurfaceFinishEnabled,
-  getSurfaceFinishExaggerated,
-  REVIEW_TOOLS,
-  setLightingMode,
-  setPaletteMode,
-  setSoftScatterEnabled,
-  setSurfaceFinishEnabled,
-  setSurfaceFinishExaggerated,
-  subscribeLightingMode,
-  subscribePaletteMode,
-  subscribeSoftScatterEnabled,
-  subscribeSurfaceFinishEnabled,
-} from "./three/lookPreview"
-
-const finishLevel = () =>
-  !getSurfaceFinishEnabled() ? "off" : getSurfaceFinishExaggerated() ? "x3" : "on"
+import { isAOEligible, lookSettings, REVIEW_TOOLS, useLookSettings } from "./three/lookSettings"
 
 export function Header() {
   const [open, setOpen] = useState(false)
-  // Temporary preview comparison (remove once the lighting look is accepted).
-  const lighting = useSyncExternalStore(subscribeLightingMode, getLightingMode, getLightingMode)
-  // DEV-ONLY palette comparison (remove after review).
-  const palette = useSyncExternalStore(subscribePaletteMode, getPaletteMode, getPaletteMode)
-  // Task 03 pilot comparison (temporary).
-  const finish = useSyncExternalStore(subscribeSurfaceFinishEnabled, finishLevel, finishLevel)
-  // Task 05 experiment (temporary, default On).
-  const scatter = useSyncExternalStore(
-    subscribeSoftScatterEnabled,
-    getSoftScatterEnabled,
-    getSoftScatterEnabled
-  )
-  // Task 06 experiment (temporary, default Global). Eligible only in Translation → Overview.
-  const aoMode = useSyncExternalStore(subscribeAOEnabled, getAOMode, getAOMode)
-  const aoSupported = useSyncExternalStore(subscribeAOEnabled, getAOSupported, getAOSupported)
-  const aoActive = useSyncExternalStore(subscribeAOEnabled, getAOActive, getAOActive)
-  const aoEligible = useXState((s) => s.chapter === 4 && s.views[4] !== "b")
+  const { lighting, palette, finish, scatter, aoMode, aoSupported, aoActive } = useLookSettings()
+  const aoEligible = useXState((s) => isAOEligible(s.chapter, s.views[s.chapter]))
 
   useEffect(() => {
     if (!open) return
@@ -133,7 +92,7 @@ export function Header() {
                   <button
                     type="button"
                     aria-pressed={lighting === "previous"}
-                    onClick={() => setLightingMode("previous")}
+                    onClick={() => lookSettings.set({ lighting: "previous" })}
                     className="ds-button ds-button-secondary min-h-10 px-ds-sm aria-pressed:border-primary aria-pressed:text-primary"
                   >
                     Previous
@@ -141,7 +100,7 @@ export function Header() {
                   <button
                     type="button"
                     aria-pressed={lighting === "studio"}
-                    onClick={() => setLightingMode("studio")}
+                    onClick={() => lookSettings.set({ lighting: "studio" })}
                     className="ds-button ds-button-secondary min-h-10 px-ds-sm aria-pressed:border-primary aria-pressed:text-primary"
                   >
                     Studio
@@ -164,7 +123,7 @@ export function Header() {
                     <button
                       type="button"
                       aria-pressed={palette === "previous"}
-                      onClick={() => setPaletteMode("previous")}
+                      onClick={() => lookSettings.set({ palette: "previous" })}
                       className="ds-button ds-button-secondary min-h-10 px-ds-sm aria-pressed:border-primary aria-pressed:text-primary"
                     >
                       Previous
@@ -172,7 +131,7 @@ export function Header() {
                     <button
                       type="button"
                       aria-pressed={palette === "task02"}
-                      onClick={() => setPaletteMode("task02")}
+                      onClick={() => lookSettings.set({ palette: "task02" })}
                       className="ds-button ds-button-secondary min-h-10 px-ds-sm aria-pressed:border-primary aria-pressed:text-primary"
                     >
                       Task 02
@@ -196,7 +155,7 @@ export function Header() {
                     <button
                       type="button"
                       aria-pressed={finish === "off"}
-                      onClick={() => setSurfaceFinishEnabled(false)}
+                      onClick={() => lookSettings.set({ finish: "off" })}
                       className="ds-button ds-button-secondary min-h-10 px-ds-sm aria-pressed:border-primary aria-pressed:text-primary"
                     >
                       Off
@@ -204,7 +163,7 @@ export function Header() {
                     <button
                       type="button"
                       aria-pressed={finish === "on"}
-                      onClick={() => setSurfaceFinishEnabled(true)}
+                      onClick={() => lookSettings.set({ finish: "on" })}
                       className="ds-button ds-button-secondary min-h-10 px-ds-sm aria-pressed:border-primary aria-pressed:text-primary"
                     >
                       On
@@ -213,7 +172,7 @@ export function Header() {
                       type="button"
                       aria-pressed={finish === "x3"}
                       aria-label="Surface finish exaggerated three times (review only)"
-                      onClick={() => setSurfaceFinishExaggerated(true)}
+                      onClick={() => lookSettings.set({ finish: "x3" })}
                       className="ds-button ds-button-secondary min-h-10 px-ds-sm aria-pressed:border-primary aria-pressed:text-primary"
                     >
                       ×3
@@ -237,7 +196,7 @@ export function Header() {
                     <button
                       type="button"
                       aria-pressed={!scatter}
-                      onClick={() => setSoftScatterEnabled(false)}
+                      onClick={() => lookSettings.set({ scatter: false })}
                       className="ds-button ds-button-secondary min-h-10 px-ds-sm aria-pressed:border-primary aria-pressed:text-primary"
                     >
                       Off
@@ -245,7 +204,7 @@ export function Header() {
                     <button
                       type="button"
                       aria-pressed={scatter}
-                      onClick={() => setSoftScatterEnabled(true)}
+                      onClick={() => lookSettings.set({ scatter: true })}
                       className="ds-button ds-button-secondary min-h-10 px-ds-sm aria-pressed:border-primary aria-pressed:text-primary"
                     >
                       On
@@ -287,7 +246,7 @@ export function Header() {
                     <button
                       type="button"
                       aria-pressed={aoMode === "off"}
-                      onClick={() => setAOMode("off")}
+                      onClick={() => lookSettings.set({ aoMode: "off" })}
                       className="ds-button ds-button-secondary min-h-10 px-ds-sm aria-pressed:border-primary aria-pressed:text-primary"
                     >
                       Off
@@ -296,7 +255,7 @@ export function Header() {
                       type="button"
                       aria-pressed={aoMode === "translation"}
                       disabled={!aoSupported}
-                      onClick={() => setAOMode("translation")}
+                      onClick={() => lookSettings.set({ aoMode: "translation" })}
                       className="ds-button ds-button-secondary min-h-10 px-ds-sm aria-pressed:border-primary aria-pressed:text-primary disabled:opacity-50"
                     >
                       Translation
@@ -305,7 +264,7 @@ export function Header() {
                       type="button"
                       aria-pressed={aoMode === "global"}
                       disabled={!aoSupported}
-                      onClick={() => setAOMode("global")}
+                      onClick={() => lookSettings.set({ aoMode: "global" })}
                       className="ds-button ds-button-secondary min-h-10 px-ds-sm aria-pressed:border-primary aria-pressed:text-primary disabled:opacity-50"
                     >
                       Global

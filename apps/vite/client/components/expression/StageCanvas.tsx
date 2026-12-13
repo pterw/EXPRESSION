@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Canvas, useThree } from "@react-three/fiber"
 import * as THREE from "three"
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js"
@@ -13,16 +13,7 @@ import { actions, store, useXState } from "./store"
 import { SCENE_LOOKS, SHAPE_BASELINE, SHAPE_PREVIOUS, SHAPE_STUDIO } from "./three/visuals"
 import { createStudioEnvironment } from "./three/studioEnvironment"
 import { publishScatterKey } from "./three/softScatter"
-import {
-  getAOEnabled,
-  getLightingMode,
-  getPaletteMode,
-  isLegacyBaseline,
-  subscribeAOEnabled,
-  subscribeLightingMode,
-  subscribePaletteMode,
-  type LightingMode,
-} from "./three/lookPreview"
+import { effectiveAOMode, useLookSettings, type LightingMode } from "./three/lookSettings"
 import { AOComposer } from "./three/AOComposer"
 import { CAPTURE_INIT, registerCaptureRenderer } from "./three/capture"
 
@@ -78,7 +69,7 @@ function DprManager() {
 function LocalEnvironment() {
   const gl = useThree((s) => s.gl)
   const scene = useThree((s) => s.scene)
-  const mode = useSyncExternalStore(subscribeLightingMode, getLightingMode, getLightingMode)
+  const mode = useLookSettings((s) => s.lighting)
   const cache = useRef<{
     pmrem: THREE.PMREMGenerator | null
     targets: Partial<Record<LightingMode, THREE.WebGLRenderTarget | null>>
@@ -146,12 +137,10 @@ function LocalEnvironment() {
  */
 // Values live in three/visuals.ts: SHAPE_BASELINE (legacy URL), SHAPE_PREVIOUS (cad4500 snapshot,
 // formerly SHAPE_SCULPT) and SHAPE_STUDIO (candidate under review).
-const lightingKey = () => getLightingMode() + (isLegacyBaseline() ? ":legacy" : "")
-
 /** One shared key / fill / rim / hemisphere rig; values switch per chapter look and lighting mode. */
 function Rig() {
   const chapter = useXState((s) => s.chapter)
-  const look = useSyncExternalStore(subscribeLightingMode, lightingKey, lightingKey)
+  const look = useLookSettings((s) => s.lighting + (s.legacyBaseline ? ":legacy" : ""))
   const SHAPE = look.startsWith("studio")
     ? SHAPE_STUDIO
     : look.endsWith(":legacy")
@@ -218,8 +207,8 @@ export default function StageCanvas({
   useEffect(() => () => cleanup.current?.(), [])
   // DEV-ONLY palette comparison: remount the scene subtree (not the camera / director / labels) so every
   // memoized material and vertex-colour attribute is rebuilt from the swapped palette.
-  const palette = useSyncExternalStore(subscribePaletteMode, getPaletteMode, getPaletteMode)
-  const ao = useSyncExternalStore(subscribeAOEnabled, getAOEnabled, getAOEnabled)
+  const palette = useLookSettings((s) => s.palette)
+  const ao = useLookSettings((s) => effectiveAOMode(s) !== "off")
   // Lazy-mount each chapter on first visit so initial boot builds only the active scene's geometry.
   const chapter = useXState((s) => s.chapter)
   const [visited, setVisited] = useState<number>(() => 1 << chapter)

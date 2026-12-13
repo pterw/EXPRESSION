@@ -15,7 +15,7 @@ import { actions, store, useProgress, useXState } from "./store"
 import { eventCaption } from "./sceneEvents"
 import { IllustratedView } from "./IllustratedView"
 import { SCENE_LOOKS, stageGradient, swatchVars } from "./three/visuals"
-import { getPaletteMode, subscribePaletteMode } from "./three/lookPreview"
+import { useLookSettings } from "./three/lookSettings"
 import { isCaptureStill, subscribeCaptureStill } from "./three/capture"
 
 const StageCanvas = lazy(() => import("./StageCanvas"))
@@ -181,7 +181,7 @@ export function Stage() {
   const nextLook = SCENE_LOOKS[Math.min(chapter + 1, SCENE_LOOKS.length - 1)]
   const live = mode !== "fallback"
   // DEV-ONLY palette comparison: re-render legend swatches and the fallback view on switch.
-  useSyncExternalStore(subscribePaletteMode, getPaletteMode, getPaletteMode)
+  useLookSettings((s) => s.palette)
   const still = useSyncExternalStore(subscribeCaptureStill, isCaptureStill, isCaptureStill)
 
   useEffect(() => {

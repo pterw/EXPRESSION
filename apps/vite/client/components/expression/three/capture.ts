@@ -5,23 +5,13 @@
 // motion. Zero effect during ordinary interactive browsing.
 import type * as THREE from "three"
 import {
-  getAOActive,
-  getAOMode,
-  getLightingMode,
-  getPaletteMode,
-  getSoftScatterEnabled,
-  getSurfaceFinishEnabled,
-  getSurfaceFinishExaggerated,
-  setAOMode,
-  setLightingMode,
-  setPaletteMode,
-  setSoftScatterEnabled,
-  setSurfaceFinishEnabled,
-  setSurfaceFinishExaggerated,
+  lookSettings,
   type AOMode,
   type LightingMode,
+  type LookSettingsPatch,
   type PaletteMode,
-} from "./lookPreview"
+  type SurfaceFinishLevel,
+} from "./lookSettings"
 
 export type V3Tuple = [number, number, number]
 
@@ -175,7 +165,7 @@ export interface CaptureRequest {
   ao?: AOMode
   lighting?: LightingMode
   palette?: PaletteMode
-  finish?: boolean | "x3"
+  finish?: SurfaceFinishLevel | boolean
   scatter?: boolean
   camera?: V3Tuple | null
   target?: V3Tuple | null
@@ -231,14 +221,15 @@ function installWindowApi() {
   const api: ExpressionCaptureApi = {
     async setState(req) {
       if (req.still !== undefined) setCaptureStill(req.still)
-      if (req.lighting !== undefined) setLightingMode(req.lighting)
-      if (req.palette !== undefined) setPaletteMode(req.palette)
-      if (req.ao !== undefined) setAOMode(req.ao)
-      if (req.scatter !== undefined) setSoftScatterEnabled(req.scatter)
+      const patch: LookSettingsPatch = {}
+      if (req.lighting !== undefined) patch.lighting = req.lighting
+      if (req.palette !== undefined) patch.palette = req.palette
+      if (req.ao !== undefined) patch.aoMode = req.ao
+      if (req.scatter !== undefined) patch.scatter = req.scatter
       if (req.finish !== undefined) {
-        if (req.finish === "x3") setSurfaceFinishExaggerated(true)
-        else setSurfaceFinishEnabled(req.finish)
+        patch.finish = typeof req.finish === "boolean" ? (req.finish ? "on" : "off") : req.finish
       }
+      if (Object.keys(patch).length > 0) lookSettings.set(patch)
       if (storeBridge) {
         if (req.chapter !== undefined) storeBridge.goTo(req.chapter)
         if (req.view !== undefined) storeBridge.setView(req.view)
@@ -263,6 +254,7 @@ function installWindowApi() {
       const rb = rendererBridge
       const sb = storeBridge
       const st = sb?.getState()
+      const look = lookSettings.get()
       const glInfo = await sampleRenderStats()
       return {
         still: stillMode,
@@ -273,12 +265,12 @@ function installWindowApi() {
         cytoskeleton: st?.cytoskeleton ?? null,
         live3d: st?.live3d ?? null,
         rendering: {
-          lighting: getLightingMode(),
-          palette: getPaletteMode(),
-          finish: !getSurfaceFinishEnabled() ? "off" : getSurfaceFinishExaggerated() ? "x3" : "on",
-          scatter: getSoftScatterEnabled(),
-          aoMode: getAOMode(),
-          aoActive: getAOActive(),
+          lighting: look.lighting,
+          palette: look.palette,
+          finish: look.finish,
+          scatter: look.scatter,
+          aoMode: look.aoMode,
+          aoActive: look.aoActive,
         },
         camera: cameraBridge?.getPose() ?? null,
         canvas: rb

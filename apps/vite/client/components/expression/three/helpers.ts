@@ -3,7 +3,7 @@ import { useFrame, type ThreeEvent } from "@react-three/fiber"
 import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js"
 import { actions, store } from "../store"
 import { worldVisible, type Target } from "../labels"
-import { RENDER_FLAGS } from "./visuals"
+import { lookSettings } from "./lookSettings"
 import { isCaptureStill } from "./capture"
 import { extendMaterialShader } from "./shaderExtension"
 
@@ -500,7 +500,7 @@ export function roleParams(
   color: string,
   o: THREE.MeshPhysicalMaterialParameters = {}
 ) {
-  if (!RENDER_FLAGS.roleMaterials) return o
+  if (!lookSettings.get().roleMaterials) return o
   const white = color.toLowerCase() === "#ffffff" && !!o.vertexColors && o.sheenColor === undefined
   return { ...ROLE[role], ...(white ? { sheen: 0 } : {}), ...o }
 }

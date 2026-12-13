@@ -6,7 +6,7 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js"
 import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js"
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js"
 import { store } from "../store"
-import { getAOMode, markAOUnsupported, setAOActive } from "./lookPreview"
+import { effectiveAOMode, isAOEligible, lookSettings } from "./lookSettings"
 import { isCaptureStill } from "./capture"
 
 /**
@@ -31,7 +31,6 @@ import { isCaptureStill } from "./capture"
  *    renderer draws the frame (gl.render), exactly as R3F does when this component is absent.
  *  - dispose() in r170 omits gtaoMaterial / blendMaterial: disposed here as well.
  */
-const TRANSLATION = 4
 /**
  * Radius is in scene units, so it is set per chapter (scales differ widely). Starting guesses from
  * each scene's main structure size; uniform-only update on chapter change (no shader recompile).
@@ -179,12 +178,12 @@ function translucentOnStage(scene: THREE.Scene) {
 
 function eligibleView() {
   const s = store.get()
-  return s.chapter === TRANSLATION && s.views[TRANSLATION] !== "b"
+  return isAOEligible(s.chapter, s.views[s.chapter])
 }
 
 /** Target blend for this frame under the current mode. */
 function targetBlend(scene: THREE.Scene) {
-  const mode = getAOMode()
+  const mode = effectiveAOMode(lookSettings.get())
   if (mode === "global") return AO_BLEND // review-only: everywhere, translucent surfaces included
   if (mode === "translation") return eligibleView() && !translucentOnStage(scene) ? AO_BLEND : 0
   return 0
@@ -220,7 +219,7 @@ export function AOComposer() {
   sizeRef.current = { w: size.width, h: size.height, dpr }
   // Start at AO_BLEND in global mode so frame 1 renders directly through the composer instead of
   // running a throwaway direct gl.render() that compiles every shader a second time for the screen.
-  const blend = useRef(getAOMode() === "global" ? AO_BLEND : 0)
+  const blend = useRef(effectiveAOMode(lookSettings.get()) === "global" ? AO_BLEND : 0)
   const active = useRef(false)
   const radiusFor = useRef(-1)
 
@@ -257,7 +256,7 @@ export function AOComposer() {
         gtao.dispose()
         composer.dispose()
         rt.dispose()
-        markAOUnsupported("GTAOPass visibility API not found")
+        lookSettings.markAOUnsupported("GTAOPass visibility API not found")
         return
       }
       const cache = priv._visibilityCache as Map<THREE.Object3D, boolean>
@@ -396,12 +395,12 @@ export function AOComposer() {
       ref.current = b
     } catch (e) {
       console.warn("[EXPRESSION] contact shading unavailable:", e)
-      markAOUnsupported("setup failed")
+      lookSettings.markAOUnsupported("setup failed")
       return
     }
     return () => {
       ref.current = null
-      setAOActive(false)
+      lookSettings.set({ aoActive: false })
       if (!b) return
       b.gtao.dispose()
       const extra = b.gtao as unknown as {
@@ -442,7 +441,7 @@ export function AOComposer() {
     const on = !!b && blend.current > 0.003
     if (on !== active.current) {
       active.current = on
-      setAOActive(on)
+      lookSettings.set({ aoActive: on })
     }
     if (!b || !on) {
       gl.render(scene, camera)
@@ -456,7 +455,7 @@ export function AOComposer() {
       ref.current = null
       gl.setRenderTarget(null)
       gl.render(scene, camera)
-      markAOUnsupported("render failed")
+      lookSettings.markAOUnsupported("render failed")
     }
   }, 1)
 

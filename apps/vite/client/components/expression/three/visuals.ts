@@ -1,7 +1,7 @@
 // Shared optical look: molecular palette (fixed across chapters) + per-chapter stage profiles.
 // Pure data, no Three.js runtime import, so the DOM shell and fallback can use it too.
 // Colours are sRGB hex inputs; Three.js converts them to linear working space once.
-import { getPaletteMode, subscribePaletteMode, type PaletteMode } from "./lookPreview"
+import { lookSettings, type PaletteMode } from "./lookSettings"
 
 // Task 02 palette (against the accepted studio light). Previous cad4500 values in trailing comments.
 const MOLECULAR_TASK02 = {
@@ -130,12 +130,16 @@ function applyPalette(mode: PaletteMode) {
   Object.assign(PALETTE_FINISH, prev ? FINISH_PREVIOUS : FINISH_TASK02)
 }
 // Subscribed at module load, before any React consumer, so values are swapped before re-render.
-applyPalette(getPaletteMode())
-subscribePaletteMode(() => {
-  applyPalette(getPaletteMode())
+let activePalette = lookSettings.get().palette
+applyPalette(activePalette)
+lookSettings.subscribe(() => {
+  const next = lookSettings.get().palette
+  if (next === activePalette) return
+  activePalette = next
+  applyPalette(next)
   // Review aid: confirms the swap (the 3D scenes then remount and rebuild every material).
   console.info(
-    `[EXPRESSION] palette → ${getPaletteMode()}: rna ${MOLECULAR_COLORS.rna}, dna ${MOLECULAR_COLORS.dna}, trna ${MOLECULAR_COLORS.trna}, machinery ${MOLECULAR_COLORS.machinery}`
+    `[EXPRESSION] palette → ${next}: rna ${MOLECULAR_COLORS.rna}, dna ${MOLECULAR_COLORS.dna}, trna ${MOLECULAR_COLORS.trna}, machinery ${MOLECULAR_COLORS.machinery}`
   )
 })
 
@@ -147,28 +151,6 @@ export const swatchVars = () =>
   >
 
 export type MolecularRole = keyof typeof MOLECULAR_COLORS
-
-/**
- * Optical A/B switches, read once from the URL (no UI). Defaults: refined materials + sculpted light,
- * ambient occlusion OFF until approved in preview.
- *   ?xp-mat=baseline    previous uniform satin materials
- *   ?xp-light=baseline  previous light multipliers (SHAPE_BASELINE)
- *   ?xp-ao=1            experimental GTAO pass (EffectComposer → GTAO → OutputPass)
- */
-function readFlags() {
-  let q: URLSearchParams | null = null
-  try {
-    q = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null
-  } catch {
-    q = null
-  }
-  return {
-    roleMaterials: q?.get("xp-mat") !== "baseline",
-    sculptLight: q?.get("xp-light") !== "baseline",
-    ao: q?.get("xp-ao") === "1",
-  }
-}
-export const RENDER_FLAGS = readFlags()
 
 export interface SceneLook {
   backgroundCenter: string
