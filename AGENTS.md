@@ -4,7 +4,7 @@
 
 EXPRESSION is an interactive, browser-based guide to gene expression. Each chapter pairs a procedural 3D scene with explanatory text and controls.
 
-Use Node.js 24 LTS to match CI. Node.js 22 is the minimum for local development. Use the pnpm version pinned in the root [package.json](package.json). The workspace uses pnpm and Turborepo. The Vite app uses React 18, strict TypeScript, React Router, Tailwind CSS 4, Three.js, React Three Fiber 8, and drei 9. Check the manifests before changing dependency versions.
+Use Node.js 24 LTS to match CI. Node.js 22 is the minimum for local development. Use the pnpm version pinned in the root [package.json](package.json). The workspace uses pnpm and Turborepo. The Vite app uses React 19, strict TypeScript, React Router, Tailwind CSS 4, Three.js r187, React Three Fiber 9, and drei 10. Check the manifests before changing dependency versions.
 
 - [apps/vite](apps/vite) contains the app. [App.tsx](apps/vite/client/App.tsx) owns routing and [Index.tsx](apps/vite/client/pages/Index.tsx) composes the journey.
 - [components/expression](apps/vite/client/components/expression) contains chapter data, playback, scene controls, and the context panel. Its [scenes](apps/vite/client/components/expression/scenes) directory owns chapter-specific geometry and animation. Its [three](apps/vite/client/components/expression/three) directory holds shared rendering and inspection utilities.

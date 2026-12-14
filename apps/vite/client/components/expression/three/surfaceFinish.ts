@@ -6,7 +6,7 @@
 //   colour     diffuseColor.rgb *= 1 + n · colourAmount        (alpha untouched)
 //   roughness  roughnessFactor += n · roughnessAmount, clamped to [0.15, 1]
 //   normal     surface-gradient bump (Mikkelsen) from screen-space derivatives of -vViewPosition,
-//              height = n · bumpHeight (local units, × object scale), tilt bounded to ~9°.
+//              height = n · bumpHeight (local units, × object scale), tilt bounded to ~12°.
 // Both octaves fade smoothly as their features approach pixel size (no aliasing, no LOD pops).
 // A single shared amplitude uniform (About → Surface finish) zeroes every channel without recompiling.
 import * as THREE from "three"
@@ -39,7 +39,7 @@ lookSettings.subscribe(() => {
 const DEV = !!(import.meta as { env?: { DEV?: boolean } }).env?.DEV
 let compiled = 0
 
-const VERSION = "xpFinish-v1"
+const VERSION = "xpFinish-v2"
 
 const VERT_DECL = /* glsl */ `
 varying vec3 vXpFinishPos;
@@ -82,7 +82,7 @@ float xpFinishFoot = length(fwidth(vXpFinishPos)) * uXpFinishFreq;
 float xpFinishFadeB = 1.0 - smoothstep(0.2, 0.5, xpFinishFoot);
 float xpFinishFadeF = 1.0 - smoothstep(0.2, 0.5, xpFinishFoot * 3.0);
 float xpFinishN = (xpFinishNoise(xpFinishP) * xpFinishFadeB
-  + 0.25 * xpFinishFadeF * xpFinishNoise(xpFinishP * 3.0 + vec3(17.3, 5.1, 9.7))) / 1.25;
+  + 0.38 * xpFinishFadeF * xpFinishNoise(xpFinishP * 3.0 + vec3(17.3, 5.1, 9.7))) / 1.38;
 // Value noise clusters near zero (typical |n| ≈ 0.3); stretch contrast smoothly without hard-clamp flat plateaus.
 float xpFinishRaw = xpFinishN * 1.85;
 xpFinishN = xpFinishRaw / (1.0 + 0.55 * abs(xpFinishRaw));
@@ -161,20 +161,16 @@ export function applySurfaceFinish<T extends THREE.MeshPhysicalMaterial>(
   })
 }
 
-/**
- * Pilot profiles. The ribosome subunits are unit-scaled meshes ~3.5 units across: broad 4 cycles /
- * unit gives shallow undulations; fine octave at 12 / unit, ¼ amplitude. Raised from the plan's
- * starting values (0.035 / 0.05 / 0.005), which read as no change in preview.
- */
+/** A common surface scale for the two subunits and the softer inner wall. */
 export const RIBOSOME_FINISH: SurfaceProfile = {
-  frequency: 4,
-  colourAmount: 0.07,
-  roughnessAmount: 0.12,
-  bumpHeight: 0.012,
+  frequency: 5,
+  colourAmount: 0.105,
+  roughnessAmount: 0.14,
+  bumpHeight: 0.014,
 }
 /** Interior wall behind the Reveal front: same field, slightly softer so the two layers don't compete. */
 export const RIBOSOME_INNER_FINISH: SurfaceProfile = {
-  frequency: 4,
+  frequency: 5,
   colourAmount: 0.06,
   roughnessAmount: 0.1,
   bumpHeight: 0.01,
@@ -184,7 +180,7 @@ export const RIBOSOME_INNER_FINISH: SurfaceProfile = {
 
 /**
  * Build a family profile from multipliers of the accepted pilot (RIBOSOME_FINISH = 1×).
- * `frequency` is chosen per object so the visible feature count matches the intent (pilot ≈ 14
+ * `frequency` is chosen per object so the visible feature count matches the intent (pilot ≈ 17.5
  * broad cycles across a 3.5-unit ribosome). Bump strength is RELATIVE SLOPE: the height is scaled by
  * pilotFreq / frequency, so a broader field gets proportionally taller, equally gentle relief.
  */

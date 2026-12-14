@@ -6,6 +6,8 @@ import { store, useXState } from "../store"
 import { seg } from "../timeline"
 import { MESSAGE, PR, processingPhase } from "../message"
 import {
+  beadGeometry,
+  setFadeOpacity,
   blobGeometry,
   cavityShade,
   cylinderMatrix,
@@ -171,7 +173,7 @@ export function ProcessingScene() {
 
   const g = useMemo(
     () => ({
-      bead: new THREE.SphereGeometry(1, 24, 18),
+      bead: beadGeometry(),
       link: new THREE.CylinderGeometry(1, 1, 1, 10, 1),
       // 5′ cap: a smooth dome at the front of the message.
       capDome: blobGeometry({
@@ -558,13 +560,7 @@ export function ProcessingScene() {
       u2.position.copy(beads[BRANCH]).add(L.set(0.05, -0.04, -0.39))
       u2.scale.setScalar(Math.max(0.001, ph.u2))
       const u2Op = ph.u2 * (1 - 0.85 * ph.depart)
-      m.u2.opacity = u2Op
-      const trU2 = u2Op < 0.999
-      if (m.u2.transparent !== trU2) {
-        m.u2.transparent = trU2
-        m.u2.needsUpdate = true
-      }
-      m.u2.depthWrite = u2Op > 0.9
+      setFadeOpacity(m.u2, u2Op)
       u2.visible = ph.u2 > 0.01 && !gone
     }
     const body = bodyRef.current
@@ -577,13 +573,7 @@ export function ProcessingScene() {
       body.scale.setScalar(Math.max(0.001, ph.body * (1 + 0.08 * ph.activate)))
       body.rotation.set(0, 0, 0.12 * seg(p, 0.24, 0.31))
       const bodyOp = ph.body * (1 - 0.85 * ph.depart)
-      m.splBody.opacity = bodyOp
-      const trB = bodyOp < 0.999
-      if (m.splBody.transparent !== trB) {
-        m.splBody.transparent = trB
-        m.splBody.needsUpdate = true
-      }
-      m.splBody.depthWrite = bodyOp > 0.9
+      setFadeOpacity(m.splBody, bodyOp)
       body.visible = ph.body > 0.01 && !gone
     }
 

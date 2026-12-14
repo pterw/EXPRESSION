@@ -1,4 +1,5 @@
 import * as THREE from "three"
+import { bakeRelief } from "./relief"
 import { useFrame, type ThreeEvent } from "@react-three/fiber"
 import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js"
 import { actions, store } from "../store"
@@ -29,6 +30,15 @@ export function noise3(x: number, y: number, z: number, seed = 0) {
 export const smoothstep = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)))
   return t * t * (3 - 2 * t)
+}
+
+/** Uniform angular sampling keeps the outline round without crowding triangles
+ * at the poles. Beads use solid colours, so weld across the unused UV seam.
+ */
+export function beadGeometry(): THREE.BufferGeometry {
+  const sphere = new THREE.IcosahedronGeometry(1, 2)
+  sphere.deleteAttribute("uv")
+  return mergeVertices(sphere)
 }
 
 /* ---------- organic blob geometry (smooth normals, optional cut) ---------- */
@@ -99,6 +109,7 @@ export function blobGeometry(o: BlobOptions = {}) {
     g.setIndex(out)
   }
   g.computeVertexNormals()
+  if (col) bakeRelief(g)
   g.computeBoundingSphere()
   return g
 }
@@ -435,6 +446,19 @@ export function cylinderMatrix(
 
 export function sphereMatrix(p: THREE.Vector3, s: number, out: THREE.Matrix4) {
   return out.compose(p, IDQ, _s.set(s, s, s))
+}
+
+/** Three bakes OPAQUE into the shader. Reuse it between transitions, never across them. */
+export function setTransparency(material: THREE.Material, transparent: boolean) {
+  if (material.transparent === transparent) return
+  material.transparent = transparent
+  material.needsUpdate = true
+}
+
+export function setFadeOpacity(material: THREE.Material, opacity: number) {
+  material.opacity = opacity
+  setTransparency(material, opacity < 0.999)
+  material.depthWrite = opacity > 0.9
 }
 
 /* ---------- materials + highlight ---------- */

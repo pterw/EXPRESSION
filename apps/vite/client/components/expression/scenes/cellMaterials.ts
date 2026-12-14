@@ -306,7 +306,7 @@ export function createCellMaterials({
     memRim: nearFade(roleMat("membrane", "#B7D7C9", { roughness: 0.56, side: THREE.DoubleSide })),
     memInner: applySurfaceFinish(
       nearFade(
-        roleMat("membrane", "#CFE2DA", { roughness: 0.72, clearcoat: 0, vertexColors: true })
+        roleMat("membrane", "#94BDB9", { roughness: 0.8, clearcoat: 0, vertexColors: true })
       ),
       finish.cellShell,
       { name: "cell-inner" }

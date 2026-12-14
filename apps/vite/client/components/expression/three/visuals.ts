@@ -163,15 +163,12 @@ export interface SceneLook {
 }
 
 /** One uniform stage backdrop for every chapter (the cell chapter's). */
-const STAGE_BG = { backgroundCenter: "#51717A", backgroundEdge: "#213741", fogColor: "#36535C" }
+const STAGE_BG = { backgroundCenter: "#304F5B", backgroundEdge: "#0D1C29", fogColor: "#264352" }
 
 // Chapter order: cell, transcription, processing, export, translation.
-const LOOKS: SceneLook[] = [
+const LOOKS: Omit<SceneLook, keyof typeof STAGE_BG>[] = [
   {
     // Same molecular-scale backdrop as the later chapters, shown defocused behind the cell.
-    backgroundCenter: "#51717A",
-    backgroundEdge: "#213741",
-    fogColor: "#36535C",
     keyColor: "#FFF2E0",
     fillColor: "#A6CBD6",
     rimColor: "#C8E6EE",
@@ -186,9 +183,6 @@ const LOOKS: SceneLook[] = [
     exposure: 1.05,
   },
   {
-    backgroundCenter: "#42636B",
-    backgroundEdge: "#172D38",
-    fogColor: "#2B4852",
     keyColor: "#FFF0DC",
     fillColor: "#9FC6D8",
     rimColor: "#BFE3F0",
@@ -203,9 +197,6 @@ const LOOKS: SceneLook[] = [
     exposure: 1.05,
   },
   {
-    backgroundCenter: "#51717A",
-    backgroundEdge: "#213741",
-    fogColor: "#36535C",
     keyColor: "#FFF0DC",
     fillColor: "#A6CBD6",
     rimColor: "#C8E6EE",
@@ -220,9 +211,6 @@ const LOOKS: SceneLook[] = [
     exposure: 1.02,
   },
   {
-    backgroundCenter: "#547B80",
-    backgroundEdge: "#233C45",
-    fogColor: "#385A61",
     keyColor: "#FFEFD8",
     fillColor: "#A2CCD8",
     rimColor: "#CBE8EF",
@@ -237,9 +225,6 @@ const LOOKS: SceneLook[] = [
     exposure: 1.0,
   },
   {
-    backgroundCenter: "#536D72",
-    backgroundEdge: "#253941",
-    fogColor: "#37525A",
     keyColor: "#FFE9CC",
     fillColor: "#A7C8D1",
     rimColor: "#D0E6EC",
@@ -288,17 +273,16 @@ export const SHAPE_PREVIOUS: ShapeMultipliers = {
   exposure: 1.04,
 }
 /**
- * Studio candidate: the broad environment key carries more of the form, so the direct key steps down
- * and fill drops for a deeper lit-to-shadow gradient; rim restrained; hemisphere / ambient trimmed so
- * the shadow side is defined by the environment's fill panel rather than flat ambient. Exposure kept.
+ * The cool rear light separates overlapping contours. A broad fill keeps
+ * the reverse angle readable without bleaching the warm message.
  */
 export const SHAPE_STUDIO: ShapeMultipliers = {
-  key: 1.12,
-  fill: 0.7,
-  rim: 1.25,
+  key: 1.16,
+  fill: 0.79,
+  rim: 2.15,
   hemi: 0.4,
   ambient: 0.3,
-  env: 0.92,
+  env: 0.86,
   exposure: 1.04,
 }
 

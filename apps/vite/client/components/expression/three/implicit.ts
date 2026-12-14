@@ -4,6 +4,7 @@
 // Only lattice points inside each primitive's padded bounding box are evaluated, so thin structures
 // stay cheap. Output: indexed geometry with gradient normals, consistent winding, optional colours.
 import * as THREE from "three"
+import { bakeRelief } from "./relief"
 
 export type Field = (x: number, y: number, z: number) => number
 
@@ -89,20 +90,11 @@ const S = 4096
 const OFF = 2048
 const key = (i: number, j: number, k: number) => ((i + OFF) * S + (j + OFF)) * S + (k + OFF)
 const BIG = 1e3
-const EDGES = [
-  [0, 1],
-  [2, 3],
-  [4, 5],
-  [6, 7],
-  [0, 2],
-  [1, 3],
-  [4, 6],
-  [5, 7],
-  [0, 4],
-  [1, 5],
-  [2, 6],
-  [3, 7],
-]
+// Neighbour offsets in the packed lattice key. Each crossing is incident to
+// four cells in the plane perpendicular to the edge.
+const X = S * S
+const Y = S
+const Z = 1
 
 /** Builds the field function for a primitive set (also usable for diagnostics). */
 export function implicitField(prims: Prim[], o: ImplicitOptions): Field {
@@ -154,66 +146,61 @@ export function meshImplicit(prims: Prim[], o: ImplicitOptions): THREE.BufferGeo
     const l0 = Math.floor((p.min[2] - pad) / h)
     const l1 = Math.ceil((p.max[2] + pad) / h)
     for (let i = i0; i <= i1; i++)
-      for (let j = j0; j <= j1; j++)
-        for (let l = l0; l <= l1; l++) {
+      for (let l = l0; l <= l1; l++)
+        for (let j = j0; j <= j1; j++) {
           const kk = key(i, j, l)
           if (!vals.has(kk)) vals.set(kk, field(i * h, j * h, l * h))
         }
   }
-  const get = (i: number, j: number, l: number) => vals.get(key(i, j, l)) ?? BIG
-
-  // 2. One vertex per sign-changing cell (average of edge crossings).
+  // 2. Visit each crossing once, from its negative endpoint. A single edge
+  // contributes both a quad and one sample to each incident cell's centroid.
   const cellVert = new Map<number, number>()
   const pos: number[] = []
-  const c = new Float64Array(8)
-  const decode = (kk: number): [number, number, number] => {
-    const l = (kk % S) - OFF
-    const t = Math.floor(kk / S)
-    return [Math.floor(t / S) - OFF, (t % S) - OFF, l]
-  }
-  for (const kk of vals.keys()) {
-    const [i, j, l] = decode(kk)
-    let inside = 0
-    for (let n = 0; n < 8; n++) {
-      c[n] = get(i + (n & 1), j + ((n >> 1) & 1), l + ((n >> 2) & 1))
-      if (c[n] < 0) inside++
-    }
-    if (inside === 0 || inside === 8) continue
-    let sx = 0
-    let sy = 0
-    let sz = 0
-    let cnt = 0
-    for (const [a, b] of EDGES) {
-      if (c[a] < 0 === c[b] < 0) continue
-      const t = c[a] / (c[a] - c[b])
-      sx += (a & 1) + t * ((b & 1) - (a & 1))
-      sy += ((a >> 1) & 1) + t * (((b >> 1) & 1) - ((a >> 1) & 1))
-      sz += ((a >> 2) & 1) + t * (((b >> 2) & 1) - ((a >> 2) & 1))
-      cnt++
-    }
-    cellVert.set(kk, pos.length / 3)
-    pos.push((i + sx / cnt) * h, (j + sy / cnt) * h, (l + sz / cnt) * h)
-  }
-
-  // 3. Quads across every sign-changing lattice edge.
+  const counts: number[] = []
   const quads: number[] = []
-  const cv = (i: number, j: number, l: number) => cellVert.get(key(i, j, l))
-  const quad = (a?: number, b?: number, cc?: number, d?: number) => {
-    if (a === undefined || b === undefined || cc === undefined || d === undefined) return
-    quads.push(a, b, cc, d)
-  }
-  for (const [kk, v0] of vals) {
-    const [i, j, l] = decode(kk)
-    const in0 = v0 < 0
-    if (in0 !== get(i + 1, j, l) < 0)
-      quad(cv(i, j - 1, l - 1), cv(i, j, l - 1), cv(i, j, l), cv(i, j - 1, l))
-    if (in0 !== get(i, j + 1, l) < 0)
-      quad(cv(i - 1, j, l - 1), cv(i, j, l - 1), cv(i, j, l), cv(i - 1, j, l))
-    if (in0 !== get(i, j, l + 1) < 0)
-      quad(cv(i - 1, j - 1, l), cv(i, j - 1, l), cv(i, j, l), cv(i - 1, j, l))
+  function contribute(cell: number, x: number, y: number, z: number) {
+    let v = cellVert.get(cell)
+    if (v === undefined) {
+      v = counts.length
+      cellVert.set(cell, v)
+      counts.push(0)
+      pos.push(0, 0, 0)
+    }
+    counts[v]++
+    pos[3 * v] += x
+    pos[3 * v + 1] += y
+    pos[3 * v + 2] += z
+    quads.push(v)
   }
 
-  // 4. Project vertices onto the zero level set; normals from the field gradient.
+  function cross(origin: number, value: number, step: number, u: number, v: number) {
+    const other = vals.get(origin + step) ?? BIG
+    if (other < 0) return
+    const base = step > 0 ? origin : origin + step
+    const t = value / (value - other)
+    const axis = Math.abs(step)
+    const delta = step > 0 ? t : 1 - t
+    const x = Math.floor(base / X) - OFF + (axis === X ? delta : 0)
+    const y = (Math.floor(base / Y) % S) - OFF + (axis === Y ? delta : 0)
+    const z = (base % S) - OFF + (axis === Z ? delta : 0)
+    contribute(base - u - v, x, y, z)
+    contribute(base - v, x, y, z)
+    contribute(base, x, y, z)
+    contribute(base - u, x, y, z)
+  }
+
+  for (const [origin, value] of vals) {
+    if (value >= 0) continue
+    cross(origin, value, X, Y, Z)
+    cross(origin, value, -X, Y, Z)
+    cross(origin, value, Y, X, Z)
+    cross(origin, value, -Y, X, Z)
+    cross(origin, value, Z, X, Y)
+    cross(origin, value, -Z, X, Y)
+  }
+
+  // 3. The centroid is already near the surface. One Newton step with a
+  // one-voxel trust radius keeps thin folds local. Reuse its gradient for lighting.
   const nv = pos.length / 3
   const nor = new Float32Array(nv * 3)
   const e = h * 0.5
@@ -227,32 +214,24 @@ export function meshImplicit(prims: Prim[], o: ImplicitOptions): THREE.BufferGeo
       )
       .multiplyScalar(1 / (2 * e))
   for (let v = 0; v < nv; v++) {
-    let x = pos[v * 3]
-    let y = pos[v * 3 + 1]
-    let z = pos[v * 3 + 2]
-    for (let it = 0; it < 3; it++) {
-      const d = field(x, y, z)
-      grad(x, y, z)
-      const g2 = g.lengthSq()
-      if (g2 < 1e-10) break
-      const s = d / g2
-      const mv = Math.min(1, h / Math.max(1e-9, Math.abs(s) * Math.sqrt(g2)))
-      x -= g.x * s * mv
-      y -= g.y * s * mv
-      z -= g.z * s * mv
-    }
-    pos[v * 3] = x
-    pos[v * 3 + 1] = y
-    pos[v * 3 + 2] = z
+    const scale = h / counts[v]
+    const x = pos[v * 3] * scale
+    const y = pos[v * 3 + 1] * scale
+    const z = pos[v * 3 + 2] * scale
     grad(x, y, z)
-    if (g.lengthSq() > 1e-12) g.normalize()
+    const length = g.length()
+    const distance = length > 1e-5 ? THREE.MathUtils.clamp(field(x, y, z) / length, -h, h) : 0
+    if (length > 1e-5) g.divideScalar(length)
     else g.set(0, 1, 0)
+    pos[v * 3] = x - g.x * distance
+    pos[v * 3 + 1] = y - g.y * distance
+    pos[v * 3 + 2] = z - g.z * distance
     nor[v * 3] = g.x
     nor[v * 3 + 1] = g.y
     nor[v * 3 + 2] = g.z
   }
 
-  // 5. Triangles, wound to agree with the gradient (outward), degenerate ones dropped.
+  // 4. Triangles, wound to agree with the gradient (outward), degenerate ones dropped.
   const idx: number[] = []
   const A = new THREE.Vector3()
   const Bv = new THREE.Vector3()
@@ -292,6 +271,7 @@ export function meshImplicit(prims: Prim[], o: ImplicitOptions): THREE.BufferGeo
     geo.setAttribute("color", new THREE.BufferAttribute(col, 3))
   }
   geo.setIndex(idx)
+  if (o.color) bakeRelief(geo)
   geo.computeBoundingSphere()
   return geo
 }

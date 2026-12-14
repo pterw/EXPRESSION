@@ -14,6 +14,10 @@ This file tracks changes to EXPRESSION.
 
 ### Changed
 
+- Switching from Overview to Reveal in Translation now exposes the peptide through the ribosome, including after a backward seek.
+- The cell and molecular chapters build faster and draw fewer triangles. Sculpted recesses and clearer edge lighting distinguish the machinery from the message.
+- Stage labels, the color key and event captions are easier to distinguish from camera instructions.
+- The 3D viewer now uses React 19, React Three Fiber 9 and Three.js r187.
 - Tighter camera framing gives RNA processing and translation more room on stage.
 - Static builds can run from a clean checkout.
 - The README explains the lesson, its visual design, and how to run and verify the app.

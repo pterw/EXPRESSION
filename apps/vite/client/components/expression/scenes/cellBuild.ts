@@ -3,6 +3,7 @@
 // membrane) come from cellParts.ts; this file places everything and validates clearances.
 import * as THREE from "three"
 import {
+  beadGeometry,
   blobGeometry,
   mergeAndDispose,
   noise3,
@@ -96,8 +97,8 @@ export const MEM_SHELL: ShellOptions = {
   seed: 3,
   gapStart: 0.02,
   gapLength: Math.PI / 2 - 0.04,
-  segU: 96,
-  segV: 60,
+  segU: 88,
+  segV: 56,
   shape: (n) => 1 + 0.05 * Math.sin(2.1 * n.x + 0.7) * Math.cos(1.6 * n.z) - 0.035 * n.y * n.y,
 }
 /* ---------- nuclear pores ---------- */
@@ -238,15 +239,15 @@ export function buildCell() {
   const memOuter = shellGeometry(MEM_SHELL, 1, false, 3.2)
   const memInner = shellGeometry(MEM_SHELL, MEM_IN, true, 3.2)
   const memRim = shellRimGeometry(MEM_SHELL, MEM_IN)
-  const memWhole = shellGeometry({ ...MEM_SHELL, gapStart: 0, gapLength: 0, segU: 96, segV: 64 }, 1)
+  const memWhole = shellGeometry({ ...MEM_SHELL, gapStart: 0, gapLength: 0 }, 1)
 
   // ---- rough ER: one continuous folded sheet (nucleus space)
   const er = pillowGeometry(
     (u, v, out) => erMid(remap(u), remap(v), out),
     (u, v) => erProfile(remap(u), remap(v)),
     ER_T,
-    540,
-    24
+    360,
+    20
   )
   // Hard perinuclear clamp + junction colour/normal transfer: guarantee every ER vertex stays strictly
   // outside the inner nuclear leaflet (zero nucleoplasmic poke-through), then blend vertex colour and
@@ -1289,7 +1290,7 @@ export function buildCell() {
   // Ribosome: two subunits (large over small) with cavity shading. +y (large subunit) docks snugly onto the ER.
   const riboGeo = mergeAndDispose([
     blobGeometry({
-      detail: 3,
+      detail: 2,
       scale: [1, 0.72, 0.92],
       amp: 0.14,
       freq: 2.5,
@@ -1297,7 +1298,7 @@ export function buildCell() {
       cavity: 1.7,
     }).translate(0, 0.24, 0),
     blobGeometry({
-      detail: 3,
+      detail: 2,
       scale: [0.82, 0.46, 0.68],
       amp: 0.14,
       freq: 2.5,
@@ -1400,7 +1401,7 @@ export function buildCell() {
     centriole,
     lysoGeo: blobGeometry({ detail: 4, amp: 0.06, freq: 2.2, seed: 81, cavity: 1.2 }),
     peroxiCoreGeo: new THREE.OctahedronGeometry(0.46, 0),
-    sphere: new THREE.SphereGeometry(1, 28, 20),
+    sphere: beadGeometry(),
     riboGeo,
     featuredLarge: blobGeometry({
       detail: 5,

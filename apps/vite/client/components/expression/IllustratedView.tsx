@@ -118,9 +118,6 @@ export function IllustratedView({ chapter }: { chapter: number }) {
       >
         <Schematic chapter={chapter} />
       </svg>
-      <p className="absolute bottom-ds-md right-ds-md rounded-md border border-border bg-background/80 px-ds-sm py-ds-xs font-caption text-caption text-muted-foreground">
-        Illustrated view
-      </p>
     </div>
   )
 }

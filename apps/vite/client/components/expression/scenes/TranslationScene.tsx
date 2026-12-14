@@ -24,6 +24,9 @@ import {
 } from "../timeline"
 import { MESSAGE } from "../message"
 import {
+  beadGeometry,
+  setFadeOpacity,
+  setTransparency,
   blobGeometry,
   cylinderMatrix,
   disposeResources,
@@ -370,9 +373,9 @@ export function TranslationScene() {
       // Central protuberance and the two stalks grow out of the same surface (no separate, intersecting lobes).
       r *=
         1 +
-        lobe(n, LOBE_CP, 0.3, 0.06) +
-        lobe(n, LOBE_L, 0.24, 0.035) +
-        lobe(n, LOBE_P, 0.18, 0.035)
+        lobe(n, LOBE_CP, 0.3, 0.105) +
+        lobe(n, LOBE_L, 0.24, 0.075) +
+        lobe(n, LOBE_P, 0.18, 0.075)
       if (n.z > 0.05 && n.y < 0.4) {
         r *= 1 - 0.32 * smooth(clamp01((n.z - 0.05) / 0.6)) * smooth(clamp01((0.4 - n.y) / 0.8))
       }
@@ -410,9 +413,9 @@ export function TranslationScene() {
             0.12 *
               smooth(clamp01((n.y - 0.5) / 0.3)) *
               smooth(clamp01((0.35 - Math.abs(n.z)) / 0.2))) *
-          (1 + lobe(n, LOBE_HEAD, 0.16, 0.06) + lobe(n, LOBE_PLAT, 0.12, 0.05)),
+          (1 + lobe(n, LOBE_HEAD, 0.16, 0.11) + lobe(n, LOBE_PLAT, 0.12, 0.09)),
       }),
-      bead: new THREE.SphereGeometry(1, 24, 18),
+      bead: beadGeometry(),
       link: new THREE.CylinderGeometry(1, 1, 1, 10, 1),
       trna: auditTrna(trnaGeometry()),
       capDome: blobGeometry({
@@ -665,10 +668,7 @@ export function TranslationScene() {
       sm.scale.setScalar(Math.max(0.001, ss))
       // The pre-initiation complex fades in as it approaches (same ramp as the initiator tRNA).
       const op = smoothstep(0, 0.45, arr)
-      m.small.opacity = op
-      const tr = op < 0.999
-      if (m.small.transparent !== tr) m.small.transparent = tr
-      m.small.depthWrite = op > 0.9
+      setFadeOpacity(m.small, op)
     }
     publishInstanceMatrices(cod)
     publishInstanceMatrices(utr)
@@ -690,10 +690,7 @@ export function TranslationScene() {
         const leave = Math.max(clamp01(trnaSigma(j, p) - 2), tlTerminalExit(j, p))
         const op = smoothstep(0, 0.45, arr) * (1 - smoothstep(0.45, 1, leave))
         const tm = m.trnas[j]
-        tm.opacity = op
-        const tr = op < 0.999
-        if (tm.transparent !== tr) tm.transparent = tr
-        tm.depthWrite = op > 0.9
+        setFadeOpacity(tm, op)
       }
       if (sc[j] > 0.6 && trnaSigma(j, p) < 2) newest = j
     }
@@ -759,10 +756,7 @@ export function TranslationScene() {
         .addScaledVector(DEPART, fout)
       rf.scale.setScalar(Math.max(0.001, (0.45 + 0.55 * fin) * (1 - 0.85 * fout)))
       const fop = smoothstep(0, 0.45, fin) * (1 - smoothstep(0.45, 1, fout))
-      m.factor.opacity = fop
-      const ftr = fop < 0.999
-      if (m.factor.transparent !== ftr) m.factor.transparent = ftr
-      m.factor.depthWrite = fop > 0.9
+      setFadeOpacity(m.factor, fop)
       const fa = factorAnchor.current
       if (fa) {
         fa.visible = rf.visible && fin > 0.6 && fout < 0.3
@@ -780,10 +774,8 @@ export function TranslationScene() {
         : front.value + (target - front.value) * Math.min(1, dt * 7)
     if (Math.abs(front.value - target) < 0.002) front.value = target
     const seeThrough = front.value < 0.999
-    if (m.large.transparent !== seeThrough || m.large.depthWrite === seeThrough) {
-      m.large.transparent = seeThrough
-      m.large.depthWrite = !seeThrough
-    }
+    setTransparency(m.large, seeThrough)
+    m.large.depthWrite = !seeThrough
     if (innerRef.current) innerRef.current.visible = seeThrough
     if (tunnelRef.current) {
       const revK = clamp01((1 - front.value) / (1 - REVEAL_FRONT))
@@ -795,7 +787,9 @@ export function TranslationScene() {
     const ta = trnaAnchor.current
     if (ta) {
       ta.visible = newest >= 0
-      if (newest >= 0) ta.position.copy(pose[newest]).add(P.set(-0.1, 1.15, 0.4))
+      // Keep the tag on the outer shoulder, clear of the peptide in Reveal.
+      if (newest >= 0)
+        ta.position.copy(pose[newest]).addScaledVector(P.set(-0.04, 0.96, 0.34), sc[newest])
     }
     const pa = pepAnchor.current
     if (pa) {
@@ -886,7 +880,14 @@ export function TranslationScene() {
       </group>
 
       {trnas.map((j) => (
-        <group key={j} ref={(el) => (trnaRefs.current[j] = el)} visible={false} {...h("tl.trna")}>
+        <group
+          key={j}
+          ref={(el) => {
+            trnaRefs.current[j] = el
+          }}
+          visible={false}
+          {...h("tl.trna")}
+        >
           <mesh geometry={g.trna} material={m.trnas[j]} />
         </group>
       ))}
@@ -894,7 +895,9 @@ export function TranslationScene() {
       {trnas.map((r) => (
         <mesh
           key={r}
-          ref={(el) => (resRefs.current[r] = el)}
+          ref={(el) => {
+            resRefs.current[r] = el
+          }}
           geometry={g.bead}
           material={m.peptides[r]}
           visible={false}

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test, { after, before } from "node:test"
-import { DoubleSide, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from "three"
+import { DoubleSide, Mesh, MeshBasicMaterial, Raycaster, Triangle, Vector3 } from "three"
 import { createServer } from "vite"
 
 const scenes = "/client/components/expression/scenes"
@@ -131,4 +131,126 @@ test("tRNA geometry provides three separate codon contacts and a peptide attachm
     gapSquared = Math.min(gapSquared, point.distanceToSquared(aminoAcid))
   }
   assert.ok(gapSquared < 0.17 ** 2, "the CCA end must reach inside the attached amino-acid sphere")
+})
+
+/**
+ * GIVEN a signed sphere spanning negative and positive grid coordinates,
+ * WHEN the mesher projects the lattice crossings,
+ * THEN the sphere stays closed and outward facing within the radius and field budgets.
+ */
+test("surface nets project a signed sphere within a bounded field budget", async (t) => {
+  const { meshImplicit } = await server.ssrLoadModule(`${scenes}/../three/implicit.ts`)
+  let samples = 0
+  const sphere = {
+    min: [-0.51, -0.51, -0.51],
+    max: [0.51, 0.51, 0.51],
+    f(x, y, z) {
+      samples++
+      return Math.hypot(x, y, z) - 0.51
+    },
+  }
+  const geometry = meshImplicit([sphere], { voxel: 0.08 })
+  t.after(() => geometry.dispose())
+  const { position, normal } = geometry.attributes
+  geometry.computeBoundingBox()
+  assert.ok(geometry.boundingBox.min.x < -0.5 && geometry.boundingBox.max.x > 0.5)
+  const point = new Vector3()
+  const direction = new Vector3()
+  for (let i = 0; i < position.count; i++) {
+    point.fromBufferAttribute(position, i)
+    direction.fromBufferAttribute(normal, i)
+    assert.ok(Math.abs(point.length() - 0.51) < 0.001)
+    assert.ok(Math.abs(direction.length() - 1) < 1e-5)
+    assert.ok(point.normalize().dot(direction) > 0.999)
+  }
+  const faces = geometry.index.array
+  assert.ok(faces.length > 0)
+  const triangle = new Triangle()
+  const edges = new Map()
+  for (let i = 0; i < faces.length; i += 3) {
+    const [a, b, c] = faces.subarray(i, i + 3)
+    triangle.setFromAttributeAndIndices(position, a, b, c)
+    assert.ok(triangle.getNormal(direction).dot(triangle.a) > 0, "face points outside")
+    for (const [u, v] of [
+      [a, b],
+      [b, c],
+      [c, a],
+    ]) {
+      const edge = Math.min(u, v) * position.count + Math.max(u, v)
+      edges.set(edge, (edges.get(edge) ?? 0) + 1)
+    }
+  }
+  for (const count of edges.values()) assert.equal(count, 2, "two faces meet at each edge")
+  // A padded radius of 0.71 spans at most 19 lattice points per axis.
+  assert.ok(samples <= 19 ** 3 + 8 * position.count, `${samples} field evaluations`)
+})
+
+/**
+ * GIVEN the unit mesh instanced along each message,
+ * WHEN viewed and picked from opposite sides,
+ * THEN its faces stay within 3% of a sphere on a budget of 200 triangles.
+ */
+test("message beads keep a round silhouette within the repeated mesh budget", async (t) => {
+  const { beadGeometry } = await server.ssrLoadModule(`${scenes}/../three/helpers.ts`)
+  const geometry = beadGeometry()
+  const mesh = new Mesh(geometry, new MeshBasicMaterial())
+  t.after(() => {
+    geometry.dispose()
+    mesh.material.dispose()
+  })
+  const {
+    index,
+    attributes: { position },
+  } = geometry
+  assert.ok(index.count / 3 <= 200)
+  const center = new Vector3()
+  const vertex = new Vector3()
+  for (let i = 0; i < index.count; i += 3) {
+    center.set(0, 0, 0)
+    for (const offset of [0, 1, 2]) {
+      center.add(vertex.fromBufferAttribute(position, index.getX(i + offset)))
+    }
+    center.divideScalar(3)
+    assert.ok(center.length() > 0.97 && center.length() <= 1.000001)
+  }
+  const axis = new Vector3(1, 2, 3).normalize()
+  const hits = [-1, 1].map((sign) => {
+    const origin = axis.clone().multiplyScalar(2 * sign)
+    const ray = new Raycaster(origin, axis.clone().multiplyScalar(-sign))
+    const [hit] = ray.intersectObject(mesh, false)
+    assert.ok(hit && Math.abs(hit.distance - 1) < 0.03)
+    return hit.point
+  })
+  assert.ok(hits[0].distanceTo(hits[1]) > 1.94)
+})
+
+/**
+ * GIVEN a thick shell painted the same amber on both sides,
+ * WHEN its surface colors are baked,
+ * THEN the concave lining is darker than the exterior without changing hue.
+ */
+test("surface relief separates the inner and outer walls without recoloring them", async (t) => {
+  const { meshImplicit } = await server.ssrLoadModule(`${scenes}/../three/implicit.ts`)
+  const shell = {
+    min: [-1, -1, -1],
+    max: [1, 1, 1],
+    f: (x, y, z) => Math.abs(Math.hypot(x, y, z) - 0.8) - 0.2,
+  }
+  const geo = meshImplicit([shell], { voxel: 0.1, color: (_, out) => out.setRGB(0.8, 0.4, 0.1) })
+  t.after(() => geo.dispose())
+  const { position, color } = geo.attributes
+  const point = new Vector3()
+  const inner = []
+  const outer = []
+  for (let i = 0; i < position.count; i++) {
+    const wall = point.fromBufferAttribute(position, i).length() < 0.8 ? inner : outer
+    const red = color.getX(i)
+    assert.ok(red >= 0.48 && red <= 0.88)
+    assert.ok(Math.abs(red - 2 * color.getY(i)) < 1e-6)
+    assert.ok(Math.abs(red - 8 * color.getZ(i)) < 1e-6)
+    wall.push(red)
+  }
+  assert.ok(inner.length > 0 && outer.length > 0)
+  const mean = (values) => values.reduce((sum, value) => sum + value, 0) / values.length
+  assert.ok(mean(inner) < 0.95 * mean(outer))
 })
