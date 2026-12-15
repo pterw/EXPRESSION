@@ -114,6 +114,18 @@ export function blobGeometry(o: BlobOptions = {}) {
   return g
 }
 
+/** 5′ cap dome shared across message scenes (flattened on -X where it meets the RNA). */
+export function capDomeGeometry(): THREE.BufferGeometry {
+  return blobGeometry({
+    detail: 5,
+    scale: [0.13, 0.14, 0.14],
+    amp: 0.04,
+    freq: 2,
+    seed: 44,
+    shape: (n) => (n.x < 0 ? 1 - 0.45 * -n.x : 1),
+  })
+}
+
 /* ---------- parametric cutaway shells with clean, continuous cut edges ---------- */
 export interface ShellOptions {
   scale: [number, number, number]

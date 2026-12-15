@@ -8,6 +8,7 @@ import { MESSAGE, regionOfBead, TX, txPhase } from "../message"
 import {
   beadGeometry,
   blobGeometry,
+  capDomeGeometry,
   cavityShade,
   cylinderMatrix,
   disposeResources,
@@ -705,14 +706,7 @@ export function TranscriptionScene() {
       chromB: chromatin.chromB,
       chromRungs: chromatin.chromRungs,
       // 5′ cap: same dome as in processing / export (flattened where it meets the RNA).
-      capDome: blobGeometry({
-        detail: 5,
-        scale: [0.13, 0.14, 0.14],
-        amp: 0.04,
-        freq: 2,
-        seed: 44,
-        shape: (n) => (n.x < 0 ? 1 - 0.45 * -n.x : 1),
-      }),
+      capDome: capDomeGeometry(),
       capEnzyme: blobGeometry({
         detail: 7,
         scale: [0.3, 0.24, 0.27],
