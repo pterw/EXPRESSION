@@ -20,7 +20,7 @@ export default defineConfig({
       "react",
       "react-dom",
       "react-dom/client",
-      "react-router-dom",
+      "react-router",
       "lucide-react",
       "next-themes",
     ],

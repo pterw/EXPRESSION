@@ -14,6 +14,7 @@ This file tracks changes to EXPRESSION.
 
 ### Changed
 
+- Upgraded React Router from `react-router-dom` 6.30.6 to `react-router` 7.18.7 to resolve route-matching security advisories.
 - Switching from Overview to Reveal in Translation now exposes the peptide through the ribosome, including after a backward seek.
 - The cell and molecular chapters build faster and draw fewer triangles. Sculpted recesses and clearer edge lighting distinguish the machinery from the message.
 - Stage labels, the color key and event captions are easier to distinguish from camera instructions.
