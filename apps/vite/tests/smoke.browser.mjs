@@ -2,9 +2,12 @@
 //
 // Serves a build output with Vite's preview server and drives headless
 // Chromium through Playwright. It checks that the stage canvas is not
-// blank, that the page raises no uncaught errors or console errors (failed
-// resource loads excepted), and that ?xp-fallback=1 shows the illustrated
-// view. Exits non-zero when a check fails.
+// blank (when WebGL is available), that ?xp-fallback=1 shows the
+// illustrated view, that direct entry and reload on a missing route serve
+// the same HTML shell and render "Page not found", and that no uncaught
+// page errors, console errors (generic failed-resource logs excepted), or
+// same-origin document/script/stylesheet failures occur. Exits non-zero
+// when a check fails.
 //
 // Usage: node tests/smoke.browser.mjs [dist directory]
 // Screenshots go to $SMOKE_OUT (default: a folder in the system temp dir).
@@ -25,6 +28,7 @@ const STEP_TIMEOUT_MS = 30000
 
 const findings = []
 const failures = []
+const errors = []
 
 function check(ok, message) {
   findings.push(`- ${ok ? "PASS" : "FAIL"}: ${message}`)
@@ -44,7 +48,6 @@ function isTrackedSameOriginAsset(request, baseOrigin) {
 }
 
 function watchErrors(page, getLabel, baseOrigin) {
-  const errors = []
   const label = () => (typeof getLabel === "function" ? getLabel() : getLabel)
   page.on("pageerror", (error) => errors.push(`${label()} pageerror: ${error.message}`))
   page.on("console", (message) => {
@@ -74,7 +77,6 @@ function watchErrors(page, getLabel, baseOrigin) {
       errors.push(`${label()} unexpected HTML (${type}): ${response.url()}`)
     }
   })
-  return errors
 }
 
 // Hides everything but canvases over a solid page, so only WebGL pixels count.
@@ -112,9 +114,37 @@ async function canvasStdDev(page, png) {
   }, png.toString("base64"))
 }
 
+async function readResponseText(response) {
+  if (!response) return ""
+  try {
+    return await response.text()
+  } catch {
+    return ""
+  }
+}
+
+async function checkCanvas(page) {
+  await page.addStyleTag({ content: CANVAS_ONLY_CSS })
+  // The stage animates, so the element never counts as "stable" for
+  // locator.screenshot; clip a page screenshot to its box instead.
+  const clip = await page.locator(".xp-canvas canvas").first().boundingBox()
+  if (!clip || clip.width <= 0 || clip.height <= 0) {
+    check(false, "canvas has non-zero bounding box")
+    return
+  }
+  try {
+    const png = await page.screenshot({ path: join(outDir, "stage-canvas.png"), clip })
+    const stddev = await canvasStdDev(page, png)
+    console.log(`canvas luminance stddev: ${stddev.toFixed(2)}`)
+    check(stddev > MIN_STDDEV, `canvas is not blank (stddev ${stddev.toFixed(2)} > ${MIN_STDDEV})`)
+  } catch (error) {
+    check(false, `canvas screenshot failed: ${error.message}`)
+  }
+}
+
 async function checkStage(browser, baseUrl, baseOrigin) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
-  const errors = watchErrors(page, "stage", baseOrigin)
+  watchErrors(page, "stage", baseOrigin)
   try {
     await page.goto(baseUrl, { waitUntil: "load", timeout: STEP_TIMEOUT_MS })
     const hasWebGL = await page.evaluate(() => {
@@ -133,44 +163,18 @@ async function checkStage(browser, baseUrl, baseOrigin) {
     )
     // Saved on every path, so a failed or skipped check still leaves a picture.
     await page.screenshot({ path: join(outDir, "stage-page.png") })
-    if (ready) {
-      await page.addStyleTag({ content: CANVAS_ONLY_CSS })
-      // The stage animates, so the element never counts as "stable" for
-      // locator.screenshot; clip a page screenshot to its box instead.
-      const clip = await page.locator(".xp-canvas canvas").first().boundingBox()
-      if (!clip || clip.width <= 0 || clip.height <= 0) {
-        check(false, "canvas has non-zero bounding box")
-      } else {
-        try {
-          const png = await page.screenshot({ path: join(outDir, "stage-canvas.png"), clip })
-          const stddev = await canvasStdDev(page, png)
-          console.log(`canvas luminance stddev: ${stddev.toFixed(2)}`)
-          check(
-            stddev > MIN_STDDEV,
-            `canvas is not blank (stddev ${stddev.toFixed(2)} > ${MIN_STDDEV})`
-          )
-        } catch (error) {
-          check(false, `canvas screenshot failed: ${error.message}`)
-        }
-      }
-    }
+    if (ready) await checkCanvas(page)
+  } catch (error) {
+    throw new Error(`stage: ${error.message}`, { cause: error })
   } finally {
     await page.close()
   }
-  return errors
 }
 
 async function checkMissingStop(page, stopLabel, response, expectedUrl, expectedShellHtml) {
   const status = response?.status() ?? null
   check(status === 200, `${stopLabel}: returns HTTP 200 (got ${status})`)
-  let body = ""
-  if (response) {
-    try {
-      body = await response.text()
-    } catch {
-      body = ""
-    }
-  }
+  const body = await readResponseText(response)
   check(
     expectedShellHtml.length > 0 && body === expectedShellHtml,
     `${stopLabel}: serves the same unrendered HTML shell as fallback`
@@ -193,20 +197,13 @@ async function checkMissingStop(page, stopLabel, response, expectedUrl, expected
 async function checkFallback(browser, baseUrl, baseOrigin) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
   let phase = "fallback"
-  const errors = watchErrors(page, () => phase, baseOrigin)
+  watchErrors(page, () => phase, baseOrigin)
   try {
     const fallbackResponse = await page.goto(`${baseUrl}?xp-fallback=1`, {
       waitUntil: "load",
       timeout: STEP_TIMEOUT_MS,
     })
-    let fallbackShellHtml = ""
-    if (fallbackResponse) {
-      try {
-        fallbackShellHtml = await fallbackResponse.text()
-      } catch {
-        fallbackShellHtml = ""
-      }
-    }
+    const fallbackShellHtml = await readResponseText(fallbackResponse)
     check(
       fallbackResponse?.status() === 200 && fallbackShellHtml.length > 0,
       "?xp-fallback=1 returns HTTP 200 HTML shell"
@@ -217,26 +214,21 @@ async function checkFallback(browser, baseUrl, baseOrigin) {
     await page.screenshot({ path: join(outDir, "fallback-page.png") })
 
     const missingUrl = new URL("missing/chapter/?xp-fallback=1", baseUrl).href
-    phase = "missing-entry"
+    phase = "missing-page entry"
     const entryResponse = await page.goto(missingUrl, {
       waitUntil: "load",
       timeout: STEP_TIMEOUT_MS,
     })
-    await checkMissingStop(page, "missing-page entry", entryResponse, missingUrl, fallbackShellHtml)
+    await checkMissingStop(page, phase, entryResponse, missingUrl, fallbackShellHtml)
 
-    phase = "missing-reload"
+    phase = "missing-page reload"
     const reloadResponse = await page.reload({ waitUntil: "load", timeout: STEP_TIMEOUT_MS })
-    await checkMissingStop(
-      page,
-      "missing-page reload",
-      reloadResponse,
-      missingUrl,
-      fallbackShellHtml
-    )
+    await checkMissingStop(page, phase, reloadResponse, missingUrl, fallbackShellHtml)
+  } catch (error) {
+    throw new Error(`${phase}: ${error.message}`, { cause: error })
   } finally {
     await page.close()
   }
-  return errors
 }
 
 function report() {
@@ -255,21 +247,16 @@ async function main() {
     preview: { port: 0, host: "127.0.0.1", open: false },
   })
   let browser
+  let aborted = false
   try {
     const { port } = server.httpServer.address()
     const baseUrl = `http://127.0.0.1:${port}/`
     const baseOrigin = new URL(baseUrl).origin
     browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader-webgl"] })
-    const errors = [
-      ...(await checkStage(browser, baseUrl, baseOrigin)),
-      ...(await checkFallback(browser, baseUrl, baseOrigin)),
-    ]
-    check(
-      errors.length === 0,
-      "no uncaught page errors, console errors, or same-origin asset failures"
-    )
-    for (const error of errors) findings.push(`  - ${error}`)
+    await checkStage(browser, baseUrl, baseOrigin)
+    await checkFallback(browser, baseUrl, baseOrigin)
   } catch (error) {
+    aborted = true
     check(false, `smoke run aborted: ${error.message}`)
   } finally {
     try {
@@ -277,6 +264,13 @@ async function main() {
     } finally {
       await server.close()
     }
+  }
+  if (!aborted || errors.length > 0) {
+    check(
+      errors.length === 0,
+      "no uncaught page errors, console errors, or same-origin asset failures"
+    )
+    for (const error of errors) findings.push(`  - ${error}`)
   }
   findings.push(`- Screenshots: ${outDir}`)
   report()
