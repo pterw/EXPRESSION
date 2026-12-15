@@ -254,3 +254,53 @@ test("surface relief separates the inner and outer walls without recoloring them
   const mean = (values) => values.reduce((sum, value) => sum + value, 0) / values.length
   assert.ok(mean(inner) < 0.95 * mean(outer))
 })
+
+/**
+ * GIVEN the shared 5′ cap dome factory,
+ * WHEN two geometries are built,
+ * THEN each call owns independent position storage and tapers on -X in local space.
+ */
+test("capDomeGeometry returns fresh tapered dome geometry with independent position buffers", async (t) => {
+  const { capDomeGeometry } = await server.ssrLoadModule(`${scenes}/../three/helpers.ts`)
+  let first
+  let second
+  t.after(() => {
+    first?.dispose()
+    second?.dispose()
+  })
+
+  first = capDomeGeometry()
+  second = capDomeGeometry()
+  assert.notEqual(first, second, "each call must return a fresh BufferGeometry instance")
+
+  const posA = first.getAttribute("position")
+  const posB = second.getAttribute("position")
+  assert.notEqual(posA, posB, "position attributes must not be shared")
+  assert.notEqual(posA.array, posB.array, "position typed arrays must not be shared")
+  assert.notEqual(posA.array.buffer, posB.array.buffer, "backing ArrayBuffers must not be shared")
+
+  for (const [label, pos] of [
+    ["first", posA],
+    ["second", posB],
+  ]) {
+    assert.ok(pos.count > 0, `${label} cap dome needs vertices`)
+    let minX = Infinity
+    let maxX = -Infinity
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i)
+      const y = pos.getY(i)
+      const z = pos.getZ(i)
+      assert.ok(
+        Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z),
+        `${label} vertex ${i} must have finite coordinates`
+      )
+      if (x < minX) minX = x
+      if (x > maxX) maxX = x
+    }
+    assert.ok(minX < 0 && maxX > 0, `${label} cap dome must span negative and positive X`)
+    assert.ok(
+      Math.abs(minX) < maxX,
+      `${label} cap dome must taper shorter on -X (${minX}) than +X (${maxX})`
+    )
+  }
+})

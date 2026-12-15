@@ -9,6 +9,7 @@ import {
   beadGeometry,
   setFadeOpacity,
   blobGeometry,
+  capDomeGeometry,
   cavityShade,
   cylinderMatrix,
   disposeResources,
@@ -176,14 +177,7 @@ export function ProcessingScene() {
       bead: beadGeometry(),
       link: new THREE.CylinderGeometry(1, 1, 1, 10, 1),
       // 5′ cap: a smooth dome at the front of the message.
-      capDome: blobGeometry({
-        detail: 5,
-        scale: [0.13, 0.14, 0.14],
-        amp: 0.04,
-        freq: 2,
-        seed: 44,
-        shape: (n) => (n.x < 0 ? 1 - 0.45 * -n.x : 1),
-      }),
+      capDome: capDomeGeometry(),
       receptor: blobGeometry({
         detail: 7,
         scale: [0.24, 0.18, 0.2],

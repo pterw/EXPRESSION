@@ -28,6 +28,7 @@ import {
   setFadeOpacity,
   setTransparency,
   blobGeometry,
+  capDomeGeometry,
   cylinderMatrix,
   disposeResources,
   hotspotHandlers,
@@ -418,14 +419,7 @@ export function TranslationScene() {
       bead: beadGeometry(),
       link: new THREE.CylinderGeometry(1, 1, 1, 10, 1),
       trna: auditTrna(trnaGeometry()),
-      capDome: blobGeometry({
-        detail: 5,
-        scale: [0.13, 0.14, 0.14],
-        amp: 0.04,
-        freq: 2,
-        seed: 44,
-        shape: (n) => (n.x < 0 ? 1 - 0.45 * -n.x : 1),
-      }),
+      capDome: capDomeGeometry(),
     }
   }, [])
 
