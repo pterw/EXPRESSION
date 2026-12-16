@@ -209,15 +209,15 @@ function tunnelBoreGeometry() {
     new THREE.Vector3(0.27, 2.34, -0.51),
   ])
   const steps = 20
-  const radSegs = 20
+  const radSegs = 24
   const frames = curve.computeFrenetFrames(steps, false)
   const positions: number[] = []
   const normals: number[] = []
   const colors: number[] = []
   const uvs: number[] = []
   const indices: number[] = []
-  const deepCol = new THREE.Color("#211b32")
-  const rimCol = new THREE.Color("#4d4667")
+  const deepCol = new THREE.Color("#362E4E")
+  const rimCol = new THREE.Color("#736A8E")
   const c = new THREE.Color()
   const p = new THREE.Vector3()
   const n = new THREE.Vector3()
@@ -227,9 +227,9 @@ function tunnelBoreGeometry() {
     curve.getPointAt(t, p)
     const N = frames.normals[i]
     const B = frames.binormals[i]
-    // Gentle hourglass flare at the PTC vestibule (t=0) and dorsal exit mouth (t=1); 0.295 mid-bore clears r=0.17 beads.
-    const flare = 0.08 * Math.pow(1 - t, 3) + 0.065 * Math.pow(t, 3)
-    const r = 0.295 + flare
+    // Wide gently flared vestibule so grazing edges stay soft without any cylindrical edge cutout.
+    const flare = 0.1 * Math.pow(1 - t, 3) + 0.08 * Math.pow(t, 3)
+    const r = 0.36 + flare
     const edgeShade = Math.max(Math.pow(1 - t, 2), Math.pow(t, 2))
     c.copy(deepCol).lerp(rimCol, edgeShade)
     for (let j = 0; j <= radSegs; j++) {
@@ -277,13 +277,17 @@ function tunnelBoreMaterial() {
   })
   return extendMaterialShader(m, {
     id: "tlTunnelBore",
-    key: "tunnel-bore-v1",
+    key: "tunnel-bore-v2",
     slots: {
       vertexCommon: "varying float vTunT;",
       vertexUv: "vTunT = uv.y;",
       fragmentCommon: "varying float vTunT;",
+      // Fade both axially (top/bottom mouths) AND laterally at grazing cylinder silhouette angles
+      // so the concave tunnel channel blends organically into largeInner with zero rectangular edges.
       fragmentAlpha:
-        "diffuseColor.a *= smoothstep(0.0, 0.24, vTunT) * (1.0 - smoothstep(0.76, 1.0, vTunT));",
+        "float tunAx = smoothstep(0.0, 0.28, vTunT) * (1.0 - smoothstep(0.72, 1.0, vTunT));\n" +
+        "float tunSil = smoothstep(0.22, 0.78, abs(dot(normalize(normal), normalize(vViewPosition))));\n" +
+        "diffuseColor.a *= tunAx * tunSil;",
     },
   })
 }
@@ -520,15 +524,18 @@ export function TranslationScene() {
   const codingRef = useRef<THREE.InstancedMesh>(null)
   const utrRef = useRef<THREE.InstancedMesh>(null)
   const trnaRefs = useRef<(THREE.Group | null)[]>([])
+  const trnaMeshRefs = useRef<(THREE.Mesh | null)[]>([])
   const resRefs = useRef<(THREE.Mesh | null)[]>([])
   const trnaAnchor = useRef<THREE.Object3D | null>(null)
   const pepAnchor = useRef<THREE.Object3D | null>(null)
   const factorRef = useRef<THREE.Group>(null)
+  const factorMeshRef = useRef<THREE.Mesh>(null)
   const factorAnchor = useRef<THREE.Object3D | null>(null)
   const innerRef = useRef<THREE.Mesh>(null)
   const tunnelRef = useRef<THREE.Mesh>(null)
   const depthRef = useRef<THREE.Mesh>(null)
   const shellRef = useRef<THREE.Mesh>(null)
+  const smallMeshRef = useRef<THREE.Mesh>(null)
   const linkRef = useRef<THREE.InstancedMesh>(null)
   const tailRef = useRef<THREE.InstancedMesh>(null)
   const tailLinkRef = useRef<THREE.InstancedMesh>(null)
@@ -663,6 +670,7 @@ export function TranslationScene() {
       // The pre-initiation complex fades in as it approaches (same ramp as the initiator tRNA).
       const op = smoothstep(0, 0.45, arr)
       setFadeOpacity(m.small, op)
+      if (smallMeshRef.current) smallMeshRef.current.castShadow = sm.visible && op >= 0.999
     }
     publishInstanceMatrices(cod)
     publishInstanceMatrices(utr)
@@ -685,6 +693,8 @@ export function TranslationScene() {
         const op = smoothstep(0, 0.45, arr) * (1 - smoothstep(0.45, 1, leave))
         const tm = m.trnas[j]
         setFadeOpacity(tm, op)
+        const tMesh = trnaMeshRefs.current[j]
+        if (tMesh) tMesh.castShadow = grp.visible && op >= 0.999
       }
       if (sc[j] > 0.6 && trnaSigma(j, p) < 2) newest = j
     }
@@ -751,6 +761,7 @@ export function TranslationScene() {
       rf.scale.setScalar(Math.max(0.001, (0.45 + 0.55 * fin) * (1 - 0.85 * fout)))
       const fop = smoothstep(0, 0.45, fin) * (1 - smoothstep(0.45, 1, fout))
       setFadeOpacity(m.factor, fop)
+      if (factorMeshRef.current) factorMeshRef.current.castShadow = rf.visible && fop >= 0.999
       const fa = factorAnchor.current
       if (fa) {
         fa.visible = rf.visible && fin > 0.6 && fout < 0.3
@@ -770,10 +781,11 @@ export function TranslationScene() {
     const seeThrough = front.value < 0.999
     setTransparency(m.large, seeThrough)
     m.large.depthWrite = !seeThrough
+    if (shellRef.current) shellRef.current.castShadow = !seeThrough
     if (innerRef.current) innerRef.current.visible = seeThrough
     if (tunnelRef.current) {
       const revK = clamp01((1 - front.value) / (1 - REVEAL_FRONT))
-      m.tunnel.opacity = 0.88 * revK
+      m.tunnel.opacity = 0.62 * revK
       tunnelRef.current.visible = revK > 0.01
     }
     if (depthRef.current) depthRef.current.visible = seeThrough
@@ -810,7 +822,13 @@ export function TranslationScene() {
       {/* Ribosome: small subunit below the mRNA, larger subunit above with a carved front groove */}
       <group {...h("tl.ribosome")}>
         <group ref={smallRef}>
-          <mesh geometry={g.small} material={m.small} position={[0.1, -0.65, 0.05]} />
+          <mesh
+            ref={smallMeshRef}
+            geometry={g.small}
+            material={m.small}
+            position={[0.1, -0.65, 0.05]}
+            receiveShadow
+          />
         </group>
         <group ref={largeRef}>
           {/* Order: opaque parts (small subunit, tRNAs, mRNA, peptide) → soft-faded interior wall (1) →
@@ -822,6 +840,7 @@ export function TranslationScene() {
             position={[0.25, 1.35, -0.4]}
             scale={0.985}
             renderOrder={1}
+            receiveShadow
             raycast={pick.inner}
           />
           <mesh
@@ -846,6 +865,7 @@ export function TranslationScene() {
             material={m.large}
             position={[0.25, 1.35, -0.4]}
             renderOrder={4}
+            receiveShadow
             raycast={pick.shell}
           />
           <object3D ref={anchorRef("tl.ribosome")} position={[0.3, 2.5, -0.4]} />
@@ -854,23 +874,62 @@ export function TranslationScene() {
 
       <group ref={factorRef} visible={false}>
         <mesh
+          ref={factorMeshRef}
           geometry={g.factor}
           material={m.factor}
           position={[0.05, 0.85, 0.05]}
           rotation={[0, 0, -0.15]}
+          receiveShadow
           raycast={noRaycast}
         />
       </group>
 
       <group {...h("tl.mrna")}>
-        <instancedMesh ref={codingRef} args={[g.bead, m.coding, NCODING]} frustumCulled={false} />
-        <instancedMesh ref={utrRef} args={[g.bead, m.utr, NBODY - NCODING]} frustumCulled={false} />
-        <instancedMesh ref={linkRef} args={[g.link, m.coding, NBODY - 1]} frustumCulled={false} />
-        <instancedMesh ref={tailRef} args={[g.bead, m.tail, TAIL_N]} frustumCulled={false} />
-        <instancedMesh ref={tailLinkRef} args={[g.link, m.tail, TAIL_N]} frustumCulled={false} />
+        <instancedMesh
+          ref={codingRef}
+          args={[g.bead, m.coding, NCODING]}
+          frustumCulled={false}
+          castShadow
+          receiveShadow
+        />
+        <instancedMesh
+          ref={utrRef}
+          args={[g.bead, m.utr, NBODY - NCODING]}
+          frustumCulled={false}
+          castShadow
+          receiveShadow
+        />
+        <instancedMesh
+          ref={linkRef}
+          args={[g.link, m.coding, NBODY - 1]}
+          frustumCulled={false}
+          castShadow
+          receiveShadow
+        />
+        <instancedMesh
+          ref={tailRef}
+          args={[g.bead, m.tail, TAIL_N]}
+          frustumCulled={false}
+          castShadow
+          receiveShadow
+        />
+        <instancedMesh
+          ref={tailLinkRef}
+          args={[g.link, m.tail, TAIL_N]}
+          frustumCulled={false}
+          castShadow
+          receiveShadow
+        />
         {/* 5′ cap: same smooth dome + covalent bridge as in transcription / processing / export. */}
-        <mesh ref={capRef} geometry={g.capDome} material={m.capM} rotation={[0, Math.PI, 0]} />
-        <mesh ref={capLinkRef} geometry={g.link} material={m.capM} />
+        <mesh
+          ref={capRef}
+          geometry={g.capDome}
+          material={m.capM}
+          rotation={[0, Math.PI, 0]}
+          castShadow
+          receiveShadow
+        />
+        <mesh ref={capLinkRef} geometry={g.link} material={m.capM} castShadow receiveShadow />
       </group>
 
       {trnas.map((j) => (
@@ -882,7 +941,14 @@ export function TranslationScene() {
           visible={false}
           {...h("tl.trna")}
         >
-          <mesh geometry={g.trna} material={m.trnas[j]} />
+          <mesh
+            ref={(el) => {
+              trnaMeshRefs.current[j] = el
+            }}
+            geometry={g.trna}
+            material={m.trnas[j]}
+            receiveShadow
+          />
         </group>
       ))}
 
@@ -895,6 +961,8 @@ export function TranslationScene() {
           geometry={g.bead}
           material={m.peptides[r]}
           visible={false}
+          castShadow
+          receiveShadow
           raycast={noRaycast}
         />
       ))}
@@ -902,6 +970,8 @@ export function TranslationScene() {
         ref={bondRef}
         args={[g.link, m.bond, NT - 1]}
         frustumCulled={false}
+        castShadow
+        receiveShadow
         raycast={noRaycast}
       />
       <object3D
