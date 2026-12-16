@@ -1,8 +1,12 @@
 import * as THREE from "three"
 import { lumenMaterial, mat, roleMat, roleParams } from "../three/helpers"
 import { extendMaterialShader } from "../three/shaderExtension"
-import { applySoftScatter, SCATTER } from "../three/softScatter"
-import { applySurfaceFinish, type SurfaceProfile } from "../three/surfaceFinish"
+import { applyFresnelRim, applySoftScatter, SCATTER } from "../three/softScatter"
+import {
+  applyBiologicalPreset,
+  applySurfaceFinish,
+  type SurfaceProfile,
+} from "../three/surfaceFinish"
 import { getPalette } from "../three/visuals"
 
 /** Resting opacity of the whole-cell membrane. */
@@ -291,34 +295,57 @@ export function createCellMaterials({
   const erTex = createMembraneTextures(31, aniso)
   const golgiTex = createMembraneTextures(79, aniso)
   return {
-    memOuter: applySurfaceFinish(
-      nearFade(
-        roleMat("membrane", C.membrane, {
-          roughness: 0.46,
-          clearcoat: 0.14,
-          clearcoatRoughness: 0.42,
-          vertexColors: true,
-        })
+    memOuter: applySoftScatter(
+      applyFresnelRim(
+        applySurfaceFinish(
+          nearFade(
+            roleMat("membrane", C.membrane, {
+              roughness: 0.38,
+              clearcoat: 0.2,
+              clearcoatRoughness: 0.32,
+              vertexColors: true,
+            })
+          ),
+          finish.cellShell,
+          { name: "cell-shell" }
+        ),
+        { color: "#B8E6DE", power: 2.6, strength: 0.22 }
       ),
-      finish.cellShell,
-      { name: "cell-shell" }
+      SCATTER
     ),
-    memRim: nearFade(roleMat("membrane", "#B7D7C9", { roughness: 0.56, side: THREE.DoubleSide })),
+    memRim: applyFresnelRim(
+      applySurfaceFinish(
+        nearFade(
+          roleMat("membrane", "#C4E2D5", {
+            roughness: 0.34,
+            clearcoat: 0.24,
+            clearcoatRoughness: 0.24,
+            side: THREE.DoubleSide,
+          })
+        ),
+        finish.cellShell,
+        { name: "cell-rim" }
+      ),
+      { color: "#E2F6EE", power: 2.4, strength: 0.26 }
+    ),
     memInner: applySurfaceFinish(
       nearFade(
-        roleMat("membrane", "#94BDB9", { roughness: 0.8, clearcoat: 0, vertexColors: true })
+        roleMat("membrane", "#94BDB9", { roughness: 0.82, clearcoat: 0, vertexColors: true })
       ),
       finish.cellShell,
       { name: "cell-inner" }
     ),
     memWhole: translucentShellMaterial(C.membrane, uViewMix, wedge),
     lyso: Array.from({ length: lysosomeCount }, () =>
-      roleMat("membrane", "#A03F6C", {
-        roughness: 0.48,
-        clearcoat: 0.22,
-        clearcoatRoughness: 0.3,
-        vertexColors: true,
-      })
+      applyFresnelRim(
+        roleMat("membrane", "#A03F6C", {
+          roughness: 0.4,
+          clearcoat: 0.26,
+          clearcoatRoughness: 0.26,
+          vertexColors: true,
+        }),
+        { color: "#E097B8", power: 2.8, strength: 0.16 }
+      )
     ),
     peroxi: Array.from({ length: peroxisomeCount }, () => translucentPeroxiMaterial("#8EA96A")),
     peroxiCore: roleMat("protein", "#D2DF9E", { roughness: 0.55 }),
@@ -352,95 +379,119 @@ export function createCellMaterials({
       depthWrite: false,
     }),
     nucleus: applySoftScatter(
-      applySurfaceFinish(
-        roleMat("membrane", "#ffffff", {
-          roughness: 0.52,
-          clearcoat: 0.12,
-          side: THREE.DoubleSide,
-          vertexColors: true,
-          emissive: C.nucleus,
-        }),
-        finish.nucleus,
-        { name: "nuclear-envelope" }
+      applyFresnelRim(
+        applySurfaceFinish(
+          roleMat("membrane", "#ffffff", {
+            roughness: 0.48,
+            clearcoat: 0.18,
+            clearcoatRoughness: 0.32,
+            side: THREE.DoubleSide,
+            vertexColors: true,
+            emissive: C.nucleus,
+          }),
+          finish.nucleus,
+          { name: "nuclear-envelope" }
+        ),
+        { color: "#A2CAE3", power: 2.9, strength: 0.18 }
       ),
       SCATTER
     ),
-    pore: roleMat("protein", "#8D90B4", { roughness: 0.62 }),
+    pore: applyFresnelRim(roleMat("protein", "#8D90B4", { roughness: 0.54, clearcoat: 0.1 }), {
+      color: "#C6CAE8",
+      power: 3.0,
+      strength: 0.14,
+    }),
     nucleolus: applySurfaceFinish(
-      roleMat("protein", "#5B6788", { roughness: 0.72 }),
+      roleMat("protein", "#5B6788", { roughness: 0.74 }),
       finish.nucleolus,
       { name: "nucleolus" }
     ),
-    chromatin: roleMat("nucleic", "#ffffff", {
-      roughness: 0.44,
-      clearcoat: PALETTE_FINISH.chromatinCoat,
-      vertexColors: true,
-      emissive: "#6BC7C9",
-    }),
+    chromatin: (() => {
+      const m = applyBiologicalPreset(
+        roleMat("nucleic", "#ffffff", {
+          vertexColors: true,
+          emissive: "#6BC7C9",
+        }),
+        "nucleicAcid",
+        { name: "chromatin" }
+      )
+      m.clearcoat = PALETTE_FINISH.chromatinCoat
+      return m
+    })(),
     er: applySoftScatter(
-      applySurfaceFinish(
-        lumenMaterial(
-          "#ffffff",
-          "#3E5578",
-          roleParams("membrane", "#ffffff", {
-            roughness: 0.52,
-            clearcoat: 0.14,
-            vertexColors: true,
-            emissive: C.er,
-            map: erTex.map,
-            roughnessMap: erTex.roughnessMap,
-            bumpMap: erTex.bumpMap,
-            bumpScale: 0.008,
-          })
+      applyFresnelRim(
+        applySurfaceFinish(
+          lumenMaterial(
+            "#ffffff",
+            "#3E5578",
+            roleParams("membrane", "#ffffff", {
+              roughness: 0.5,
+              clearcoat: 0.16,
+              clearcoatRoughness: 0.36,
+              vertexColors: true,
+              emissive: C.er,
+              map: erTex.map,
+              roughnessMap: erTex.roughnessMap,
+              bumpMap: erTex.bumpMap,
+              bumpScale: 0.008,
+            })
+          ),
+          finish.er,
+          { name: "rough-er" }
         ),
-        finish.er,
-        { name: "rough-er" }
+        { color: "#9BBCE0", power: 3.0, strength: 0.14 }
       ),
       SCATTER
     ),
     ser: applySoftScatter(
-      applySurfaceFinish(
-        roleMat("membrane", "#ffffff", {
-          roughness: 0.45,
-          clearcoat: 0.2,
-          clearcoatRoughness: 0.34,
-          vertexColors: true,
-          emissive: "#78B6D2",
-          sheenColor: new THREE.Color("#88CBD6"),
-          map: erTex.map,
-          roughnessMap: erTex.roughnessMap,
-          bumpMap: erTex.bumpMap,
-          bumpScale: 0.009,
-        }),
-        finish.er,
-        { name: "smooth-er" }
+      applyFresnelRim(
+        applySurfaceFinish(
+          roleMat("membrane", "#ffffff", {
+            roughness: 0.32,
+            clearcoat: 0.28,
+            clearcoatRoughness: 0.22,
+            vertexColors: true,
+            emissive: "#78B6D2",
+            sheenColor: new THREE.Color("#88CBD6"),
+            map: erTex.map,
+            roughnessMap: erTex.roughnessMap,
+            bumpMap: erTex.bumpMap,
+            bumpScale: 0.009,
+          }),
+          finish.er,
+          { name: "smooth-er" }
+        ),
+        { color: "#B8E6F2", power: 2.4, strength: 0.24 }
       ),
       SCATTER
     ),
     ribo: roleMat("protein", "#5D5A9E", { roughness: 0.6, vertexColors: true }),
     golgi: applySoftScatter(
-      applySurfaceFinish(
-        lumenMaterial(
-          "#ffffff",
-          O.golgiLumen,
-          roleParams("membrane", "#ffffff", {
-            roughness: 0.44,
-            clearcoat: 0.22,
-            clearcoatRoughness: 0.3,
-            vertexColors: true,
-            emissive: C.golgi,
-            sheenColor: new THREE.Color(C.golgi),
-            map: golgiTex.map,
-            roughnessMap: golgiTex.roughnessMap,
-            bumpMap: golgiTex.bumpMap,
-            bumpScale: 0.009,
-            clippingPlanes: golgiClip,
-          })
+      applyFresnelRim(
+        applySurfaceFinish(
+          lumenMaterial(
+            "#ffffff",
+            O.golgiLumen,
+            roleParams("membrane", "#ffffff", {
+              roughness: 0.36,
+              clearcoat: 0.26,
+              clearcoatRoughness: 0.24,
+              vertexColors: true,
+              emissive: C.golgi,
+              sheenColor: new THREE.Color(C.golgi),
+              map: golgiTex.map,
+              roughnessMap: golgiTex.roughnessMap,
+              bumpMap: golgiTex.bumpMap,
+              bumpScale: 0.009,
+              clippingPlanes: golgiClip,
+            })
+          ),
+          finish.golgi,
+          { name: "golgi" }
         ),
-        finish.golgi,
-        { name: "golgi" }
+        { color: "#F7C5D8", power: 2.5, strength: 0.22 }
       ),
-      SCATTER
+      { strength: 0.18, thickness: 0.25, tint: new THREE.Color("#FFD7C2") }
     ),
     vesicle: mat("#D6A8C2", {
       roughness: 0.28,
@@ -453,12 +504,19 @@ export function createCellMaterials({
     cargo: roleMat("protein", "#F0D6E4", { roughness: 0.6 }),
     mitoOuter: Array.from({ length: mitoCount }, (_, i) =>
       applySoftScatter(
-        applySurfaceFinish(
-          roleMat("membrane", C.mitochondria, { roughness: 0.55, clearcoat: 0.12 }),
-          finish.mito[i],
-          {
-            name: "mito-outer",
-          }
+        applyFresnelRim(
+          applySurfaceFinish(
+            roleMat("membrane", C.mitochondria, {
+              roughness: 0.42,
+              clearcoat: 0.2,
+              clearcoatRoughness: 0.3,
+            }),
+            finish.mito[i],
+            {
+              name: "mito-outer",
+            }
+          ),
+          { color: "#E4BA9E", power: 2.7, strength: 0.18 }
         ),
         SCATTER
       )
@@ -469,9 +527,9 @@ export function createCellMaterials({
       applySoftScatter(
         applySurfaceFinish(
           mat("#ffffff", {
-            roughness: 0.62,
+            roughness: 0.64,
             clearcoat: 0,
-            sheen: 0.16,
+            sheen: 0.18,
             sheenRoughness: 0.65,
             sheenColor: new THREE.Color("#F2B892"),
             side: THREE.DoubleSide,
@@ -484,24 +542,24 @@ export function createCellMaterials({
           finish.mitoInner[i],
           { name: "mito-inner" }
         ),
-        { strength: 0.24, thickness: 0.16, tint: new THREE.Color("#FFD8B0") }
+        { strength: 0.22, thickness: 0.18, tint: new THREE.Color("#FFD8B0") }
       )
     ),
-    featured: applySoftScatter(
+    featured: applyBiologicalPreset(
       applySurfaceFinish(
-        roleMat("protein", C.machineryAlt, { roughness: 0.58, vertexColors: true }),
+        roleMat("protein", C.machineryAlt, { vertexColors: true }),
         finish.featured,
         { name: "cell-featured-large" }
       ),
-      SCATTER
+      "enzymeGlobular",
+      { name: "cell-featured-large" }
     ),
-    featuredSmall: applySoftScatter(
-      applySurfaceFinish(
-        roleMat("protein", C.machinery, { roughness: 0.6, vertexColors: true }),
-        finish.featured,
-        { name: "cell-featured-small" }
-      ),
-      SCATTER
+    featuredSmall: applyBiologicalPreset(
+      applySurfaceFinish(roleMat("protein", C.machinery, { vertexColors: true }), finish.featured, {
+        name: "cell-featured-small",
+      }),
+      "enzymeGlobular",
+      { name: "cell-featured-small" }
     ),
     hit: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
     rna: roleMat("nucleic", C.rna, { roughness: 0.45, emissiveIntensity: 0.08 }),
