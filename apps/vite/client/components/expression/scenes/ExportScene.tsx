@@ -3,7 +3,7 @@ import { useFrame } from "@react-three/fiber"
 import * as THREE from "three"
 import { anchorRef } from "../labels"
 import { store, useXState } from "../store"
-import { clamp01, lerp } from "../timeline"
+import { clamp01 } from "../timeline"
 import { EXPORT, exportHead, exportRelease, MESSAGE, setExportFinal } from "../message"
 import { PRESETS } from "../SceneDirector"
 import {
@@ -36,13 +36,11 @@ import { applySoftScatter, SCATTER } from "../three/softScatter"
 import { extendMaterialShader } from "../three/shaderExtension"
 import { isCaptureStill } from "../three/capture"
 import { publishInstanceMatrices } from "../three/instanceMatrices"
+import { buildExportCutawayGeometry, curv, FADE_R1, FADE_SHADER_R0 } from "./exportGeometry"
+
+export { lipidMatrices } from "./exportGeometry"
 
 const IDX = 3
-const RC = 16 // envelope curvature radius (nucleus lies below)
-const MEM_Y = 0.3 // half-distance between the two membranes (perinuclear space)
-const BIL = 0.065 // half thickness of each membrane bilayer
-const PORE_R = 1.11 // mid-line radius of the fused membrane lip (channel face = 1.045, hugging NPC inner ring cleanly)
-const R_MAX = 6.8
 // Transport constants come from the shared model (message.ts), which also drives captions and camera.
 const NB = EXPORT.NB
 const BSP = EXPORT.BSP
@@ -171,26 +169,6 @@ function buildExportAdaptor() {
   }
   return meshImplicit([prim], { voxel: 0.015 })
 }
-// Cut-away sector aligned dead-center in the open bays between NPC spokes (k=0/7 at +11.0° and k=5/6 at +101.0°),
-// leaving an exact 90° viewing window with 22.5° clearance to every flanking spoke.
-const CUT_START = (5 * Math.PI) / 8 - 0.2
-const CUT_LEN = 1.5 * Math.PI
-const PHI_START = Math.PI / 2 - CUT_START - CUT_LEN
-const PHI_LEN = CUT_LEN
-
-const curv = (r: number) => (-r * r) / (2 * RC)
-
-/**
- * Radial fade of the outer envelope band (r >= FADE_R0): starts at alpha = 1 along the shared vertex
- * ring at FADE_R0 (seamless with the opaque geometric core) and dissolves smoothly to 0 at FADE_R1,
- * so the patch reads as part of a larger envelope instead of a hard-edged disc. Because core and band
- * are geometrically disjoint, neither uses fragment discard and the GTAO G-buffer never sees the outer
- * faded band. Hooked first; surface finish / soft scattering chain after it.
- */
-const FADE_R0 = 3.6
-const FADE_R1 = R_MAX * 0.95 - 0.05 // reaches 0% about 5% sooner than the rim
-// Start alpha falloff just outside the normal-offset seam ring (FADE_R0 + BIL) so every shared seam vertex has alpha === 1.
-const FADE_SHADER_R0 = FADE_R0 + BIL + 0.01
 function radialFade<T extends THREE.Material>(material: T, mode: "lathe" | "cap"): T {
   material.transparent = true
   material.depthWrite = false
@@ -209,132 +187,6 @@ function radialFade<T extends THREE.Material>(material: T, mode: "lathe" | "cap"
       fragmentColorBase: "diffuseColor.a *= 1.0 - smoothstep(uEnvFadeR0, uEnvFadeR1, vEnvFadeR);",
     },
   })
-}
-
-/** Mid-line (r, y) of the envelope with exact sample rings at FADE_R0 (core/band split indices s0, s1). */
-function envelopeMidParts() {
-  const rc = PORE_R + MEM_Y
-  const upperBand: THREE.Vector2[] = []
-  for (let i = 0; i <= 14; i++) {
-    const r = lerp(R_MAX, FADE_R0, i / 14)
-    upperBand.push(new THREE.Vector2(r, MEM_Y + curv(r)))
-  }
-  const core: THREE.Vector2[] = []
-  for (let i = 0; i <= 16; i++) {
-    const r = lerp(FADE_R0, rc, i / 16)
-    core.push(new THREE.Vector2(r, MEM_Y + curv(r)))
-  }
-  for (let i = 1; i < 16; i++) {
-    const a = Math.PI / 2 + (Math.PI * i) / 16
-    core.push(new THREE.Vector2(rc + MEM_Y * Math.cos(a), curv(rc) + MEM_Y * Math.sin(a)))
-  }
-  for (let i = 0; i <= 16; i++) {
-    const r = lerp(rc, FADE_R0, i / 16)
-    core.push(new THREE.Vector2(r, -MEM_Y + curv(r)))
-  }
-  const lowerBand: THREE.Vector2[] = []
-  for (let i = 0; i <= 14; i++) {
-    const r = lerp(FADE_R0, R_MAX, i / 14)
-    lowerBand.push(new THREE.Vector2(r, -MEM_Y + curv(r)))
-  }
-  const full = [...upperBand, ...core.slice(1), ...lowerBand.slice(1)]
-  const s0 = upperBand.length - 1
-  const s1 = s0 + core.length - 1
-  return { full, core, upperBand, lowerBand, s0, s1 }
-}
-
-/**
- * Bilayer wall polylines from a mid-line: `ext` faces cytoplasm / pore channel / nucleoplasm,
- * `lum` faces the perinuclear lumen. Ordering `[...ext, ...lum.reverse(), ext[0]]` produces
- * true outward-facing normals on `LatheGeometry` so FrontSide eliminates transparent self-overdraw.
- */
-function envelopeWalls(mid: THREE.Vector2[]) {
-  const lum: THREE.Vector2[] = []
-  const ext: THREE.Vector2[] = []
-  const tan = new THREE.Vector2()
-  for (let i = 0; i < mid.length; i++) {
-    tan.subVectors(mid[Math.min(mid.length - 1, i + 1)], mid[Math.max(0, i - 1)]).normalize()
-    const n = new THREE.Vector2(-tan.y, tan.x) // left normal (into the perinuclear lumen)
-    lum.push(mid[i].clone().addScaledVector(n, BIL))
-    ext.push(mid[i].clone().addScaledVector(n, -BIL))
-  }
-  return { ext, lum, closed: [...ext, ...lum.slice().reverse(), ext[0].clone()] }
-}
-
-/** Clone a flat XY cap geometry with reversed winding and -Z normal for the opposite cutaway plane. */
-function flipCapWinding(src: THREE.BufferGeometry) {
-  const geo = src.clone()
-  const idx = geo.index
-  if (idx) {
-    for (let i = 0; i < idx.count; i += 3) {
-      const b = idx.getX(i + 1)
-      idx.setX(i + 1, idx.getX(i + 2))
-      idx.setX(i + 2, b)
-    }
-    idx.needsUpdate = true
-  }
-  const norm = geo.attributes.normal
-  if (norm) {
-    for (let i = 0; i < norm.count; i++) norm.setXYZ(i, -norm.getX(i), -norm.getY(i), -norm.getZ(i))
-    norm.needsUpdate = true
-  }
-  return geo
-}
-
-/* ---------- phospholipids on the cut faces: one row of molecules per leaflet ---------- */
-const HEAD_R = 0.019
-const TAIL_LEN = 0.026
-const LIPID_SP = 0.05
-/** Lipids run to the visible end of the cross-section, leaving only head-radius terminal clearance. */
-const LIPID_END_R = R_MAX - HEAD_R * 1.5
-const UP = new THREE.Vector3(0, 1, 0)
-
-/**
- * Each membrane in the cut face is drawn as a bilayer: heads line both faces, pairs of fatty tails
- * point inward and meet in the middle. Matrices for both cut planes (rotated about the pore axis).
- * Not rendered at present (the cut faces show as plain membrane); kept for a possible close-up view.
- */
-export function lipidMatrices(mid: THREE.Vector2[], angles: number[]) {
-  const heads: THREE.Matrix4[] = []
-  const tails: THREE.Matrix4[] = []
-  const cum = [0]
-  for (let i = 1; i < mid.length; i++) cum.push(cum[i - 1] + mid[i].distanceTo(mid[i - 1]))
-  const total = cum[cum.length - 1]
-  const rots = angles.map((a) => new THREE.Matrix4().makeRotationY(a))
-  const local = new THREE.Matrix4()
-  const one = new THREE.Vector3(1, 1, 1)
-  const hs = new THREE.Vector3(HEAD_R, HEAD_R * 0.9, HEAD_R)
-  let j = 0
-  for (let s = LIPID_SP / 2; s < total; s += LIPID_SP) {
-    while (j < cum.length - 2 && cum[j + 1] < s) j++
-    const t = (s - cum[j]) / Math.max(1e-6, cum[j + 1] - cum[j])
-    const M = mid[j].clone().lerp(mid[j + 1], t)
-    if (M.x > LIPID_END_R) continue
-    const tan = mid[j + 1].clone().sub(mid[j]).normalize()
-    const nx = -tan.y
-    const ny = tan.x
-    for (const sg of [1, -1]) {
-      const head = new THREE.Vector3(
-        M.x + nx * sg * (BIL - HEAD_R),
-        M.y + ny * sg * (BIL - HEAD_R),
-        0
-      )
-      const inward = new THREE.Vector3(-nx * sg, -ny * sg, 0)
-      const q = new THREE.Quaternion().setFromUnitVectors(UP, inward)
-      const hq = new THREE.Quaternion().setFromUnitVectors(UP, inward.clone().negate())
-      for (const rot of rots) {
-        heads.push(rot.clone().multiply(local.compose(head, hq, hs)))
-        for (const off of [-1, 1]) {
-          const c = head
-            .clone()
-            .addScaledVector(inward, HEAD_R * 0.6 + (TAIL_LEN + 0.011) / 2)
-            .add(new THREE.Vector3(tan.x * off * 0.0075, tan.y * off * 0.0075, 0))
-          tails.push(rot.clone().multiply(local.compose(c, q, one)))
-        }
-      }
-    }
-  }
-  return { heads, tails }
 }
 
 /**
@@ -526,53 +378,18 @@ export function ExportScene() {
       k: THREE.MathUtils.clamp(kFit, 0.8, 1.6),
     }
 
-    const midParts = envelopeMidParts()
-    const walls = envelopeWalls(midParts.full)
-    const nMid = midParts.full.length
-    const nProf = walls.closed.length // 2 * nMid + 1
-    const ENV_SEGS = 96
-    const envelope = new THREE.LatheGeometry(walls.closed, ENV_SEGS, PHI_START, PHI_LEN)
-    envelope.computeVertexNormals()
-    // Geometrically partition the lathe by exact profile segment index j (shared vertex rings at s0 / s1)
-    // into 3 disjoint index sets: opaque core (r <= FADE_R0), plus upper and lower fading outer bands.
-    const envIdx = envelope.index!
-    const coreIx: number[] = []
-    const upperIx: number[] = []
-    const lowerIx: number[] = []
-    const { s0, s1 } = midParts
-    const segsPerCol = nProf - 1 // 2 * nMid
-    for (let i = 0; i < envIdx.count; i += 3) {
-      const a = envIdx.getX(i)
-      const b = envIdx.getX(i + 1)
-      const c = envIdx.getX(i + 2)
-      const quad = Math.floor(i / 6)
-      const j = quad % segsPerCol
-      let list: number[]
-      if (j < s0 || j >= 2 * nMid - 1 - s0) list = upperIx
-      else if (j < s1 || (j >= 2 * nMid - 1 - s1 && j < 2 * nMid - 1 - s0)) list = coreIx
-      else list = lowerIx
-      list.push(a, b, c)
-    }
-    const envLayer = (ix: number[]) => {
-      const geo = new THREE.BufferGeometry()
-      for (const k of Object.keys(envelope.attributes)) geo.setAttribute(k, envelope.attributes[k])
-      geo.setIndex(ix)
-      geo.computeBoundingSphere()
-      return geo
-    }
-    const envCore = envLayer(coreIx)
-    const envUpper = envLayer(upperIx)
-    const envLower = envLayer(lowerIx)
-    // Cutaway end-caps built from the exact shared wall polylines so there is zero seam or kink at FADE_R0.
-    const capSlice = (i0: number, i1: number) =>
-      new THREE.ShapeGeometry(
-        new THREE.Shape([...walls.ext.slice(i0, i1 + 1), ...walls.lum.slice(i0, i1 + 1).reverse()]),
-        1
-      )
-    const capCore = capSlice(s0, s1)
-    const capCoreBack = flipCapWinding(capCore)
-    const capBand = mergeAndDispose([capSlice(0, s0), capSlice(s1, nMid - 1)])
-    const capBandBack = flipCapWinding(capBand)
+    const {
+      envelope,
+      envCore,
+      envUpper,
+      envLower,
+      capCore,
+      capCoreBack,
+      capBand,
+      capBandBack,
+      capAngle0,
+      capAngle1,
+    } = buildExportCutawayGeometry()
 
     // Central transport barrier: loose FG-nucleoporin fibres with both ends physically anchored into
     // the 8 inner spoke faces (r = 0.78, y in [-0.20, +0.12]) so no fibre floats in an inter-spoke gap.
@@ -611,6 +428,8 @@ export function ExportScene() {
       capCoreBack,
       capBand,
       capBandBack,
+      capAngle0,
+      capAngle1,
       fg,
       // 5′ cap: a smooth dome leading the message (flattened where it meets the RNA).
       capDome: capDomeGeometry(),
@@ -860,8 +679,7 @@ export function ExportScene() {
   })
 
   const h = (id: string) => (visible ? hotspotHandlers(id) : {})
-  const capAngle0 = PHI_START - Math.PI / 2
-  const capAngle1 = PHI_START + PHI_LEN - Math.PI / 2
+  const { capAngle0, capAngle1 } = g
 
   return (
     <group visible={visible}>
