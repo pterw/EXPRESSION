@@ -1,0 +1,967 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Architecture review for EXPRESSION</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script type="module">
+      import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs"
+      mermaid.initialize({ startOnLoad: true, theme: "neutral", securityLevel: "loose" })
+    </script>
+    <style>
+      .seam {
+        stroke-dasharray: 5 4;
+      }
+      .leak {
+        stroke: #dc2626;
+      }
+      .deep {
+        background: linear-gradient(135deg, #0f172a, #1e293b);
+        color: #f8fafc;
+      }
+      .diag-box {
+        height: 320px;
+      }
+    </style>
+  </head>
+  <body class="bg-stone-50 text-slate-900 font-sans antialiased">
+    <main class="max-w-6xl mx-auto px-6 py-12 space-y-12">
+      <header class="border-b border-slate-200 pb-6 space-y-4">
+        <div class="flex flex-wrap items-baseline justify-between gap-4">
+          <h1 class="text-3xl font-serif font-semibold tracking-tight text-slate-900">
+            Architecture review for EXPRESSION
+          </h1>
+          <span class="font-mono text-sm text-slate-500">2026-12-16 &middot; main @ a34a8cb</span>
+        </div>
+        <div
+          class="flex flex-wrap items-center gap-6 text-xs uppercase tracking-wider text-slate-600"
+        >
+          <span class="inline-flex items-center gap-2">
+            <span class="inline-block w-4 h-3 border border-slate-500 bg-white rounded-sm"></span>
+            Module
+          </span>
+          <span class="inline-flex items-center gap-2">
+            <span class="inline-block w-5 border-t-2 border-dashed border-slate-500"></span>
+            Seam
+          </span>
+          <span class="inline-flex items-center gap-2">
+            <span class="inline-block w-5 border-t-2 border-red-600"></span>
+            Leakage
+          </span>
+          <span class="inline-flex items-center gap-2">
+            <span class="inline-block w-4 h-3 rounded-sm deep border border-slate-800"></span>
+            Deep module
+          </span>
+        </div>
+      </header>
+
+      <section id="candidates" class="space-y-10">
+        <!-- Candidate 1 -->
+        <article
+          id="cand-biological-surface"
+          class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-5"
+        >
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <h2 class="text-xl font-serif font-semibold text-slate-900">
+              1. Collapse stacked material decorators into <code>biologicalSurface</code>
+            </h2>
+            <div class="flex flex-wrap gap-2 text-xs font-medium">
+              <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">Strong</span>
+              <span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700">in-process</span>
+              <span class="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700"
+                >performance &amp; shaders</span
+              >
+            </div>
+          </div>
+
+          <div
+            class="font-mono text-xs text-slate-600 bg-stone-50 border border-slate-200 rounded-lg p-3 leading-relaxed"
+          >
+            three/surfaceFinish.ts &middot; three/softScatter.ts &middot; three/shaderExtension.ts
+            &middot; three/helpers.ts (roleMat, lumenMaterial) &middot; scenes/cellMaterials.ts
+            &middot; scenes/{Transcription,Processing,Export,Translation}Scene.tsx
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div
+              class="rounded-lg border border-slate-200 bg-stone-50 p-4 diag-box flex flex-col justify-between"
+            >
+              <div class="text-xs uppercase tracking-wider font-semibold text-slate-500">
+                Before &mdash; wide stacked interfaces
+              </div>
+              <div class="flex items-stretch justify-center gap-4 flex-1 py-2">
+                <div class="w-40 flex flex-col gap-1 justify-center text-[11px] font-mono">
+                  <div class="border border-slate-400 bg-white px-2 py-1 rounded text-center">
+                    roleMat / lumenMaterial
+                  </div>
+                  <div class="border border-slate-400 bg-white px-2 py-1 rounded text-center">
+                    finishFor(geometry)
+                  </div>
+                  <div
+                    class="border border-red-400 bg-red-50 px-2 py-1 rounded text-center text-red-800"
+                  >
+                    applyBiologicalPreset
+                  </div>
+                  <div class="border border-slate-400 bg-white px-2 py-1 rounded text-center">
+                    applySurfaceFinish
+                  </div>
+                  <div class="border border-slate-400 bg-white px-2 py-1 rounded text-center">
+                    applySoftScatter
+                  </div>
+                  <div class="border border-slate-400 bg-white px-2 py-1 rounded text-center">
+                    applyFresnelRim
+                  </div>
+                </div>
+                <div class="flex flex-col justify-center gap-2 text-xs text-red-700">
+                  <div class="border-l-2 border-red-500 pl-2">
+                    Every scene stacks 3&ndash;4 calls
+                  </div>
+                  <div class="border-l-2 border-red-500 pl-2">Preset overwrites role props</div>
+                  <div class="border-l-2 border-red-500 pl-2">Relies on xpFinish idempotency</div>
+                  <div class="border-l-2 border-red-500 pl-2">Fresnel lives in softScatter.ts</div>
+                </div>
+              </div>
+              <div class="text-[11px] font-mono text-slate-500">
+                5 shallow entrypoints &middot; repeated uniform wiring
+              </div>
+            </div>
+
+            <div
+              class="rounded-lg border border-slate-200 bg-stone-50 p-4 diag-box flex flex-col justify-between"
+            >
+              <div class="text-xs uppercase tracking-wider font-semibold text-slate-500">
+                After &mdash; deep <code>biologicalSurface</code> module
+              </div>
+              <div class="flex flex-col justify-center gap-2 flex-1 px-4">
+                <div class="border-2 border-slate-800 bg-white rounded-md p-2.5 text-center">
+                  <div class="text-[10px] uppercase tracking-wider text-slate-500">
+                    Small Interface
+                  </div>
+                  <div class="font-mono text-xs font-semibold text-slate-900 mt-0.5">
+                    buildBiologicalMaterial(spec) &middot; updateFresnelRim &middot;
+                    publishScatterKey
+                  </div>
+                </div>
+                <div class="border-t-2 border-dashed border-slate-400 my-0.5"></div>
+                <div class="deep rounded-md p-4 space-y-1.5 text-xs">
+                  <div class="text-[10px] uppercase tracking-wider text-slate-300">
+                    Deep Implementation
+                  </div>
+                  <div class="font-mono text-slate-100">
+                    1. Resolve roleParams / BIOLOGICAL_PRESETS + overrides
+                  </div>
+                  <div class="font-mono text-slate-200">
+                    2. Auto-derive finishFor(geometry) when supplied
+                  </div>
+                  <div class="font-mono text-slate-300">
+                    3. Chain shaderExtension.ts (finish + scatter + Fresnel)
+                  </div>
+                </div>
+              </div>
+              <div class="text-[11px] font-mono text-emerald-700">
+                One declarative spec per material &middot; custom hooks stay internal
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+            <div>
+              <p>
+                <strong class="text-slate-800">Problem:</strong> Surface styling spreads across five
+                shallow decorator interfaces that overwrite role defaults and force every scene to
+                repeat ordering and uniform wiring.
+              </p>
+              <p class="mt-2">
+                <strong class="text-slate-800">Solution:</strong> Merge preset resolution,
+                <code>roleMat</code>, <code>lumenMaterial</code>, finish measurement, soft scatter,
+                and Fresnel rim into <code>biologicalSurface</code> behind
+                <code>buildBiologicalMaterial(spec)</code>.
+              </p>
+            </div>
+            <div>
+              <ul class="list-disc list-inside space-y-1 text-slate-700">
+                <li><strong>Leverage:</strong> single call configures every biological material</li>
+                <li>
+                  <strong>Locality:</strong> uniform, finish, and Fresnel invariants sit together
+                </li>
+                <li><strong>Interface:</strong> overrides apply cleanly after preset resolution</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <!-- Candidate 2 -->
+        <article
+          id="cand-surface-fade"
+          class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-5"
+        >
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <h2 class="text-xl font-serif font-semibold text-slate-900">
+              2. Replace split opacity helpers with a stateful <code>surfaceFade</code> module
+            </h2>
+            <div class="flex flex-wrap gap-2 text-xs font-medium">
+              <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">Strong</span>
+              <span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700">in-process</span>
+              <span class="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700"
+                >performance &amp; correctness</span
+              >
+            </div>
+          </div>
+
+          <div
+            class="font-mono text-xs text-slate-600 bg-stone-50 border border-slate-200 rounded-lg p-3 leading-relaxed"
+          >
+            three/helpers.ts (setFadeOpacity, fadeMaterial, setTransparency) &middot;
+            three/AOComposer.tsx (renderMask) &middot;
+            scenes/{Cell,Transcription,Processing,Translation}Scene.tsx
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div
+              class="rounded-lg border border-slate-200 bg-stone-50 p-4 diag-box flex flex-col justify-between"
+            >
+              <div class="text-xs uppercase tracking-wider font-semibold text-slate-500">
+                Before &mdash; leaked cross-cutting fade invariants
+              </div>
+              <div class="space-y-2 my-auto text-xs">
+                <div
+                  class="h-11 border-l-4 border-slate-500 bg-white rounded px-3 flex items-center justify-between"
+                >
+                  <span class="font-mono">helpers.setFadeOpacity / fadeMaterial</span>
+                  <span class="text-slate-500">opacity, transparent, depthWrite</span>
+                </div>
+                <div
+                  class="h-11 border-l-4 border-red-500 bg-red-50 rounded px-3 flex items-center justify-between"
+                >
+                  <span class="font-mono text-red-900">4 scene useFrame callers</span>
+                  <span class="text-red-700">leak: needsUpdate, side, castShadow, visible</span>
+                </div>
+                <div
+                  class="h-11 border-l-4 border-red-500 bg-red-50 rounded px-3 flex items-center justify-between"
+                >
+                  <span class="font-mono text-red-900">ProcessingScene m.splBody</span>
+                  <span class="text-red-700">clobbers depthWrite: false during fade</span>
+                </div>
+                <div
+                  class="h-11 border-l-4 border-amber-500 bg-amber-50 rounded px-3 flex items-center justify-between"
+                >
+                  <span class="font-mono text-amber-900">Object3D.userData.aoMaskWeight</span>
+                  <span class="text-amber-800">untyped mutation read by AOComposer</span>
+                </div>
+              </div>
+              <div class="text-[11px] font-mono text-slate-500">
+                3 shallow helpers + ad-hoc per-scene patches
+              </div>
+            </div>
+
+            <div
+              class="rounded-lg border border-slate-200 bg-stone-50 p-4 diag-box flex flex-col justify-between"
+            >
+              <div class="text-xs uppercase tracking-wider font-semibold text-slate-500">
+                After &mdash; consolidated <code>surfaceFade</code> seam
+              </div>
+              <div class="space-y-2.5 my-auto text-xs">
+                <div
+                  class="border-2 border-slate-800 bg-white rounded px-3 py-2 flex items-center justify-between"
+                >
+                  <span class="font-mono font-semibold"
+                    >applySurfaceFade(handle, valueOrTarget, dt?)</span
+                  >
+                  <span class="text-[10px] uppercase tracking-wider text-slate-500">Interface</span>
+                </div>
+                <div class="deep rounded p-4 space-y-2">
+                  <div class="text-[10px] uppercase tracking-wider text-slate-300">
+                    Single Deep State Band
+                  </div>
+                  <div class="font-mono text-slate-100">
+                    Pure transition &rarr; opacity, transparent, side, depthWrite
+                  </div>
+                  <div class="font-mono text-slate-200">
+                    Mesh sync &rarr; visible, castShadow, renderOrder
+                  </div>
+                  <div class="font-mono text-slate-300">
+                    Typed AO protection flag &rarr; read by AOComposer
+                  </div>
+                </div>
+                <div
+                  class="border-t-2 border-dashed border-slate-400 pt-1 text-[11px] font-mono text-emerald-700"
+                >
+                  material.needsUpdate fires strictly on blend/side crossings
+                </div>
+              </div>
+              <div class="text-[11px] font-mono text-emerald-700">
+                Pure transition math testable without WebGL
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+            <div>
+              <p>
+                <strong class="text-slate-800">Problem:</strong> Three shallow opacity helpers
+                update subsets of material flags, leaking <code>depthWrite</code>,
+                <code>side</code>, <code>castShadow</code>, and
+                <code>aoMaskWeight</code> synchronization into four scene render loops.
+              </p>
+              <p class="mt-2">
+                <strong class="text-slate-800">Solution:</strong> Introduce
+                <code>surfaceFade</code> (<code>createFadeHandle</code>,
+                <code>applySurfaceFade</code>) to own every blend-transition, visibility, shadow,
+                and AO mask invariant behind one pure transition function and mesh sync adapter.
+              </p>
+            </div>
+            <div>
+              <ul class="list-disc list-inside space-y-1 text-slate-700">
+                <li><strong>Locality:</strong> fade rules live in one module</li>
+                <li>
+                  <strong>Correctness:</strong> honors <code>preserveDepthWrite</code> on
+                  translucent bodies
+                </li>
+                <li><strong>Tests:</strong> exercise all state transitions in Node</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <!-- Candidate 3 -->
+        <article
+          id="cand-translation-frame"
+          class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-5"
+        >
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <h2 class="text-xl font-serif font-semibold text-slate-900">
+              3. Unify translation kinematics and test seam behind
+              <code>evaluateTranslationFrame</code>
+            </h2>
+            <div class="flex flex-wrap gap-2 text-xs font-medium">
+              <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">Strong</span>
+              <span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700">in-process</span>
+              <span class="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700"
+                >procedural generation</span
+              >
+            </div>
+          </div>
+
+          <div
+            class="font-mono text-xs text-slate-600 bg-stone-50 border border-slate-200 rounded-lg p-3 leading-relaxed"
+          >
+            scenes/translationTrnaGeometry.ts (ACC, picPose, trnaSigma, trnaPose,
+            computePeptideFrame) &middot; scenes/TranslationScene.tsx &middot;
+            tests/exportTranslationGeometry.test.mjs
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div
+              class="rounded-lg border border-slate-200 bg-white p-3 diag-box overflow-hidden flex flex-col"
+            >
+              <div class="text-xs uppercase tracking-wider font-semibold text-slate-500 mb-2">
+                Before &mdash; split test vs. scene paths
+              </div>
+              <pre class="mermaid flex-1">
+flowchart LR
+  S[TranslationScene] -->|picPose| TG[translationTrnaGeometry]
+  S -->|trnaPose x2| TG
+  S -->|trnaSigma| TG
+  S -.leak ACC + rig bypass.-> TG
+  T[exportTranslationGeometry.test] -->|computePeptideFrame no rig| TG
+  linkStyle 3 stroke:#dc2626,stroke-width:2px;
+              </pre>
+            </div>
+            <div
+              class="rounded-lg border border-slate-200 bg-white p-3 diag-box overflow-hidden flex flex-col"
+            >
+              <div class="text-xs uppercase tracking-wider font-semibold text-slate-500 mb-2">
+                After &mdash; single seam matching <code>processingModel</code>
+              </div>
+              <pre class="mermaid flex-1">
+flowchart LR
+  S[TranslationScene] -->|evaluateTranslationFrame| Deep[translationTrnaGeometry Deep Module]
+  T[exportTranslationGeometry.test] -->|evaluateTranslationFrame| Deep
+  classDef deep fill:#0f172a,color:#f8fafc,stroke:#1e293b;
+  class Deep deep;
+              </pre>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+            <div>
+              <p>
+                <strong class="text-slate-800">Problem:</strong>
+                <code>computePeptideFrame</code> exposes a <code>rig</code> bypass so
+                <code>TranslationScene.tsx</code> computes <code>trnaPose</code> twice per codon and
+                derives <code>ACC</code> outside, while tests omit <code>rig</code> and exercise a
+                separate fallback loop.
+              </p>
+              <p class="mt-2">
+                <strong class="text-slate-800">Solution:</strong> Replace
+                <code>computePeptideFrame</code> and caller-side pose loops with one
+                <code>evaluateTranslationFrame(p, out)</code> interface, keeping <code>ACC</code>,
+                <code>trnaPose</code>, and scratch vectors private.
+              </p>
+            </div>
+            <div>
+              <ul class="list-disc list-inside space-y-1 text-slate-700">
+                <li><strong>Interface is test surface:</strong> scene and tests run identically</li>
+                <li>
+                  <strong>Performance:</strong> halves per-frame <code>trnaPose</code> evaluations
+                </li>
+                <li>
+                  <strong>Deletion:</strong> removes <code>rig</code> branch and unused export
+                </li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <!-- Candidate 4 -->
+        <article
+          id="cand-shell-and-cleanup"
+          class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-5"
+        >
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <h2 class="text-xl font-serif font-semibold text-slate-900">
+              4. Deepen <code>cutawayShell</code> &amp; <code>buildEnvelope</code>, merge
+              <code>tube</code> into <code>sweep</code>, delete orphaned builders
+            </h2>
+            <div class="flex flex-wrap gap-2 text-xs font-medium">
+              <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">Strong</span>
+              <span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700">in-process</span>
+              <span class="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700"
+                >procedural generation</span
+              >
+            </div>
+          </div>
+
+          <div
+            class="font-mono text-xs text-slate-600 bg-stone-50 border border-slate-200 rounded-lg p-3 leading-relaxed"
+          >
+            scenes/cellBuild.ts &middot; scenes/cellParts.ts (buildEnvelope, poreScaffoldGeometry)
+            &middot; three/helpers.ts (shellGeometry, shellRimGeometry, sweep, tube,
+            cutawayBevelRimGeometry) &middot; scenes/exportGeometry.ts (lipidMatrices)
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div
+              class="rounded-lg border border-slate-200 bg-stone-50 p-4 diag-box flex flex-col justify-between"
+            >
+              <div class="text-xs uppercase tracking-wider font-semibold text-slate-500">
+                Before &mdash; paired shell calls &amp; dead builders
+              </div>
+              <div class="grid grid-cols-2 gap-2 text-[11px] font-mono my-auto">
+                <div class="border border-slate-400 bg-white rounded p-2 space-y-1">
+                  <div class="font-semibold text-slate-800">cellBuild.ts</div>
+                  <div class="text-slate-600">7x shellGeometry + shellRim</div>
+                  <div class="text-red-700 border-t border-red-200 pt-1">
+                    Reads env.dims.aCh &amp; frames &rarr; poreScaffoldGeometry
+                  </div>
+                </div>
+                <div class="border border-slate-400 bg-white rounded p-2 space-y-1">
+                  <div class="font-semibold text-slate-800">helpers.ts &amp; exportGeometry.ts</div>
+                  <div class="text-slate-600">tube() wraps sweep()</div>
+                  <div class="text-red-700 bg-red-50 px-1 rounded">
+                    cutawayBevelRimGeometry (0 scene callers)
+                  </div>
+                  <div class="text-red-700 bg-red-50 px-1 rounded">lipidMatrices (0 callers)</div>
+                </div>
+              </div>
+              <div class="text-[11px] font-mono text-slate-500">
+                143 lines of unused builders + shallow pass-throughs
+              </div>
+            </div>
+
+            <div
+              class="rounded-lg border border-slate-200 bg-stone-50 p-4 diag-box flex flex-col justify-between"
+            >
+              <div class="text-xs uppercase tracking-wider font-semibold text-slate-500">
+                After &mdash; collapsed shells &amp; pruned exports
+              </div>
+              <div class="space-y-2.5 my-auto text-xs font-mono">
+                <div class="deep rounded p-2.5 flex justify-between items-center">
+                  <span>cutawayShell(o, kIn, opts)</span>
+                  <span class="text-slate-300 text-[10px]">outer + inner + rim + whole</span>
+                </div>
+                <div class="deep rounded p-2.5 flex justify-between items-center">
+                  <span>buildEnvelope(...)</span>
+                  <span class="text-slate-300 text-[10px]">owns poreScaffold &amp; matrices</span>
+                </div>
+                <div
+                  class="border border-slate-700 bg-white rounded p-2.5 flex justify-between items-center"
+                >
+                  <span>sweep(curveOrPts, radiusOrFn)</span>
+                  <span class="text-emerald-700 text-[10px]">absorbs tube()</span>
+                </div>
+                <div
+                  class="border border-dashed border-red-300 bg-red-50/60 text-red-800 rounded p-2 text-center"
+                >
+                  Deleted: cutawayBevelRimGeometry &middot; lipidMatrices &middot; ExportScene
+                  re-export
+                </div>
+              </div>
+              <div class="text-[11px] font-mono text-emerald-700">Passes deletion test cleanly</div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+            <div>
+              <p>
+                <strong class="text-slate-800">Problem:</strong>
+                <code>cellBuild.ts</code> coordinates paired shell/rim geometries and reads internal
+                envelope dimensions for pore scaffolds, while <code>helpers.ts</code> and
+                <code>exportGeometry.ts</code> carry zero-caller builders (143 lines) plus a
+                pass-through <code>tube</code> module.
+              </p>
+              <p class="mt-2">
+                <strong class="text-slate-800">Solution:</strong> Introduce
+                <code>cutawayShell</code>, compute pore scaffolds inside <code>buildEnvelope</code>,
+                widen <code>sweep</code> to accept point arrays, and delete orphaned
+                <code>cutawayBevelRimGeometry</code> and <code>lipidMatrices</code>.
+              </p>
+            </div>
+            <div>
+              <ul class="list-disc list-inside space-y-1 text-slate-700">
+                <li><strong>Deletion:</strong> removes 143 dead geometry lines</li>
+                <li><strong>Locality:</strong> hides <code>dims.aCh</code> inside envelope seam</li>
+                <li><strong>Leverage:</strong> eliminates paired <code>kIn</code> mismatch bugs</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <!-- Candidate 5 -->
+        <article
+          id="cand-chapter-timeline"
+          class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-5"
+        >
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <h2 class="text-xl font-serif font-semibold text-slate-900">
+              5. Consolidate chapter indexing and phase math into <code>ChapterCatalog</code> &amp;
+              <code>InstructionalTimeline</code>
+            </h2>
+            <div class="flex flex-wrap gap-2 text-xs font-medium">
+              <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">Strong</span>
+              <span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700">in-process</span>
+              <span class="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700"
+                >features &amp; state</span
+              >
+            </div>
+          </div>
+
+          <div
+            class="font-mono text-xs text-slate-600 bg-stone-50 border border-slate-200 rounded-lg p-3 leading-relaxed"
+          >
+            chapters.ts &middot; store.ts (initViews, FADE_OUT_SECONDS) &middot; message.ts
+            (txPhase, processingPhase, exportTravel, setCellFollow, setExportFinal, guidedShot)
+            &middot; timeline.ts &middot; sceneEvents.ts &middot; ContextPanel.tsx &middot;
+            IllustratedView.tsx
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div
+              class="rounded-lg border border-slate-200 bg-white p-3 diag-box overflow-hidden flex flex-col"
+            >
+              <div class="text-xs uppercase tracking-wider font-semibold text-slate-500 mb-2">
+                Before &mdash; numeric index &amp; timing scatter
+              </div>
+              <pre class="mermaid flex-1">
+flowchart TB
+  C[chapters.ts] --> ST[store.ts]
+  M[message.ts] --> SE[sceneEvents.ts]
+  T[timeline.ts] --> M
+  CP[ContextPanel.tsx] -.index 0, 4, "/ 05", p>=0.97.-> C
+  SE -.duplicates 0.08/0.72.-> M
+  IV[IllustratedView.tsx] -.switch 0..3.-> C
+  linkStyle 3,4,5 stroke:#dc2626,stroke-width:2px;
+              </pre>
+            </div>
+            <div
+              class="rounded-lg border border-slate-200 bg-white p-3 diag-box overflow-hidden flex flex-col"
+            >
+              <div class="text-xs uppercase tracking-wider font-semibold text-slate-500 mb-2">
+                After &mdash; keyed catalog &amp; pure timeline seam
+              </div>
+              <pre class="mermaid flex-1">
+flowchart TB
+  CC[ChapterCatalog: ChapterId] --> IT[InstructionalTimeline]
+  IT --> CAM[cameraCues adapter]
+  CC --> ST[store.ts]
+  IT --> ST
+  CC --> UI[ContextPanel + IllustratedView]
+  IT --> UI
+  classDef deep fill:#0f172a,color:#f8fafc,stroke:#1e293b;
+  class CC,IT deep;
+              </pre>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+            <div>
+              <p>
+                <strong class="text-slate-800">Problem:</strong> Chapter indices (<code>0..4</code>,
+                <code>"/ 05"</code>), duplicated cell travel thresholds
+                (<code>0.08</code>/<code>0.72</code>), terminal hold limits (<code>0.97</code>), and
+                mutable camera globals leak across seven modules.
+              </p>
+              <p class="mt-2">
+                <strong class="text-slate-800">Solution:</strong> Key chapter descriptors by closed
+                <code>ChapterId</code> in <code>ChapterCatalog</code>, unify pure phase plus caption
+                evaluation (with <code>cellPhase</code> and <code>endThreshold</code>) in
+                <code>InstructionalTimeline</code>, and move <code>cellFollow</code>/<code
+                  >exportFinal</code
+                >
+                into a dedicated <code>cameraCues</code> adapter.
+              </p>
+            </div>
+            <div>
+              <ul class="list-disc list-inside space-y-1 text-slate-700">
+                <li><strong>Locality:</strong> phase, caption, hold math together</li>
+                <li><strong>Leverage:</strong> keyed lookup ends index drift</li>
+                <li><strong>Tests:</strong> audit checks real <code>FADE_OUT_SECONDS</code></li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <!-- Candidate 6 -->
+        <article
+          id="cand-capture-store"
+          class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-5"
+        >
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <h2 class="text-xl font-serif font-semibold text-slate-900">
+              6. Invert <code>capture.ts</code> onto an atomic <code>store.applySnapshot</code> seam
+            </h2>
+            <div class="flex flex-wrap gap-2 text-xs font-medium">
+              <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">Strong</span>
+              <span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700"
+                >local-substitutable</span
+              >
+              <span class="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700"
+                >features &amp; testability</span
+              >
+            </div>
+          </div>
+
+          <div
+            class="font-mono text-xs text-slate-600 bg-stone-50 border border-slate-200 rounded-lg p-3 leading-relaxed"
+          >
+            store.ts (CAPTURE_INIT, registerCaptureStore, actions.goTo/scrub) &middot;
+            three/capture.ts (4 bridge slots, waitFrames(2)/(3), setState, getMetrics)
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div
+              class="rounded-lg border border-slate-200 bg-white p-3 diag-box overflow-hidden flex flex-col"
+            >
+              <div class="text-xs uppercase tracking-wider font-semibold text-slate-500 mb-2">
+                Before &mdash; static cycle &amp; blind frame waits
+              </div>
+              <pre class="mermaid flex-1">
+sequenceDiagram
+  participant S as store.ts
+  participant C as capture.ts
+  S->>C: module eval reads CAPTURE_INIT
+  S->>C: registerCaptureStore(5 fns)
+  C->>S: goTo(ch) then waitFrames(2)
+  C->>S: scrub + setView + waitFrames(3)
+              </pre>
+            </div>
+            <div
+              class="rounded-lg border border-slate-200 bg-white p-3 diag-box overflow-hidden flex flex-col"
+            >
+              <div class="text-xs uppercase tracking-wider font-semibold text-slate-500 mb-2">
+                After &mdash; unidirectional <code>CaptureAdapter</code>
+              </div>
+              <pre class="mermaid flex-1">
+sequenceDiagram
+  participant B as App Bootstrap
+  participant S as store.ts (applySnapshot)
+  participant C as capture.ts (CaptureAdapter)
+  B->>S: initStore(readCaptureInit())
+  B->>C: attachCaptureAdapter(store)
+  C->>S: applySnapshot(patch)
+  S-->>C: awaitCameraSettled(token)
+              </pre>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+            <div>
+              <p>
+                <strong class="text-slate-800">Problem:</strong> <code>store.ts</code> imports
+                <code>capture.ts</code> at module evaluation while
+                <code>capture.ts</code> orchestrates ordered <code>actions</code> mutations
+                separated by arbitrary <code>waitFrames(2)</code> and
+                <code>waitFrames(3)</code> delays.
+              </p>
+              <p class="mt-2">
+                <strong class="text-slate-800">Solution:</strong> Expose a single atomic
+                <code>applySnapshot(patch)</code> transition and settled signal on
+                <code>store.ts</code>, removing its static <code>capture.ts</code> import and
+                plugging in <code>capture.ts</code> cleanly at bootstrap.
+              </p>
+            </div>
+            <div>
+              <ul class="list-disc list-inside space-y-1 text-slate-700">
+                <li><strong>No module-eval cycle:</strong> store stands alone</li>
+                <li><strong>Interface:</strong> atomic snapshot removes ordering bugs</li>
+                <li><strong>Reliability:</strong> settled signal replaces frame guessing</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <!-- Candidate 7 -->
+        <article
+          id="cand-stage-pipeline"
+          class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-5"
+        >
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <h2 class="text-xl font-serif font-semibold text-slate-900">
+              7. Coordinate fog, AO pass, and active-chapter frames in
+              <code>StageRenderPipeline</code>
+            </h2>
+            <div class="flex flex-wrap gap-2 text-xs font-medium">
+              <span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800"
+                >Worth exploring</span
+              >
+              <span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700"
+                >in-process + mock</span
+              >
+              <span class="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700"
+                >performance</span
+              >
+            </div>
+          </div>
+
+          <div
+            class="font-mono text-xs text-slate-600 bg-stone-50 border border-slate-200 rounded-lg p-3 leading-relaxed"
+          >
+            StageCanvas.tsx (DprManager, Rig, LocalEnvironment) &middot; SceneDirector.tsx
+            (applyLimits) &middot; three/AOComposer.tsx &middot; three/helpers.ts (useHighlight x23)
+            &middot; three/instanceMatrices.ts
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div
+              class="rounded-lg border border-slate-200 bg-stone-50 p-4 diag-box flex flex-col justify-between"
+            >
+              <div class="text-xs uppercase tracking-wider font-semibold text-slate-500">
+                Before &mdash; split rig ownership &amp; idle work
+              </div>
+              <div class="space-y-2 my-auto text-xs font-mono">
+                <div class="border border-slate-400 bg-white rounded p-2">
+                  Rig &rarr; fog.color, shadow resize, publishScatterKey
+                </div>
+                <div class="border border-red-400 bg-red-50 text-red-900 rounded p-2">
+                  SceneDirector &rarr; mutates scene.fog.near / far directly
+                </div>
+                <div class="border border-red-400 bg-red-50 text-red-900 rounded p-2">
+                  AOComposer &rarr; 3x full scene traversal + gtao.render patch
+                </div>
+                <div class="border border-amber-400 bg-amber-50 text-amber-900 rounded p-2">
+                  23x useHighlight + CellScene run on hidden chapters
+                </div>
+              </div>
+              <div class="text-[11px] font-mono text-slate-500">
+                publishInstanceMatrices also bypassed in 4 scenes
+              </div>
+            </div>
+
+            <div
+              class="rounded-lg border border-slate-200 bg-stone-50 p-4 diag-box flex flex-col justify-between"
+            >
+              <div class="text-xs uppercase tracking-wider font-semibold text-slate-500">
+                After &mdash; scoped stage coordinator
+              </div>
+              <div class="space-y-2.5 my-auto text-xs font-mono">
+                <div class="deep rounded p-3 space-y-1.5">
+                  <div class="text-[10px] uppercase tracking-wider text-slate-300">
+                    StageRenderPipeline
+                  </div>
+                  <div class="text-slate-100">
+                    computeRenderRigState() &rarr; DPR, key, shadow, full fog
+                  </div>
+                  <div class="text-slate-200">
+                    Single active-chapter classification sweep for AO
+                  </div>
+                </div>
+                <div class="border-t-2 border-dashed border-slate-400 my-1"></div>
+                <div class="border border-slate-700 bg-white rounded p-2 text-slate-800">
+                  useChapterFrame + useHighlight(chapterIdx): idle chapters sleep
+                </div>
+                <div class="border border-slate-700 bg-white rounded p-2 text-slate-800">
+                  commitInstancedBatch(mesh, hasColors?) replaces bypasses
+                </div>
+              </div>
+              <div class="text-[11px] font-mono text-emerald-700">
+                Preserves ADR-0001 aoMode=off default
+              </div>
+            </div>
+          </div>
+
+          <div
+            class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+          >
+            <strong>ADR-0001 alignment:</strong> keeps default <code>aoMode="off"</code> and
+            selective shadows while tightening the AO and frame-loop seams when AO or multi-chapter
+            mounts are active.
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+            <div>
+              <p>
+                <strong class="text-slate-800">Problem:</strong> Fog, DPR, AO mask sweeps, and
+                highlight hooks split across four modules, executing three full-scene traversals per
+                AO frame and running 23 highlight callbacks on hidden chapters.
+              </p>
+              <p class="mt-2">
+                <strong class="text-slate-800">Solution:</strong> Centralize rig, fog, and AO
+                orchestration in <code>StageRenderPipeline</code>, gate
+                <code>useHighlight</code> and scene frame hooks by active chapter, and fold instance
+                matrix/color publishing into one helper.
+              </p>
+            </div>
+            <div>
+              <ul class="list-disc list-inside space-y-1 text-slate-700">
+                <li><strong>Locality:</strong> single owner for fog and AO</li>
+                <li><strong>Performance:</strong> zero per-frame work off-chapter</li>
+                <li><strong>Leverage:</strong> pure rig state tested offline</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <!-- Candidate 8 -->
+        <article
+          id="cand-repo-and-test-seams"
+          class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-5"
+        >
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <h2 class="text-xl font-serif font-semibold text-slate-900">
+              8. Consolidate Vite SSR test loading &amp; collapse single-consumer workspace seams
+            </h2>
+            <div class="flex flex-wrap gap-2 text-xs font-medium">
+              <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">Strong</span>
+              <span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700"
+                >local-substitutable / in-process</span
+              >
+              <span class="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700"
+                >repository structure</span
+              >
+            </div>
+          </div>
+
+          <div
+            class="font-mono text-xs text-slate-600 bg-stone-50 border border-slate-200 rounded-lg p-3 leading-relaxed"
+          >
+            packages/ui/ (48+ exports, 0 callers in apps/vite) &middot; packages/config/ &middot;
+            apps/vite/tsconfig.json &middot; apps/vite/tests/*.test.mjs (x8) &middot; package.json
+            &middot; .github/workflows/ci.yml
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div
+              class="rounded-lg border border-slate-200 bg-stone-50 p-4 diag-box flex flex-col justify-between"
+            >
+              <div class="text-xs uppercase tracking-wider font-semibold text-slate-500">
+                Before &mdash; zero-caller packages &amp; 8x test setup
+              </div>
+              <div class="space-y-2 my-auto text-xs font-mono">
+                <div class="border border-red-400 bg-red-50 text-red-900 rounded p-2">
+                  @vibe/ui: 20 deps, 48+ exports &rarr; 0 imports in apps/vite
+                </div>
+                <div class="border border-amber-400 bg-amber-50 text-amber-900 rounded p-2">
+                  @vibe/config: exports bypassed via ../../packages/config/...
+                </div>
+                <div class="border border-slate-400 bg-white rounded p-2">
+                  8 .test.mjs files repeat createServer + ssrLoadModule (6 omit root)
+                </div>
+                <div class="border border-slate-400 bg-white rounded p-2">
+                  smoke.browser.mjs duplicates vite.build + preview lifecycle
+                </div>
+              </div>
+              <div class="text-[11px] font-mono text-slate-500">
+                One domain context stretched across 3 packages
+              </div>
+            </div>
+
+            <div
+              class="rounded-lg border border-slate-200 bg-stone-50 p-4 diag-box flex flex-col justify-between"
+            >
+              <div class="text-xs uppercase tracking-wider font-semibold text-slate-500">
+                After &mdash; crisp test adapter &amp; lean workspace
+              </div>
+              <div class="space-y-2.5 my-auto text-xs font-mono">
+                <div class="deep rounded p-3 space-y-1">
+                  <div class="text-[10px] uppercase tracking-wider text-slate-300">
+                    tests/helpers/expressionModules.mjs
+                  </div>
+                  <div class="text-slate-100">loadExpressionModules(specs, hooks)</div>
+                  <div class="text-slate-300">Owns appRoot resolution, caching, clean teardown</div>
+                </div>
+                <div class="border border-slate-700 bg-white rounded p-2.5 text-slate-800">
+                  Fold 21 TS flags into apps/vite/tsconfig.json; drop unused @vibe/ui hooks
+                </div>
+                <div class="border border-slate-700 bg-white rounded p-2.5 text-slate-800">
+                  Share one verification script + withBuiltPreview(base, fn)
+                </div>
+              </div>
+              <div class="text-[11px] font-mono text-emerald-700">
+                All 8 test files run from any cwd cleanly
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+            <div>
+              <p>
+                <strong class="text-slate-800">Problem:</strong> All eight Node test files repeat
+                Vite SSR loader setup (six omit <code>root</code> and break outside
+                <code>apps/vite</code>), while <code>@vibe/ui</code> exports 48+ symbols with zero
+                app imports.
+              </p>
+              <p class="mt-2">
+                <strong class="text-slate-800">Solution:</strong> Extract one
+                <code>expressionModules.mjs</code> test adapter behind
+                <code>loadExpressionModules</code>, fold compiler options into
+                <code>apps/vite</code>, and prune unused <code>@vibe/ui</code> build/CI hooks.
+              </p>
+            </div>
+            <div>
+              <ul class="list-disc list-inside space-y-1 text-slate-700">
+                <li><strong>Leverage:</strong> one test loader serves 8 suites</li>
+                <li><strong>Deletion:</strong> removes idle workspace pass-throughs</li>
+                <li><strong>Locality:</strong> verification stays aligned with CI</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <section
+        id="top-recommendation"
+        class="rounded-xl deep p-8 space-y-4 shadow-md border border-slate-800"
+      >
+        <div class="text-xs uppercase tracking-wider text-emerald-400 font-semibold">
+          Top Recommendation
+        </div>
+        <h2 class="text-2xl font-serif font-semibold text-white">
+          <a
+            href="#cand-biological-surface"
+            class="underline decoration-emerald-400/70 hover:text-emerald-300"
+          >
+            Start with <code>biologicalSurface</code> (#1) paired with <code>surfaceFade</code> (#2)
+          </a>
+        </h2>
+        <p class="text-slate-200 text-sm leading-relaxed max-w-3xl">
+          Visual quality, shader correctness, and AO compatibility currently pay the highest ongoing
+          coordination tax across every scene module; unifying material construction behind
+          <code>buildBiologicalMaterial(spec)</code> and fade transitions behind
+          <code>surfaceFade</code> gives immediate leverage across all five chapters before adding
+          further visual features.
+        </p>
+      </section>
+    </main>
+  </body>
+</html>
