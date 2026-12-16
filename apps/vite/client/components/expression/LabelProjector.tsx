@@ -6,6 +6,9 @@ import { labelEls, occluders, representative, resolveTarget, worldVisible } from
 import { store } from "./store"
 
 const SIDE = 16
+const PAD_X = 6
+const PAD_TOP = 6
+const PAD_BOTTOM = 2
 
 /** Pure rectangle overlap test used for greedy label collision rejection. */
 export function rectsOverlap(a: number[], b: number[]) {
@@ -162,20 +165,20 @@ export function LabelProjector() {
             const rawX = (v.x * 0.5 + 0.5) * size.width
             const rawY = (-v.y * 0.5 + 0.5) * size.height
             const halfW = widths[i] / 2
-            const minX = SIDE + halfW + 4
-            const maxX = size.width - SIDE - halfW - 4
-            const minY = r.top + heights[i] + 4
-            const maxY = size.height - r.bottom - 4
+            const minX = Math.ceil(SIDE + halfW + PAD_X)
+            const maxX = Math.floor(size.width - SIDE - halfW - PAD_X)
+            const minY = Math.ceil(r.top + heights[i] + PAD_TOP)
+            const maxY = Math.floor(size.height - r.bottom - PAD_BOTTOM)
+            const canClamp = minX <= maxX && minY <= maxY
             // Softly clamp labels that drift just across an edge/chrome band on narrow viewports while rejecting far-off anchors.
-            const x = minX <= maxX ? Math.min(maxX, Math.max(minX, rawX)) : rawX
-            const y = minY <= maxY ? Math.min(maxY, Math.max(minY, rawY)) : rawY
-            const nearFrame =
-              Math.abs(x - rawX) <= 36 && Math.abs(y - rawY) <= 44 && minX <= maxX && minY <= maxY
+            const x = canClamp ? Math.round(Math.min(maxX, Math.max(minX, rawX))) : rawX
+            const y = canClamp ? Math.round(Math.min(maxY, Math.max(minY, rawY))) : rawY
+            const nearFrame = canClamp && Math.abs(x - rawX) <= 36 && Math.abs(y - rawY) <= 44
             const b = boxPool[shown]
-            b[0] = x - halfW - 6
-            b[1] = y - heights[i] - 6
-            b[2] = x + halfW + 6
-            b[3] = y + 2
+            b[0] = x - halfW - PAD_X
+            b[1] = y - heights[i] - PAD_TOP
+            b[2] = x + halfW + PAD_X
+            b[3] = y + PAD_BOTTOM
             const inside =
               nearFrame &&
               b[0] >= SIDE &&

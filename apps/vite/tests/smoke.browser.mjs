@@ -154,7 +154,7 @@ async function waitCanvasReady(page) {
       }
       await new Promise((r) => requestAnimationFrame(r))
     }
-    if (window.__xpCapture) await window.__xpCapture.waitSettled(8)
+    if (window.__xpCapture) await window.__xpCapture.waitSettled(3)
   })
   return true
 }
@@ -196,7 +196,7 @@ async function checkHudAndLabels(browser, baseUrl, baseOrigin, opts) {
         ({ ch, p, view }) => window.__xpCapture.setState({ chapter: ch, progress: p, view }),
         pose
       )
-      await page.evaluate(() => window.__xpCapture.waitSettled(10))
+      await page.evaluate(() => window.__xpCapture.waitSettled(4))
       const res = await page.evaluate(() => {
         const stage = document.querySelector(".xp-stage")
         const topEl = stage?.querySelector('[data-reserve="top"]')
