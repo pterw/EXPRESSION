@@ -304,3 +304,101 @@ test("capDomeGeometry returns fresh tapered dome geometry with independent posit
     )
   }
 })
+
+/**
+ * GIVEN the shared beveled cutaway rim factory (`cutawayBevelRimGeometry`),
+ * WHEN circular and elliptical cutaway rims are generated,
+ * THEN every geometry has finite coordinates, strict manifold closure (every edge shared by
+ *      exactly two oppositely-oriented half-edges), and outward triangle winding (positive volume).
+ */
+test("cutawayBevelRimGeometry produces a closed manifold outward-wound mesh", async (t) => {
+  const { cutawayBevelRimGeometry } = await server.ssrLoadModule(`${scenes}/../three/helpers.ts`)
+  const cases = [
+    { name: "circular pore rim", opts: { outerRadiusX: 1.2, innerRadiusX: 0.85, depth: 0.2 } },
+    {
+      name: "elliptical envelope rim",
+      opts: {
+        outerRadiusX: 2.4,
+        outerRadiusY: 1.6,
+        innerRadiusX: 1.9,
+        innerRadiusY: 1.1,
+        depth: 0.24,
+        bevel: 0.05,
+        radialSegments: 32,
+        bevelSegments: 3,
+      },
+    },
+  ]
+
+  const a = new Vector3()
+  const b = new Vector3()
+  const c = new Vector3()
+  const ab = new Vector3()
+  const ac = new Vector3()
+  const cross = new Vector3()
+
+  for (const tc of cases) {
+    const geo = cutawayBevelRimGeometry(tc.opts)
+    t.after(() => geo.dispose())
+
+    const pos = geo.getAttribute("position")
+    const idx = geo.getIndex()
+    assert.ok(pos && pos.count > 0, `${tc.name} needs vertices`)
+    assert.ok(idx && idx.count > 0 && idx.count % 3 === 0, `${tc.name} needs triangle index`)
+
+    for (let i = 0; i < pos.count; i++) {
+      assert.ok(
+        Number.isFinite(pos.getX(i)) &&
+          Number.isFinite(pos.getY(i)) &&
+          Number.isFinite(pos.getZ(i)),
+        `${tc.name} vertex ${i} non-finite`
+      )
+    }
+
+    const halfEdges = new Map()
+    const undirected = new Map()
+    let signedVolume = 0
+
+    for (let i = 0; i < idx.count; i += 3) {
+      const i0 = idx.getX(i)
+      const i1 = idx.getX(i + 1)
+      const i2 = idx.getX(i + 2)
+      for (const [u, v] of [
+        [i0, i1],
+        [i1, i2],
+        [i2, i0],
+      ]) {
+        const dirKey = `${u}->${v}`
+        halfEdges.set(dirKey, (halfEdges.get(dirKey) ?? 0) + 1)
+        const undKey = u < v ? `${u}-${v}` : `${v}-${u}`
+        undirected.set(undKey, (undirected.get(undKey) ?? 0) + 1)
+      }
+
+      a.fromBufferAttribute(pos, i0)
+      b.fromBufferAttribute(pos, i1)
+      c.fromBufferAttribute(pos, i2)
+      signedVolume += a.dot(cross.crossVectors(b, c)) / 6
+
+      ab.subVectors(b, a)
+      ac.subVectors(c, a)
+      assert.ok(cross.crossVectors(ab, ac).lengthSq() > 1e-12, `${tc.name} degenerate triangle`)
+    }
+
+    for (const [edge, count] of undirected) {
+      assert.equal(count, 2, `${tc.name} edge ${edge} expected 2 adjacent faces, got ${count}`)
+    }
+    for (const [dirKey, count] of halfEdges) {
+      assert.equal(count, 1, `${tc.name} directed half-edge ${dirKey} duplicated (${count})`)
+      const [u, v] = dirKey.split("->")
+      assert.equal(
+        halfEdges.get(`${v}->${u}`),
+        1,
+        `${tc.name} half-edge ${dirKey} missing opposing twin`
+      )
+    }
+    assert.ok(
+      signedVolume > 0,
+      `${tc.name} expected positive outward signed volume, got ${signedVolume}`
+    )
+  }
+})

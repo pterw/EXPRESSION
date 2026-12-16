@@ -107,3 +107,83 @@ export const SCATTER: ScatterProfile = {
   thickness: 0.3,
   tint: new THREE.Color("#FFE9DC"),
 }
+
+export interface FresnelRimProfile {
+  color: THREE.Color | string | number
+  power: number
+  strength: number
+}
+
+interface FresnelUniforms {
+  uXpFresnelColor: { value: THREE.Color }
+  uXpFresnelPower: { value: number }
+  uXpFresnelStrength: { value: number }
+}
+
+const fresnelUniformMap = new WeakMap<THREE.Material, FresnelUniforms>()
+
+const FRESNEL_VERSION = "xpFresnel-v1"
+
+const FRESNEL_DECL = /* glsl */ `
+uniform vec3 uXpFresnelColor;
+uniform float uXpFresnelPower;
+uniform float uXpFresnelStrength;`
+
+const FRESNEL_ADD = /* glsl */ `
+if (uXpFresnelStrength > 0.0) {
+  vec3 xpFrV = normalize(vViewPosition);
+  vec3 xpFrN = normalize(normal);
+  float xpFrTerm = pow(clamp(1.0 - abs(dot(xpFrN, xpFrV)), 0.0, 1.0), uXpFresnelPower);
+  outgoingLight += uXpFresnelColor * (xpFrTerm * uXpFresnelStrength);
+}`
+
+function safeFresnelPower(v: number) {
+  return Number.isFinite(v) && v > 0 ? Math.min(8, Math.max(0.5, v)) : 2.5
+}
+
+function safeFresnelStrength(v: number) {
+  return Number.isFinite(v) && v >= 0 ? Math.min(1, v) : 0
+}
+
+/**
+ * Attaches a view-space grazing Fresnel rim extension via `extendMaterialShader`.
+ * Uniform edits via `updateFresnelRim` mutate existing uniforms without recompiling.
+ */
+export function applyFresnelRim<T extends THREE.MeshPhysicalMaterial>(
+  material: T,
+  profile: FresnelRimProfile
+): T {
+  const uniforms: FresnelUniforms = {
+    uXpFresnelColor: { value: new THREE.Color(profile.color) },
+    uXpFresnelPower: { value: safeFresnelPower(profile.power) },
+    uXpFresnelStrength: { value: safeFresnelStrength(profile.strength) },
+  }
+  fresnelUniformMap.set(material, uniforms)
+  return extendMaterialShader(material, {
+    id: "xpFresnel",
+    key: FRESNEL_VERSION,
+    uniforms: {
+      uXpFresnelColor: uniforms.uXpFresnelColor,
+      uXpFresnelPower: uniforms.uXpFresnelPower,
+      uXpFresnelStrength: uniforms.uXpFresnelStrength,
+    },
+    slots: {
+      fragmentCommon: FRESNEL_DECL,
+      fragmentLight: FRESNEL_ADD,
+    },
+    requireFragment: ["vec3 outgoingLight"],
+  })
+}
+
+/** Updates an attached Fresnel rim extension in-place (zero program recompile or version bump). */
+export function updateFresnelRim(
+  material: THREE.Material,
+  patch: Partial<FresnelRimProfile>
+): boolean {
+  const u = fresnelUniformMap.get(material)
+  if (!u) return false
+  if (patch.color !== undefined) u.uXpFresnelColor.value.set(patch.color)
+  if (patch.power !== undefined) u.uXpFresnelPower.value = safeFresnelPower(patch.power)
+  if (patch.strength !== undefined) u.uXpFresnelStrength.value = safeFresnelStrength(patch.strength)
+  return true
+}

@@ -54,7 +54,11 @@ test("excludedFromGBuffer filters transparent, basic, back-side, clipped, and no
   }
 
   const cases = [
-    { name: "opaque MeshPhysicalMaterial stays in G-buffer", obj: makeMesh(opaqueMat), expected: false },
+    {
+      name: "opaque MeshPhysicalMaterial stays in G-buffer",
+      obj: makeMesh(opaqueMat),
+      expected: false,
+    },
     { name: "transparent material is excluded", obj: makeMesh(transMat), expected: true },
     { name: "BackSide material is excluded", obj: makeMesh(backMat), expected: true },
     { name: "MeshBasicMaterial is excluded", obj: makeMesh(basicMat), expected: true },

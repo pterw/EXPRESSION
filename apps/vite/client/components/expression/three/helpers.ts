@@ -256,6 +256,98 @@ export function shellRimGeometry(o: ShellOptions, kIn: number, rows = 6) {
   return g
 }
 
+export interface CutawayBevelRimOptions {
+  outerRadiusX?: number
+  outerRadiusY?: number
+  innerRadiusX?: number
+  innerRadiusY?: number
+  depth?: number
+  bevel?: number
+  radialSegments?: number
+  bevelSegments?: number
+}
+
+/**
+ * Closed, outward-wound beveled elliptical/circular cutaway rim around the XY plane
+ * for nuclear-pore collars and cutaway rings. Every shared vertex closes both loops seamlessly.
+ */
+export function cutawayBevelRimGeometry(
+  options: CutawayBevelRimOptions = {}
+): THREE.BufferGeometry {
+  const outerX = Math.max(0.05, options.outerRadiusX ?? 1)
+  const outerY = Math.max(0.05, options.outerRadiusY ?? outerX)
+  const innerX = Math.min(outerX - 0.02, Math.max(0.01, options.innerRadiusX ?? outerX * 0.78))
+  const innerY = Math.min(outerY - 0.02, Math.max(0.01, options.innerRadiusY ?? outerY * 0.78))
+  const hz = Math.max(0.01, (options.depth ?? 0.18) * 0.5)
+  const minSpan = Math.min(outerX - innerX, outerY - innerY)
+  const bevel = Math.min(hz * 0.85, minSpan * 0.42, Math.max(0.002, options.bevel ?? 0.035))
+  const segU = Math.max(12, Math.round(options.radialSegments ?? 64))
+  const cornerSegs = Math.max(2, Math.round(options.bevelSegments ?? 4))
+
+  // Build normalized cross-section (t in [0, 1] from inner->outer, z in [-hz, hz]) traversed CCW.
+  const corners: { ct: number; cz: number; a0: number; dt: number; dz: number }[] = [
+    // bottom-inner -> bottom-outer -> top-outer -> top-inner (CCW in (t, z) plane)
+    { ct: bevel, cz: -hz + bevel, a0: Math.PI, dt: bevel, dz: bevel },
+    { ct: 1 - bevel, cz: -hz + bevel, a0: 1.5 * Math.PI, dt: bevel, dz: bevel },
+    { ct: 1 - bevel, cz: hz - bevel, a0: 0, dt: bevel, dz: bevel },
+    { ct: bevel, cz: hz - bevel, a0: 0.5 * Math.PI, dt: bevel, dz: bevel },
+  ]
+  // Normalize bevel along t by minimum radial thickness so curvature stays uniform around ellipses.
+  const bT = Math.min(0.42, bevel / minSpan)
+  corners[0].ct = bT
+  corners[0].dt = bT
+  corners[1].ct = 1 - bT
+  corners[1].dt = bT
+  corners[2].ct = 1 - bT
+  corners[2].dt = bT
+  corners[3].ct = bT
+  corners[3].dt = bT
+
+  const profile: [number, number][] = []
+  for (const c of corners) {
+    for (let s = 0; s <= cornerSegs; s++) {
+      const ang = c.a0 + (Math.PI * 0.5 * s) / cornerSegs
+      profile.push([c.ct + Math.cos(ang) * c.dt, c.cz + Math.sin(ang) * c.dz])
+    }
+  }
+  const segV = profile.length
+  const positions = new Float32Array(segU * segV * 3)
+  let ptr = 0
+  for (let u = 0; u < segU; u++) {
+    const th = (Math.PI * 2 * u) / segU
+    const cos = Math.cos(th)
+    const sin = Math.sin(th)
+    for (let v = 0; v < segV; v++) {
+      const [t, z] = profile[v]
+      const rx = innerX + (outerX - innerX) * t
+      const ry = innerY + (outerY - innerY) * t
+      positions[ptr++] = cos * rx
+      positions[ptr++] = sin * ry
+      positions[ptr++] = z
+    }
+  }
+
+  const index: number[] = []
+  for (let u = 0; u < segU; u++) {
+    const uNext = (u + 1) % segU
+    for (let v = 0; v < segV; v++) {
+      const vNext = (v + 1) % segV
+      const a = u * segV + v
+      const b = uNext * segV + v
+      const c = u * segV + vNext
+      const d = uNext * segV + vNext
+      index.push(a, b, d, a, d, c)
+    }
+  }
+
+  const g = new THREE.BufferGeometry()
+  g.setAttribute("position", new THREE.BufferAttribute(positions, 3))
+  g.setIndex(index)
+  g.computeVertexNormals()
+  g.computeBoundingSphere()
+  return g
+}
+
 /**
  * Closed "pillow" sheet with rounded edges: a mid-surface offset ±thickness·profile along its normal.
  * profile should reach 0 on the parameter boundary so both faces meet in a soft rim.

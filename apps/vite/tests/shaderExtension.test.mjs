@@ -431,3 +431,56 @@ test("cell material factories compile cleanly with distinct cache keys", (t) => 
   const cPeroxi = compilePhysical(peroxi)
   assert.ok(cPeroxi.fragmentShader.includes("xpPF"))
 })
+
+/**
+ * Given real `THREE.MeshPhysicalMaterial` instances styled with `applyBiologicalPreset` and
+ * `applyFresnelRim`,
+ * When stacked extensions compile and `updateFresnelRim` updates uniform values,
+ * Then semantic base colors stay preserved, stacked structural cache keys stay intact, and
+ * uniform-only updates leave `customProgramCacheKey()` and `material.version` unchanged.
+ */
+test("biological presets and Fresnel rim stack structurally and update uniforms without recompile", (t) => {
+  const { mat } = helpers
+  const { BIOLOGICAL_PRESETS, applyBiologicalPreset } = surfaceFinish
+  const { updateFresnelRim } = softScatter
+
+  const classes = ["lipidMembrane", "nucleicAcid", "enzymeGlobular", "activeSite"]
+  assert.notEqual(
+    BIOLOGICAL_PRESETS.lipidMembrane.roughness,
+    BIOLOGICAL_PRESETS.nucleicAcid.roughness
+  )
+
+  const compiledKeys = new Set()
+  for (const cls of classes) {
+    const baseHex = "#5A9B8E"
+    const m = applyBiologicalPreset(mat(baseHex), cls, { name: `preset-${cls}` })
+    t.after(() => m.dispose())
+
+    assert.equal(`#${m.color.getHexString().toUpperCase()}`, baseHex)
+    assert.equal(m.roughness, BIOLOGICAL_PRESETS[cls].roughness)
+
+    const keyBefore = m.customProgramCacheKey()
+    assert.ok(keyBefore.includes("xpFinish-v2"), `${cls} key missing xpFinish-v2`)
+    assert.ok(keyBefore.includes("xpFresnel-v1"), `${cls} key missing xpFresnel-v1`)
+    if (BIOLOGICAL_PRESETS[cls].scatter) {
+      assert.ok(keyBefore.includes("xpScatter-v1"), `${cls} key missing xpScatter-v1`)
+    }
+    compiledKeys.add(keyBefore)
+
+    const compiled = compilePhysical(m)
+    const finIdx = compiled.fragmentShader.indexOf("float xpFinishN =")
+    const frIdx = compiled.fragmentShader.indexOf("float xpFrTerm =")
+    const opqIdx = compiled.fragmentShader.indexOf("#include <opaque_fragment>")
+    assert.ok(finIdx > 0 && frIdx > finIdx && opqIdx > frIdx, `${cls} shader slot order invalid`)
+
+    const versionBefore = m.version
+    assert.equal(updateFresnelRim(m, { color: "#FFFFFF", power: 4, strength: 0.45 }), true)
+    assert.equal(m.customProgramCacheKey(), keyBefore, `${cls} cache key changed on uniform edit`)
+    assert.equal(m.version, versionBefore, `${cls} material.version changed on uniform edit`)
+    assert.equal(compiled.uniforms.uXpFresnelPower.value, 4)
+    assert.equal(compiled.uniforms.uXpFresnelStrength.value, 0.45)
+  }
+
+  // Distinct preset classes with vs without scatter keep distinct structural cache keys
+  assert.equal(compiledKeys.size, 2)
+})
