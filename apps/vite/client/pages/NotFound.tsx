@@ -3,7 +3,7 @@ import { Link } from "react-router"
 
 export default function NotFound() {
   return (
-    <main className="xp-shell items-center justify-center px-ds-md py-ds-xl text-foreground">
+    <main className="flex min-h-dvh items-center justify-center bg-background px-ds-md py-ds-xl text-foreground">
       <div className="flex w-full max-w-md flex-col gap-ds-md rounded-xl border border-border/50 bg-card/60 p-ds-lg shadow-xl">
         <p className="font-caption text-caption tracking-[0.14em] text-primary">
           INTERACTIVE CELL ATLAS
