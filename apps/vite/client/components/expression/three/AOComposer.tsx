@@ -46,7 +46,7 @@ function visitVisible(o: THREE.Object3D, fn: (o: THREE.Object3D) => void) {
 }
 
 /** Meshes the AO normal/depth pass cannot represent truthfully. */
-function excludedFromGBuffer(o: THREE.Object3D) {
+export function excludedFromGBuffer(o: THREE.Object3D) {
   const ud = o.userData as { noAO?: boolean }
   if (ud.noAO) return true
   const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { Canvas, useThree } from "@react-three/fiber"
 import * as THREE from "three"
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js"
@@ -15,7 +15,12 @@ import { createStudioEnvironment } from "./three/studioEnvironment"
 import { publishScatterKey } from "./three/softScatter"
 import { shouldMountAO, useLookSettings, type LightingMode } from "./three/lookSettings"
 import { AOComposer } from "./three/AOComposer"
-import { CAPTURE_INIT, registerCaptureRenderer } from "./three/capture"
+import {
+  CAPTURE_INIT,
+  isShadowProbe,
+  registerCaptureRenderer,
+  subscribeShadowProbe,
+} from "./three/capture"
 
 function CaptureBridge() {
   const gl = useThree((s) => s.gl)
@@ -140,6 +145,7 @@ function LocalEnvironment() {
 /** One shared key / fill / rim / hemisphere rig; values switch per chapter look and lighting mode. */
 function Rig() {
   const chapter = useXState((s) => s.chapter)
+  const viewportDpr = useThree((s) => s.viewport.dpr)
   const look = useLookSettings((s) => s.lighting + (s.legacyBaseline ? ":legacy" : ""))
   const SHAPE = look.startsWith("studio")
     ? SHAPE_STUDIO
@@ -159,6 +165,25 @@ function Rig() {
     if (key.current) {
       key.current.color.set(L.keyColor)
       key.current.intensity = L.keyIntensity * SHAPE.key
+      const halfExtent = chapter === 0 ? 7.5 : 5.5
+      const mapSize = viewportDpr < 1 ? 512 : 1024
+      const shadow = key.current.shadow
+      shadow.camera.left = -halfExtent
+      shadow.camera.right = halfExtent
+      shadow.camera.top = halfExtent
+      shadow.camera.bottom = -halfExtent
+      shadow.camera.near = 1
+      shadow.camera.far = chapter === 0 ? 32 : 26
+      shadow.camera.updateProjectionMatrix()
+      shadow.bias = -0.0005
+      shadow.normalBias = 0.03
+      if (shadow.mapSize.x !== mapSize || shadow.mapSize.y !== mapSize) {
+        shadow.mapSize.set(mapSize, mapSize)
+        if (shadow.map) {
+          shadow.map.dispose()
+          shadow.map = null
+        }
+      }
       // Soft scattering reads the same authored key (no duplicate light).
       const kp = key.current.position
       publishScatterKey(key.current.color, key.current.intensity, [kp.x, kp.y, kp.z])
@@ -181,17 +206,40 @@ function Rig() {
     const fog = scene.fog as THREE.Fog | null
     fog?.color.set(L.fogColor)
     scene.environmentIntensity = L.envIntensity * SHAPE.env
-  }, [chapter, gl, scene, SHAPE])
+  }, [chapter, gl, scene, SHAPE, viewportDpr])
 
   return (
     <>
       <hemisphereLight ref={hemi} args={["#cfe3ea", "#1a2c33", 0.6]} />
       {/* Key: above, front-left. Fill: opposite front, weaker (~2.5:1). Rim: behind. */}
-      <directionalLight ref={key} position={[-6, 9, 8]} intensity={2.8} color="#fff3e2" />
+      <directionalLight
+        ref={key}
+        name="xp-key-light"
+        castShadow
+        position={[-6, 9, 8]}
+        intensity={2.8}
+        color="#fff3e2"
+      />
       <directionalLight ref={fill} position={[8, 1.5, 6]} intensity={0.8} color="#a9cfe0" />
       <directionalLight ref={rim} position={[3, 6, -10]} intensity={0.9} color="#d8ecf5" />
       <ambientLight ref={amb} intensity={0.06} />
     </>
+  )
+}
+
+/** Isolated WP1 shadow-map probe (active only under opt-in ?xp-shadow-probe=1 / capture API). */
+function ShadowProbe() {
+  return (
+    <group name="xp-shadow-probe">
+      <mesh castShadow position={[0, 1.35, 0]}>
+        <sphereGeometry args={[0.85, 36, 24]} />
+        <meshPhysicalMaterial color="#8AA8B8" roughness={0.42} metalness={0.05} />
+      </mesh>
+      <mesh receiveShadow position={[0, -0.4, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[8, 8]} />
+        <meshPhysicalMaterial color="#DDE6EA" roughness={0.9} metalness={0} />
+      </mesh>
+    </group>
   )
 }
 
@@ -209,6 +257,7 @@ export default function StageCanvas({
   // memoized material and vertex-colour attribute is rebuilt from the swapped palette.
   const palette = useLookSettings((s) => s.palette)
   const ao = useLookSettings(shouldMountAO)
+  const shadowProbe = useSyncExternalStore(subscribeShadowProbe, isShadowProbe, isShadowProbe)
   // Lazy-mount each chapter on first visit so initial boot builds only the active scene's geometry.
   const chapter = useXState((s) => s.chapter)
   const [visited, setVisited] = useState<number>(() => 1 << chapter)
@@ -235,6 +284,8 @@ export default function StageCanvas({
         gl.setClearColor(0x000000, 0)
         // Needed for the translation Reveal cut (material clipping planes).
         gl.localClippingEnabled = true
+        gl.shadowMap.enabled = true
+        gl.shadowMap.type = THREE.PCFShadowMap
         const el = gl.domElement
         const lost = (e: Event) => {
           e.preventDefault()
@@ -259,13 +310,14 @@ export default function StageCanvas({
       <DprManager />
       <CaptureBridge />
       <SceneDirector />
-      <group key={palette}>
+      <group key={palette} visible={!shadowProbe}>
         {mounted(0) && <CellScene />}
         {mounted(1) && <TranscriptionScene />}
         {mounted(2) && <ProcessingScene />}
         {mounted(3) && <ExportScene />}
         {mounted(4) && <TranslationScene />}
       </group>
+      {shadowProbe && <ShadowProbe />}
       <LabelProjector />
       {/* Task 06 contact shading: mounted only while About → Contact shading is On (no canvas remount). */}
       {ao && <AOComposer />}
