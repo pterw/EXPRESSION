@@ -414,7 +414,7 @@ Wave 3 (Serial PR #5):   WP5 — Illustrated Fallback Parity & Cross-Exhibit Reg
 
 - [x] Isolate `tunnelRef`, `innerRef`, `depthRef`, and `shellRef` independently at `Ch4 Reveal p=0.48` to prove the rectangular silhouette source, eliminate it cleanly in `scenes/TranslationScene.tsx`, preserve `Overview <-> Reveal` shader invariants, and apply Ch4 shadow exclusions (`depthRef`, `Reveal` `shellRef`, `tunnelRef`, `innerRef`, fading `smallRef`/`trnaRefs`/`factorRef`).
 - [x] Export the pure shared peptide placement helper in `scenes/translationTrnaGeometry.ts` (sole source of residue `position`, `radius`/`scale`, `visible`, and `r + 1 < phase.residues` bond gating), apply its outputs verbatim in `TranslationScene.tsx` `useFrame` (`mesh.scale.setScalar(frame.scale)`), set `PEPTIDE_BEAD_RADIUS = 0.12` and `PEPTIDE_BOND_RADIUS = 0.038`, add `exportTranslationGeometry.test.mjs` probes across `p=0.48, 0.68, 0.78, 0.92` (`CODONS`-derived `Met–Ala–Phe–Glu–Leu`, `UAA` stop, bond cylinder endpoints `<= 1e-4`) with **helper-output** negative controls in Node, and verify/record **scene-call** bypass negative controls (`0.17` hardcoded scale or skipped bond gating in `TranslationScene.tsx`) in the live Ch4 browser/capture check.
-- [ ] Run `pnpm verify` and compare Ch4 `still` captures (`p=0.10, 0.48, 0.92`) plus normal-timing (`reducedMotion: false`) `Overview -> Reveal -> Overview` transitions.
+- [x] Run `pnpm verify` and compare Ch4 `still` captures (`p=0.10, 0.48, 0.92`) plus normal-timing (`reducedMotion: false`) `Overview -> Reveal -> Overview` transitions.
 
 ---
 

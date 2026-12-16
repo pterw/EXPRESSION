@@ -247,16 +247,17 @@ function tunnelBoreMaterial() {
   })
   return extendMaterialShader(m, {
     id: "tlTunnelBore",
-    key: "tunnel-bore-v2",
+    key: "tunnel-bore-v3",
     slots: {
-      vertexCommon: "varying float vTunT;",
+      vertexCommon: "varying float vTunT;\nvarying vec3 vTunN;\nvarying vec3 vTunV;",
       vertexUv: "vTunT = uv.y;",
-      fragmentCommon: "varying float vTunT;",
+      vertexProject: "vTunN = normalize(transformedNormal);\nvTunV = -mvPosition.xyz;",
+      fragmentCommon: "varying float vTunT;\nvarying vec3 vTunN;\nvarying vec3 vTunV;",
       // Fade both axially (top/bottom mouths) AND laterally at grazing cylinder silhouette angles
       // so the concave tunnel channel blends organically into largeInner with zero rectangular edges.
       fragmentAlpha:
         "float tunAx = smoothstep(0.0, 0.28, vTunT) * (1.0 - smoothstep(0.72, 1.0, vTunT));\n" +
-        "float tunSil = smoothstep(0.22, 0.78, abs(dot(normalize(normal), normalize(vViewPosition))));\n" +
+        "float tunSil = smoothstep(0.22, 0.78, abs(dot(normalize(vTunN), normalize(vTunV))));\n" +
         "diffuseColor.a *= tunAx * tunSil;",
     },
   })
