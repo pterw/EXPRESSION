@@ -354,11 +354,11 @@ export function evaluateProcessingFrame(
   place("pr.u2", out.u2Pos, ph.u2 > 0.5 && p < PR.REACTION2 && !sigOn, 0.27)
   place(
     "pr.spliceosome",
-    _S.copy(out.bodyPos).add(_L.set(-0.3, 0.64, 0.05)),
+    _S.copy(out.bodyPos).add(_L.set(-0.24, 0.72, 0.05)),
     ph.body > 0.5 && ph.depart < 0.5 && p >= PR.ACTIVATION,
     0
   )
-  place("pr.intron", out.beads[5], p >= PR.REACTION1 && ph.depart < 0.6, 0.085)
+  place("pr.intron", out.beads[3], p >= PR.REACTION1 && ph.depart < 0.6, 0.085)
   place("pr.cap", out.capPos, p < PR.RECOGNITION || p >= PR.MATURE, 0.16)
   place("pr.tail", out.tPos[Math.max(0, newest)], newest >= 3 && p < PR.RECRUIT, 0.12)
   place("pr.pap", out.papPos, ph.pap > 0.6, 0.26)
