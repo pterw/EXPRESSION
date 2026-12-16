@@ -279,11 +279,12 @@ function buildFlankingChromatin() {
       return { center, quat, pt, tan }
     }
 
-    // Inner nucleosome: sits cleanly below/outside the gene end so entry arcs over its rim without intersecting.
+    // Inner nucleosome: sits cleanly below/outside the gene end; left side dips lower so chromatin clears the top-left HUD.
+    const isLeft = sgn === -1
     const c1 = makeCore(
-      new THREE.Vector3(sgn * 8.55, -0.92, -0.35),
-      new THREE.Vector3(sgn * 0.96, 0.14, -0.24),
-      new THREE.Vector3(0, 0.84, -0.54)
+      new THREE.Vector3(sgn * 8.55, isLeft ? -1.55 : -0.92, isLeft ? -0.45 : -0.35),
+      new THREE.Vector3(sgn * 0.94, isLeft ? -0.18 : 0.14, -0.24),
+      new THREE.Vector3(0, isLeft ? 0.72 : 0.84, isLeft ? -0.68 : -0.54)
     )
     const w1In = c1.pt(0)
     const t1In = c1.tan(0)
@@ -294,7 +295,7 @@ function buildFlankingChromatin() {
     const c2Center = w1Out
       .clone()
       .addScaledVector(t1Out, 2.35)
-      .add(new THREE.Vector3(sgn * 0.55, 0.15, -0.55))
+      .add(new THREE.Vector3(sgn * 0.55, isLeft ? -0.75 : 0.15, -0.55))
     const c2 = makeCore(
       c2Center,
       new THREE.Vector3(sgn * 0.86, 0.35, -0.36),
@@ -815,6 +816,7 @@ export function TranscriptionScene() {
       m.fused.depthWrite = !tr
       fz.renderOrder = tr ? 3 : 1
       fz.userData.aoMaskWeight = tr ? polReveal.u.uClampAlpha.value : 1
+      fz.castShadow = fuse > 0.5 && polReveal.u.uClampAlpha.value > 0.5
     }
     DOMAINS.forEach((d, k) => {
       const el = domainRefs.current[k]
@@ -829,7 +831,10 @@ export function TranscriptionScene() {
       el.visible = a > 0.001 && !(FUSED.includes(k) && fuse >= 0.999)
     })
     const clampEl = domainRefs.current[4]
-    if (clampEl) clampEl.userData.aoMaskWeight = m.clamp.opacity
+    if (clampEl) {
+      clampEl.userData.aoMaskWeight = m.clamp.opacity
+      clampEl.castShadow = m.clamp.opacity > 0.9
+    }
     const openK = tx.open
 
     // DNA: local bubble opens at the enzyme, strands re-pair behind it. Backbones are continuous.
@@ -1046,12 +1051,46 @@ export function TranscriptionScene() {
       <pointLight ref={lightRef} color="#ffc27a" intensity={1.2} distance={3} decay={2} />
 
       <group {...h("tx.dna")}>
-        <instancedMesh ref={beadsA} args={[g.bead, m.strandA, BP]} frustumCulled={false} />
-        <instancedMesh ref={beadsB} args={[g.bead, m.strandB, BP]} frustumCulled={false} />
-        <instancedMesh ref={segA} args={[g.rung, m.strandA, BP - 1]} frustumCulled={false} />
-        <instancedMesh ref={segB} args={[g.rung, m.strandB, BP - 1]} frustumCulled={false} />
-        <instancedMesh ref={rungsA} args={[g.rung, m.rungA, BP]} frustumCulled={false} />
-        <instancedMesh ref={rungsB} args={[g.rung, m.rungB, BP]} frustumCulled={false} />
+        <instancedMesh
+          ref={beadsA}
+          args={[g.bead, m.strandA, BP]}
+          frustumCulled={false}
+          castShadow
+          receiveShadow
+        />
+        <instancedMesh
+          ref={beadsB}
+          args={[g.bead, m.strandB, BP]}
+          frustumCulled={false}
+          castShadow
+          receiveShadow
+        />
+        <instancedMesh
+          ref={segA}
+          args={[g.rung, m.strandA, BP - 1]}
+          frustumCulled={false}
+          castShadow
+          receiveShadow
+        />
+        <instancedMesh
+          ref={segB}
+          args={[g.rung, m.strandB, BP - 1]}
+          frustumCulled={false}
+          castShadow
+          receiveShadow
+        />
+        <instancedMesh
+          ref={rungsA}
+          args={[g.rung, m.rungA, BP]}
+          frustumCulled={false}
+          receiveShadow
+        />
+        <instancedMesh
+          ref={rungsB}
+          args={[g.rung, m.rungB, BP]}
+          frustumCulled={false}
+          receiveShadow
+        />
       </group>
 
       {/* Flanking chromatin: continuous double-stranded DNA winding ~1.65 left-handed turns onto histone octamers */}
@@ -1063,31 +1102,75 @@ export function TranscriptionScene() {
             material={m.histone}
             position={nuc.center}
             quaternion={nuc.quat}
+            castShadow
+            receiveShadow
             raycast={noRaycast}
           />
         ))}
-        <mesh geometry={g.chromA} material={m.strandA} raycast={noRaycast} />
-        <mesh geometry={g.chromB} material={m.strandB} raycast={noRaycast} />
-        <mesh geometry={g.chromRungs} material={m.chromRung} raycast={noRaycast} />
+        <mesh
+          geometry={g.chromA}
+          material={m.strandA}
+          castShadow
+          receiveShadow
+          raycast={noRaycast}
+        />
+        <mesh
+          geometry={g.chromB}
+          material={m.strandB}
+          castShadow
+          receiveShadow
+          raycast={noRaycast}
+        />
+        <mesh geometry={g.chromRungs} material={m.chromRung} receiveShadow raycast={noRaycast} />
       </group>
 
       {/* RNA polymerase II: core with DNA cleft, lower jaw, front clamp, stalk and upper lobe */}
       <group ref={enzRef} position={[EX0, 0.1, 0]} {...h("tx.pol")}>
-        <mesh ref={setDomain(0)} geometry={g.core} material={m.core} position={DOMAINS[0].pos} />
-        <mesh ref={setDomain(1)} geometry={g.jaw} material={m.jaw} position={DOMAINS[1].pos} />
-        <mesh ref={setDomain(2)} geometry={g.stalk} material={m.stalk} position={DOMAINS[2].pos} />
-        <mesh ref={setDomain(3)} geometry={g.knob} material={m.knob} position={DOMAINS[3].pos} />
+        <mesh
+          ref={setDomain(0)}
+          geometry={g.core}
+          material={m.core}
+          position={DOMAINS[0].pos}
+          castShadow
+          receiveShadow
+        />
+        <mesh
+          ref={setDomain(1)}
+          geometry={g.jaw}
+          material={m.jaw}
+          position={DOMAINS[1].pos}
+          castShadow
+          receiveShadow
+        />
+        <mesh
+          ref={setDomain(2)}
+          geometry={g.stalk}
+          material={m.stalk}
+          position={DOMAINS[2].pos}
+          castShadow
+          receiveShadow
+        />
+        <mesh
+          ref={setDomain(3)}
+          geometry={g.knob}
+          material={m.knob}
+          position={DOMAINS[3].pos}
+          castShadow
+          receiveShadow
+        />
         <mesh
           ref={setDomain(4)}
           geometry={g.clamp}
           material={m.clamp}
           position={DOMAINS[4].pos}
+          receiveShadow
           renderOrder={3}
         />
         <mesh
           ref={fusedRef}
           geometry={g.fused}
           material={m.fused}
+          receiveShadow
           renderOrder={1}
           visible={false}
         />
@@ -1095,27 +1178,68 @@ export function TranscriptionScene() {
       </group>
 
       <group {...h("tx.rna")}>
-        <instancedMesh ref={rnaRef} args={[g.bead, m.rna, MAXR]} frustumCulled={false} />
-        <instancedMesh ref={intronRef} args={[g.bead, m.rnaIntron, MAXR]} frustumCulled={false} />
+        <instancedMesh
+          ref={rnaRef}
+          args={[g.bead, m.rna, MAXR]}
+          frustumCulled={false}
+          castShadow
+          receiveShadow
+        />
+        <instancedMesh
+          ref={intronRef}
+          args={[g.bead, m.rnaIntron, MAXR]}
+          frustumCulled={false}
+          castShadow
+          receiveShadow
+        />
         <instancedMesh
           ref={stubRef}
           args={[g.bead, m.downstream, STUB + 1]}
           frustumCulled={false}
+          castShadow
+          receiveShadow
         />
-        <instancedMesh ref={linkRef} args={[g.rung, m.rna, MAXR - 1]} frustumCulled={false} />
+        <instancedMesh
+          ref={linkRef}
+          args={[g.rung, m.rna, MAXR - 1]}
+          frustumCulled={false}
+          castShadow
+          receiveShadow
+        />
         <instancedMesh
           ref={intronLinkRef}
           args={[g.rung, m.rnaIntron, MAXR - 1]}
           frustumCulled={false}
+          castShadow
+          receiveShadow
         />
-        <instancedMesh ref={rnaStubRef} args={[g.rung, m.rnaPairStub, 10]} frustumCulled={false} />
+        <instancedMesh
+          ref={rnaStubRef}
+          args={[g.rung, m.rnaPairStub, 10]}
+          frustumCulled={false}
+          receiveShadow
+        />
       </group>
       <group {...h("tx.cap")}>
         <group ref={capRef} visible={false}>
-          <mesh geometry={g.capDome} material={m.cap} />
+          <mesh geometry={g.capDome} material={m.cap} castShadow receiveShadow />
         </group>
-        <mesh ref={capLinkRef} geometry={g.rung} material={m.cap} visible={false} />
-        <mesh ref={capEnzRef} geometry={g.capEnzyme} material={m.capEnzyme} visible={false} />
+        <mesh
+          ref={capLinkRef}
+          geometry={g.rung}
+          material={m.cap}
+          castShadow
+          receiveShadow
+          visible={false}
+        />
+        <mesh
+          ref={capEnzRef}
+          geometry={g.capEnzyme}
+          material={m.capEnzyme}
+          castShadow
+          receiveShadow
+          visible={false}
+        />
       </group>
       <mesh
         ref={flashRef}

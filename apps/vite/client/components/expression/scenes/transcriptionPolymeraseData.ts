@@ -72,11 +72,16 @@ export const DOMAIN_BLOBS: BlobOptions[] = [
     freq: 2.0,
     seed: 13,
     cavity: 1.7,
-    // Hollow the posterior midline slightly so the front shield clears the open DNA bubble.
+    // Hollow the posterior midline so the front shield clears the open DNA bubble, and gently indent the
+    // upper-front cleft so Overview hints at DNA-RNA engagement without fragmenting solid form.
     shape: (n) => {
       const back = smoothstep(0.05, 0.8, -n.z)
       const cleftHollow = back * (1 - smoothstep(0.2, 0.58, Math.abs(n.y)))
-      return (1 - 0.14 * cleftHollow) * crease(n)
+      const frontCleft =
+        smoothstep(0.15, 0.85, n.z) *
+        smoothstep(-0.65, 0.25, n.x) *
+        (1 - smoothstep(0.18, 0.72, Math.abs(n.y - 0.12)))
+      return (1 - 0.14 * cleftHollow - 0.12 * frontCleft) * crease(n)
     },
   },
 ]
