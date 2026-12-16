@@ -12,7 +12,6 @@ let processingModel
 let exportGeometry
 let trnaGeo
 let helpers
-let message
 let timeline
 
 before(async () => {
@@ -26,7 +25,6 @@ before(async () => {
   exportGeometry = await server.ssrLoadModule(`${expr}/scenes/exportGeometry.ts`)
   trnaGeo = await server.ssrLoadModule(`${expr}/scenes/translationTrnaGeometry.ts`)
   helpers = await server.ssrLoadModule(`${expr}/three/helpers.ts`)
-  message = await server.ssrLoadModule(`${expr}/message.ts`)
   timeline = await server.ssrLoadModule(`${expr}/timeline.ts`)
 })
 
@@ -160,92 +158,102 @@ test("Ch2 processingModel enforces the pose-by-pose visible and absent pr.* anch
 test("Ch2 processingModel gates exonLinks and intronLinks at CUT1, branchBond, CUT2, and ligated", () => {
   const { BRANCH, E1, E2, NI, createProcessingFrameState, evaluateProcessingFrame } =
     processingModel
-  const { PR, processingPhase } = message
-  const eps = 1e-4
 
-  const assertBondState = (p, reuseState) => {
-    const ph = processingPhase(p)
-    const f = evaluateProcessingFrame(p, 0, reuseState)
+  // Explicit biological boundary expectations (cut1 < branchBond < cut2 < ligated < gone)
+  // derived independently of processingPhase().
+  const boundaryCases = [
+    { p: 0.15, cut1: false, branchBond: false, cut2: false, ligated: false, gone: false },
+    { p: 0.3199, cut1: false, branchBond: false, cut2: false, ligated: false, gone: false },
+    { p: 0.32, cut1: true, branchBond: false, cut2: false, ligated: false, gone: false },
+    { p: 0.3201, cut1: true, branchBond: false, cut2: false, ligated: false, gone: false },
+    { p: 0.38, cut1: true, branchBond: false, cut2: false, ligated: false, gone: false },
+    { p: 0.41, cut1: true, branchBond: false, cut2: false, ligated: false, gone: false },
+    { p: 0.43, cut1: true, branchBond: true, cut2: false, ligated: false, gone: false },
+    { p: 0.4499, cut1: true, branchBond: true, cut2: false, ligated: false, gone: false },
+    { p: 0.45, cut1: true, branchBond: true, cut2: true, ligated: false, gone: false },
+    { p: 0.4501, cut1: true, branchBond: true, cut2: true, ligated: false, gone: false },
+    { p: 0.5, cut1: true, branchBond: true, cut2: true, ligated: false, gone: false },
+    { p: 0.53, cut1: true, branchBond: true, cut2: true, ligated: false, gone: false },
+    { p: 0.54, cut1: true, branchBond: true, cut2: true, ligated: true, gone: false },
+    { p: 0.55, cut1: true, branchBond: true, cut2: true, ligated: true, gone: false },
+    { p: 0.68, cut1: true, branchBond: true, cut2: true, ligated: true, gone: true },
+    { p: 0.92, cut1: true, branchBond: true, cut2: true, ligated: true, gone: true },
+  ]
+
+  const assertBondState = (row, reuseState) => {
+    const f = evaluateProcessingFrame(row.p, 0, reuseState)
     const a = f.A
     const b = f.B
     const b0 = f.beads[0]
     const bBr = f.beads[BRANCH]
     const bEnd = f.beads[NI - 1]
 
-    const expectedExonCount = E1 - 1 + (E2 - 1) + (ph.ligated ? 1 : 0)
+    const expectedExonCount = E1 - 1 + (E2 - 1) + (row.ligated ? 1 : 0)
     assert.equal(
       f.exonLinks.length,
       expectedExonCount,
-      `p=${p}: expected ${expectedExonCount} exonLinks, got ${f.exonLinks.length}`
+      `p=${row.p}: expected ${expectedExonCount} exonLinks, got ${f.exonLinks.length}`
     )
     assert.equal(
       hasPair(f.exonLinks, a, b),
-      ph.ligated,
-      `p=${p}: A-B exon ligation link mismatch (expected ${ph.ligated})`
+      row.ligated,
+      `p=${row.p}: A-B exon ligation link mismatch (expected ${row.ligated})`
     )
 
-    if (f.gone) {
-      assert.equal(f.intronLinks.length, 0, `p=${p}: gone intron must emit 0 links`)
+    assert.equal(f.gone, row.gone, `p=${row.p}: gone state mismatch`)
+    if (row.gone) {
+      assert.equal(f.intronLinks.length, 0, `p=${row.p}: gone intron must emit 0 links`)
       return
     }
     const expectedIntronCount =
-      NI - 1 + (!ph.cut1 ? 1 : 0) + (!ph.cut2 ? 1 : 0) + (ph.branchBond ? 1 : 0)
+      NI - 1 + (!row.cut1 ? 1 : 0) + (!row.cut2 ? 1 : 0) + (row.branchBond ? 1 : 0)
     assert.equal(
       f.intronLinks.length,
       expectedIntronCount,
-      `p=${p}: expected ${expectedIntronCount} intronLinks, got ${f.intronLinks.length}`
+      `p=${row.p}: expected ${expectedIntronCount} intronLinks, got ${f.intronLinks.length}`
     )
     assert.equal(
       hasPair(f.intronLinks, a, b0),
-      !ph.cut1,
-      `p=${p}: A-beads[0] link mismatch before/after cut1`
+      !row.cut1,
+      `p=${row.p}: A-beads[0] link mismatch before/after cut1`
     )
     assert.equal(
       hasPair(f.intronLinks, bEnd, b),
-      !ph.cut2,
-      `p=${p}: beads[NI-1]-B link mismatch before/after cut2`
+      !row.cut2,
+      `p=${row.p}: beads[NI-1]-B link mismatch before/after cut2`
     )
     assert.equal(
       hasPair(f.intronLinks, b0, bBr),
-      ph.branchBond,
-      `p=${p}: beads[0]-beads[BRANCH] lariat bond mismatch`
+      row.branchBond,
+      `p=${row.p}: beads[0]-beads[BRANCH] lariat bond mismatch`
     )
   }
 
-  // Forward probes around every boundary
-  const probes = [
-    0.15,
-    PR.CUT1 - eps,
-    PR.CUT1,
-    PR.CUT1 + eps,
-    0.38,
-    0.41, // before branchBond (swing < 0.97)
-    0.43, // at/after branchBond (swing == 1)
-    PR.CUT2 - eps,
-    PR.CUT2,
-    PR.CUT2 + eps,
-    0.5,
-    0.54, // join before ligated threshold
-    0.55, // ligated == true
-    0.68, // intron gone
-    0.92,
-  ]
-  for (const p of probes) assertBondState(p)
+  for (const row of boundaryCases) assertBondState(row)
 
-  // Backward seeks: 0.92 -> 0.50 -> 0.38 -> 0.15 using shared buffer
+  // Verify spliceosome body stays locked to U2 / lariat branch during departure (AWAY applied once).
+  const preDepart = evaluateProcessingFrame(0.55, 0)
+  const baseDist = preDepart.bodyPos.distanceTo(preDepart.u2Pos)
+  const baseDelta = preDepart.u2Pos.clone().sub(preDepart.bodyPos)
+  for (const dp of [0.6, 0.63]) {
+    const f = evaluateProcessingFrame(dp, 0)
+    const delta = f.u2Pos.clone().sub(f.bodyPos)
+    assert.ok(
+      Math.abs(f.bodyPos.distanceTo(f.u2Pos) - baseDist) <= 1e-5,
+      `p=${dp}: bodyPos drifted away from U2 during lariat departure`
+    )
+    assert.ok(
+      delta.distanceTo(baseDelta) <= 1e-5,
+      `p=${dp}: bodyPos offset mismatch from U2 during lariat departure (${delta.toArray().join(",")})`
+    )
+  }
+
+  // Backward seeks: 0.92 -> 0.50 -> 0.38 -> 0.15 and reaction boundaries using shared buffer
   const shared = createProcessingFrameState()
-  for (const p of [
-    0.92,
-    0.5,
-    0.38,
-    0.15,
-    PR.CUT2 + eps,
-    PR.CUT2 - eps,
-    PR.CUT1 + eps,
-    PR.CUT1 - eps,
-  ]) {
+  for (const p of [0.92, 0.5, 0.38, 0.15, 0.4501, 0.4499, 0.3201, 0.3199]) {
+    const row = boundaryCases.find((c) => c.p === p)
     const fresh = evaluateProcessingFrame(p, 0)
-    assertBondState(p, shared)
+    assertBondState(row, shared)
     assert.equal(shared.exonLinks.length, fresh.exonLinks.length)
     assert.equal(shared.intronLinks.length, fresh.intronLinks.length)
     assert.ok(shared.A.distanceTo(fresh.A) <= 1e-6, `p=${p}: backward seek drifted on A`)

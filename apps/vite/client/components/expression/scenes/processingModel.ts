@@ -278,8 +278,10 @@ export function evaluateProcessingFrame(
   out.u2Scale = Math.max(0.001, ph.u2)
   out.u2Opacity = ph.u2 * (1 - 0.85 * ph.depart)
 
-  const bx = THREE.MathUtils.lerp(out.beads[BRANCH].x - 0.05, out.Cc.x, ph.swing)
-  const bz = out.beads[BRANCH].z - 1.04 + 0.06 * ph.swing
+  const branchBaseX = out.beads[BRANCH].x - AWAY.x * ph.depart
+  const branchBaseZ = out.beads[BRANCH].z - AWAY.z * ph.depart
+  const bx = THREE.MathUtils.lerp(branchBaseX - 0.05, out.Cc.x, ph.swing)
+  const bz = branchBaseZ - 1.04 + 0.06 * ph.swing
   out.bodyPos
     .set(bx, out.Cc.y - 0.06 - Rl * 0.4 * (1 - ph.swing), bz)
     .addScaledVector(AWAY, ph.depart)
