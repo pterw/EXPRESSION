@@ -13,7 +13,7 @@ import { actions, store, useXState } from "./store"
 import { SCENE_LOOKS, SHAPE_BASELINE, SHAPE_PREVIOUS, SHAPE_STUDIO } from "./three/visuals"
 import { createStudioEnvironment } from "./three/studioEnvironment"
 import { publishScatterKey } from "./three/softScatter"
-import { effectiveAOMode, useLookSettings, type LightingMode } from "./three/lookSettings"
+import { shouldMountAO, useLookSettings, type LightingMode } from "./three/lookSettings"
 import { AOComposer } from "./three/AOComposer"
 import { CAPTURE_INIT, registerCaptureRenderer } from "./three/capture"
 
@@ -208,7 +208,7 @@ export default function StageCanvas({
   // DEV-ONLY palette comparison: remount the scene subtree (not the camera / director / labels) so every
   // memoized material and vertex-colour attribute is rebuilt from the swapped palette.
   const palette = useLookSettings((s) => s.palette)
-  const ao = useLookSettings((s) => effectiveAOMode(s) !== "off")
+  const ao = useLookSettings(shouldMountAO)
   // Lazy-mount each chapter on first visit so initial boot builds only the active scene's geometry.
   const chapter = useXState((s) => s.chapter)
   const [visited, setVisited] = useState<number>(() => 1 << chapter)

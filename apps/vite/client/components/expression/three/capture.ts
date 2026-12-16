@@ -138,6 +138,11 @@ export interface CaptureStoreBridge {
 let cameraBridge: CaptureCameraBridge | null = null
 let rendererBridge: CaptureRendererBridge | null = null
 let storeBridge: CaptureStoreBridge | null = null
+let aoMounted = false
+
+export function registerAOMounted(mounted: boolean) {
+  aoMounted = mounted
+}
 
 export function registerCaptureCamera(bridge: CaptureCameraBridge | null) {
   cameraBridge = bridge
@@ -266,11 +271,13 @@ function installWindowApi() {
         live3d: st?.live3d ?? null,
         rendering: {
           lighting: look.lighting,
+          legacyBaseline: look.legacyBaseline,
           palette: look.palette,
           finish: look.finish,
           scatter: look.scatter,
           aoMode: look.aoMode,
           aoActive: look.aoActive,
+          aoMounted,
         },
         camera: cameraBridge?.getPose() ?? null,
         canvas: rb

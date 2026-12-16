@@ -1,6 +1,5 @@
 import { useSyncExternalStore } from "react"
 
-export const REVIEW_TOOLS = true
 export const AO_TRANSLATION_CHAPTER = 4
 
 export type LightingMode = "previous" | "studio"
@@ -18,10 +17,11 @@ export interface LookSettings {
   aoSupported: boolean
   aoActive: boolean
   readonly roleMaterials: boolean
+  readonly reviewToolsVisible: boolean
 }
 
 export type LookSettingsPatch = Partial<
-  Omit<LookSettings, "legacyBaseline" | "aoSupported" | "roleMaterials">
+  Omit<LookSettings, "legacyBaseline" | "aoSupported" | "roleMaterials" | "reviewToolsVisible">
 >
 
 export interface LookStore {
@@ -42,11 +42,12 @@ function readInitialSearch(): string {
 function parseAOMode(raw: string | null): AOMode {
   if (raw === "0" || raw === "off") return "off"
   if (raw === "1" || raw === "translation") return "translation"
-  return "global"
+  if (raw === "global") return "global"
+  return "off"
 }
 
 /** Parse query-string look preview and baseline flags into initial LookSettings. */
-export function parseLookSettings(search = ""): LookSettings {
+export function parseLookSettings(search = "", dev = false): LookSettings {
   const q = new URLSearchParams(search)
   const legacyBaseline = q.get("xp-light") === "baseline"
   const env = q.get("xp-env")
@@ -62,6 +63,7 @@ export function parseLookSettings(search = ""): LookSettings {
     aoSupported: true,
     aoActive: false,
     roleMaterials: q.get("xp-mat") !== "baseline",
+    reviewToolsVisible: dev || q.get("xp-review") === "1",
   }
 }
 
@@ -122,6 +124,11 @@ export function effectiveAOMode(state: LookSettings): AOMode {
   return state.aoSupported ? state.aoMode : "off"
 }
 
+/** Report whether the AO post-processing composer should mount for the current look settings. */
+export function shouldMountAO(state: LookSettings): boolean {
+  return effectiveAOMode(state) !== "off"
+}
+
 /** Create an external store holding one immutable LookSettings snapshot. */
 export function createLookStore(initial: LookSettings): LookStore {
   let state = initial
@@ -157,7 +164,8 @@ export function createLookStore(initial: LookSettings): LookStore {
   }
 }
 
-export const lookSettings = createLookStore(parseLookSettings(readInitialSearch()))
+const DEV = Boolean((import.meta as { env?: { DEV?: boolean } }).env?.DEV)
+export const lookSettings = createLookStore(parseLookSettings(readInitialSearch(), DEV))
 
 export function useLookSettings(): LookSettings
 export function useLookSettings<T>(selector: (state: LookSettings) => T): T

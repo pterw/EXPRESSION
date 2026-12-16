@@ -8,7 +8,7 @@ import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js"
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js"
 import { store } from "../store"
 import { effectiveAOMode, isAOEligible, lookSettings } from "./lookSettings"
-import { isCaptureStill } from "./capture"
+import { isCaptureStill, registerAOMounted } from "./capture"
 
 /**
  * Render opaque normals and depth at half resolution. Mask translucent surfaces against
@@ -218,6 +218,7 @@ export function AOComposer() {
   }
 
   useEffect(() => {
+    registerAOMounted(true)
     let b: Bundle | null = null
     try {
       // MSAA ×4 keeps edge quality comparable to the canvas' own antialias (cost noted in the report).
@@ -351,6 +352,7 @@ export function AOComposer() {
       return
     }
     return () => {
+      registerAOMounted(false)
       ref.current = null
       lookSettings.set({ aoActive: false })
       if (b) disposeBundle(b)
