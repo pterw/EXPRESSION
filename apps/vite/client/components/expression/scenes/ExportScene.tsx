@@ -31,8 +31,13 @@ import {
   type Prim,
 } from "../three/implicit"
 import { getPalette } from "../three/visuals"
-import { applySurfaceFinish, finishFor } from "../three/surfaceFinish"
-import { applySoftScatter, SCATTER } from "../three/softScatter"
+import {
+  applyBiologicalPreset,
+  applySurfaceFinish,
+  BIOLOGICAL_PRESETS,
+  finishFor,
+} from "../three/surfaceFinish"
+import { applyFresnelRim, applySoftScatter, SCATTER } from "../three/softScatter"
 import { extendMaterialShader } from "../three/shaderExtension"
 import { isCaptureStill } from "../three/capture"
 import { publishInstanceMatrices } from "../three/instanceMatrices"
@@ -280,7 +285,7 @@ function buildNpcScaffold() {
   }
   const { molecular: C } = getPalette()
   const cOuter = new THREE.Color(C.machineryAlt)
-  const cInner = new THREE.Color("#7B7EA4")
+  const cInner = new THREE.Color("#52567E")
   const cStrand = new THREE.Color(C.machinery)
   const tmp = new THREE.Color()
   return meshImplicit(prims, {
@@ -288,10 +293,10 @@ function buildNpcScaffold() {
     k: 0.095,
     color: (p, out) => {
       const r = Math.hypot(p.x, p.z)
-      // Subtle deeper cavity tint along the inner transport wall, transitioning smoothly into the
-      // slightly deeper filament & nuclear basket tone away from the main ring plane.
-      tmp.copy(cInner).lerp(cOuter, smoothstep(0.76, 1.16, r))
-      const strandW = Math.max(smoothstep(0.52, 0.92, p.y), smoothstep(-0.56, -0.96, p.y))
+      // Deep inner cavity contrast inside the spoke channel transitioning out to brighter cytoplasmic
+      // filaments and nuclear basket struts so spokes, filaments, and basket read as distinct silhouettes.
+      tmp.copy(cInner).lerp(cOuter, smoothstep(0.76, 1.18, r))
+      const strandW = Math.max(smoothstep(0.5, 0.9, p.y), smoothstep(-0.54, -0.94, p.y))
       out.copy(tmp).lerp(cStrand, strandW)
     },
   })
@@ -301,19 +306,18 @@ export function ExportScene() {
   const visible = useXState((s) => s.chapter === IDX)
 
   const g = useMemo(() => {
-    // Long enough on the nuclear side that the whole capped message (body + tail) exists at p = 0.
-    // Entry: the message rises from the nucleoplasm and runs straight up the pore axis from well below
-    // the basket's distal ring (y = -1.9), so it threads through the ring and up between the basket
-    // strands into the channel, instead of cutting in sideways through the basket cage.
+    // Long enough on the nuclear side that the whole capped message (body + tail) exists at p = 0,
+    // while sweeping cleanly through the nucleoplasm (y >= -3.8) so emerging strands clear EventCaption
+    // on desktop and mobile while preserving all pore/basket crossings along the vertical channel.
     const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-8.0, -6.0, 2.9),
-      new THREE.Vector3(-6.1, -5.7, 2.4),
-      new THREE.Vector3(-4.3, -5.25, 1.8),
-      new THREE.Vector3(-2.7, -4.7, 1.2),
-      new THREE.Vector3(-1.3, -4.05, 0.6),
-      new THREE.Vector3(-0.4, -3.45, 0.18),
-      new THREE.Vector3(0, -2.9, 0),
-      new THREE.Vector3(0, -2.3, 0),
+      new THREE.Vector3(-9.5, -3.85, 2.6),
+      new THREE.Vector3(-7.5, -3.68, 2.0),
+      new THREE.Vector3(-5.6, -3.48, 1.45),
+      new THREE.Vector3(-3.8, -3.28, 0.95),
+      new THREE.Vector3(-2.1, -3.12, 0.5),
+      new THREE.Vector3(-0.75, -2.9, 0.16),
+      new THREE.Vector3(0, -2.58, 0),
+      new THREE.Vector3(0, -2.15, 0),
       new THREE.Vector3(0, -1.6, 0),
       new THREE.Vector3(0, -0.85, 0),
       new THREE.Vector3(0, 0, 0),
@@ -445,75 +449,102 @@ export function ExportScene() {
   // (measured from geometry). Cut faces, fibres, FG mesh, RNA, cap and receptors stay clean.
   const m = useMemo(() => {
     const { molecular: C } = getPalette()
+    const memFresnel = BIOLOGICAL_PRESETS.lipidMembrane.fresnel!
+    const enzymeFresnel = BIOLOGICAL_PRESETS.enzymeGlobular.fresnel!
     return {
       // Opaque core of the envelope (r <= FADE_R0, geometrically split — no discard, clean GTAO G-buffer).
       // True outward-facing manifold normals allow FrontSide, eliminating transparent bilayer self-overdraw.
-      membraneCore: applySoftScatter(
-        applySurfaceFinish(
-          roleMat("membrane", C.nucleus, { roughness: 0.55, side: THREE.FrontSide }),
-          finishFor("export: nuclear envelope", g.envelope),
-          {
-            name: "export-envelope-core",
-          }
-        ),
-        SCATTER
-      ),
-      membrane: applySoftScatter(
-        applySurfaceFinish(
-          radialFade(
-            roleMat("membrane", C.nucleus, { roughness: 0.55, side: THREE.FrontSide }),
-            "lathe"
+      membraneCore: applyFresnelRim(
+        applySoftScatter(
+          applySurfaceFinish(
+            roleMat("membrane", C.nucleus, {
+              roughness: 0.44,
+              clearcoat: 0.14,
+              clearcoatRoughness: 0.34,
+              side: THREE.FrontSide,
+            }),
+            finishFor("export: nuclear envelope", g.envelope),
+            { name: "export-envelope-core" }
           ),
-          finishFor("export: nuclear envelope", g.envelope),
-          {
-            name: "export-envelope",
-          }
+          SCATTER
         ),
-        SCATTER
+        memFresnel
       ),
-      // Cut face: a plain deeper membrane tone (core opaque, outer band faded; FrontSide outward into cutaway).
-      cutCore: roleMat("lipid", "#56788A", { roughness: 0.75, side: THREE.FrontSide }),
+      membrane: applyFresnelRim(
+        applySoftScatter(
+          applySurfaceFinish(
+            radialFade(
+              roleMat("membrane", C.nucleus, {
+                roughness: 0.44,
+                clearcoat: 0.14,
+                clearcoatRoughness: 0.34,
+                side: THREE.FrontSide,
+              }),
+              "lathe"
+            ),
+            finishFor("export: nuclear envelope", g.envelope),
+            { name: "export-envelope" }
+          ),
+          SCATTER
+        ),
+        memFresnel
+      ),
+      // Cut face: richer deep-lipid bevelled cross-section contrast (core opaque, outer band faded).
+      cutCore: roleMat("lipid", "#49697B", { roughness: 0.66, side: THREE.FrontSide }),
       cut: radialFade(
-        roleMat("lipid", "#56788A", { roughness: 0.75, side: THREE.FrontSide }),
+        roleMat("lipid", "#49697B", { roughness: 0.66, side: THREE.FrontSide }),
         "cap"
       ),
-      ring: applySoftScatter(
-        applySurfaceFinish(
-          roleMat("protein", "#ffffff", {
-            roughness: 0.6,
-            vertexColors: true,
-            emissive: C.machineryAlt,
-            sheenColor: new THREE.Color(C.machineryAlt),
-          }),
-          finishFor("export: NPC scaffold", g.npcScaffold),
-          { name: "export-pore-ring" }
-        ),
-        SCATTER
+      ring: applyBiologicalPreset(
+        roleMat("protein", "#ffffff", {
+          vertexColors: true,
+          emissive: C.machineryAlt,
+          emissiveIntensity: 0.04,
+          sheenColor: new THREE.Color(C.machineryAlt),
+        }),
+        "enzymeGlobular",
+        { name: "export-pore-ring" }
       ),
-      fg: roleMat("fibre", C.machinery, {
-        roughness: 0.7,
+      fg: roleMat("fibre", "#8CD2E5", {
+        roughness: 0.55,
+        emissive: "#6EC7DF",
+        emissiveIntensity: 0.42,
         transparent: true,
-        opacity: 0.45,
+        opacity: 0.54,
         depthWrite: false,
       }),
-      rna: roleMat("nucleic", C.rna, { roughness: 0.44, emissiveIntensity: 0.06 }),
-      tail: roleMat("nucleic", MESSAGE.colors.tail, { roughness: 0.46, emissiveIntensity: 0.04 }),
+      rna: roleMat("nucleic", C.rna, { roughness: 0.58, emissiveIntensity: 0.06 }),
+      tail: roleMat("nucleic", MESSAGE.colors.tail, { roughness: 0.58, emissiveIntensity: 0.04 }),
       capM: roleMat("nucleic", MESSAGE.colors.cap, { roughness: 0.42 }),
-      adaptor: applySoftScatter(
-        applySurfaceFinish(
-          roleMat("protein", MESSAGE.colors.adaptor, { roughness: 0.6 }),
-          finishFor("export: export adaptor", g.adaptor),
-          { name: "export-adaptor" }
+      adaptor: applyFresnelRim(
+        applySoftScatter(
+          applySurfaceFinish(
+            roleMat("protein", MESSAGE.colors.adaptor, {
+              roughness: 0.38,
+              clearcoat: 0.1,
+              clearcoatRoughness: 0.28,
+            }),
+            finishFor("export: export adaptor", g.adaptor),
+            { name: "export-adaptor" }
+          ),
+          SCATTER
         ),
-        SCATTER
+        enzymeFresnel
       ),
-      carrier: applySoftScatter(
-        applySurfaceFinish(
-          roleMat("protein", C.receptor, { roughness: 0.56 }),
-          finishFor("export: export receptor", g.carrier),
-          { name: "export-receptor" }
+      carrier: applyFresnelRim(
+        applySoftScatter(
+          applySurfaceFinish(
+            roleMat("protein", C.receptor, {
+              roughness: 0.35,
+              clearcoat: 0.12,
+              clearcoatRoughness: 0.26,
+            }),
+            finishFor("export: export receptor", g.carrier),
+            { name: "export-receptor" }
+          ),
+          SCATTER
         ),
-        SCATTER
+        enzymeFresnel
       ),
     }
   }, [g])
@@ -701,11 +732,29 @@ export function ExportScene() {
 
       {/* Nuclear envelope: two bilayers joined in one continuous lip around the pore; cut faces show the cross-section */}
       <group {...h("ex.envelope")}>
-        <mesh geometry={g.envCore} material={m.membraneCore} />
-        <mesh ref={envLowerRef} geometry={g.envLower} material={m.membrane} />
-        <mesh ref={envUpperRef} geometry={g.envUpper} material={m.membrane} renderOrder={1} />
-        <mesh geometry={g.capCore} material={m.cutCore} rotation={[0, capAngle0, 0]} />
-        <mesh geometry={g.capCoreBack} material={m.cutCore} rotation={[0, capAngle1, 0]} />
+        <mesh geometry={g.envCore} material={m.membraneCore} castShadow receiveShadow />
+        <mesh ref={envLowerRef} geometry={g.envLower} material={m.membrane} receiveShadow />
+        <mesh
+          ref={envUpperRef}
+          geometry={g.envUpper}
+          material={m.membrane}
+          receiveShadow
+          renderOrder={1}
+        />
+        <mesh
+          geometry={g.capCore}
+          material={m.cutCore}
+          rotation={[0, capAngle0, 0]}
+          castShadow
+          receiveShadow
+        />
+        <mesh
+          geometry={g.capCoreBack}
+          material={m.cutCore}
+          rotation={[0, capAngle1, 0]}
+          castShadow
+          receiveShadow
+        />
         <mesh geometry={g.capBand} material={m.cut} rotation={[0, capAngle0, 0]} renderOrder={2} />
         <mesh
           geometry={g.capBandBack}
@@ -717,7 +766,7 @@ export function ExportScene() {
 
       {/* Nuclear pore complex: one unified SDF-melded eightfold scaffold, filaments, basket, distal ring + FG mesh */}
       <group {...h("ex.pore")}>
-        <mesh geometry={g.npcScaffold} material={m.ring} />
+        <mesh geometry={g.npcScaffold} material={m.ring} castShadow receiveShadow />
         <mesh geometry={g.fg} material={m.fg} renderOrder={3} />
       </group>
       {/* Side labels sit on the geometry, so they stay truthful from any orbit angle. */}
@@ -725,14 +774,45 @@ export function ExportScene() {
       <object3D ref={anchorRef("ex.cyto")} position={[-1.2, 2.2, 0.6]} />
 
       <group {...h("ex.mrna")}>
-        <instancedMesh ref={rnaRef} args={[g.bead, m.rna, NB - TAIL]} frustumCulled={false} />
-        <instancedMesh ref={tailRef} args={[g.bead, m.tail, TAIL]} frustumCulled={false} />
-        <instancedMesh ref={linkRef} args={[g.link, m.rna, NB - TAIL - 1]} frustumCulled={false} />
-        <instancedMesh ref={tailLinkRef} args={[g.link, m.tail, TAIL]} frustumCulled={false} />
+        <instancedMesh
+          ref={rnaRef}
+          args={[g.bead, m.rna, NB - TAIL]}
+          frustumCulled={false}
+          castShadow
+          receiveShadow
+        />
+        <instancedMesh
+          ref={tailRef}
+          args={[g.bead, m.tail, TAIL]}
+          frustumCulled={false}
+          castShadow
+          receiveShadow
+        />
+        <instancedMesh
+          ref={linkRef}
+          args={[g.link, m.rna, NB - TAIL - 1]}
+          frustumCulled={false}
+          castShadow
+          receiveShadow
+        />
+        <instancedMesh
+          ref={tailLinkRef}
+          args={[g.link, m.tail, TAIL]}
+          frustumCulled={false}
+          castShadow
+          receiveShadow
+        />
         <group ref={capRef}>
-          <mesh geometry={g.capDome} material={m.capM} />
+          <mesh geometry={g.capDome} material={m.capM} castShadow receiveShadow />
         </group>
-        <mesh ref={capLinkRef} geometry={g.link} material={m.capM} visible={false} />
+        <mesh
+          ref={capLinkRef}
+          geometry={g.link}
+          material={m.capM}
+          visible={false}
+          castShadow
+          receiveShadow
+        />
       </group>
       <group {...h("ex.adaptor")}>
         {CARRIERS.map((_, k) => (
@@ -743,6 +823,8 @@ export function ExportScene() {
             }}
             geometry={g.adaptor}
             material={m.adaptor}
+            castShadow
+            receiveShadow
           />
         ))}
       </group>
@@ -755,6 +837,8 @@ export function ExportScene() {
             }}
             geometry={g.carrier}
             material={m.carrier}
+            castShadow
+            receiveShadow
           />
         ))}
       </group>

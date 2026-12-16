@@ -268,11 +268,13 @@ export function buildExportCutawayGeometry(): ExportCutawayBundle {
   const nMid = midParts.full.length
   const nProf = walls.closed.length // 2 * nMid + 1
   const envelope = new THREE.LatheGeometry(walls.closed, ENV_SEGS, PHI_START, PHI_LEN)
-  envelope.computeVertexNormals()
 
   // Geometrically partition the lathe by profile segment index j (shared vertex rings at s0 / s1)
-  // into 3 disjoint index sets: opaque core (r <= FADE_R0), plus upper and lower fading outer bands.
+  // into 3 disjoint index sets: opaque core (r <= FADE_R0), plus upper and lower fading outer bands,
+  // omitting the two R_MAX outer-rim end quads (j = nMid - 1 and j = 2 * nMid - 1, already alpha=0)
+  // so 90-degree rim end-plugs never distort smooth membrane vertex normals at R_MAX.
   const envIdx = envelope.index!
+  const cleanAllIx: number[] = []
   const coreIx: number[] = []
   const upperIx: number[] = []
   const lowerIx: number[] = []
@@ -284,12 +286,16 @@ export function buildExportCutawayGeometry(): ExportCutawayBundle {
     const c = envIdx.getX(i + 2)
     const quad = Math.floor(i / 6)
     const j = quad % segsPerCol
+    if (j === nMid - 1 || j === 2 * nMid - 1) continue
+    cleanAllIx.push(a, b, c)
     let list: number[]
-    if (j < s0 || j >= 2 * nMid - 1 - s0) list = upperIx
+    if (j < s0 || j > 2 * nMid - 1 - s0) list = upperIx
     else if (j < s1 || (j >= 2 * nMid - 1 - s1 && j < 2 * nMid - 1 - s0)) list = coreIx
     else list = lowerIx
     list.push(a, b, c)
   }
+  envelope.setIndex(cleanAllIx)
+  envelope.computeVertexNormals()
   const envLayer = (ix: number[]) => {
     const geo = new THREE.BufferGeometry()
     for (const k of Object.keys(envelope.attributes)) geo.setAttribute(k, envelope.attributes[k])
