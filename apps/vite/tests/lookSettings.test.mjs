@@ -36,10 +36,11 @@ test("parseLookSettings resolves URL flag defaults and precedence", () => {
         palette: "task02",
         finish: "on",
         scatter: true,
-        aoMode: "global",
+        aoMode: "off",
         aoSupported: true,
         aoActive: false,
         roleMaterials: true,
+        reviewToolsVisible: false,
       },
     },
     {
@@ -51,10 +52,11 @@ test("parseLookSettings resolves URL flag defaults and precedence", () => {
         palette: "task02",
         finish: "on",
         scatter: true,
-        aoMode: "global",
+        aoMode: "off",
         aoSupported: true,
         aoActive: false,
         roleMaterials: true,
+        reviewToolsVisible: false,
       },
     },
     {
@@ -66,10 +68,11 @@ test("parseLookSettings resolves URL flag defaults and precedence", () => {
         palette: "task02",
         finish: "on",
         scatter: true,
-        aoMode: "global",
+        aoMode: "off",
         aoSupported: true,
         aoActive: false,
         roleMaterials: true,
+        reviewToolsVisible: false,
       },
     },
     {
@@ -81,10 +84,11 @@ test("parseLookSettings resolves URL flag defaults and precedence", () => {
         palette: "previous",
         finish: "off",
         scatter: false,
-        aoMode: "global",
+        aoMode: "off",
         aoSupported: true,
         aoActive: false,
         roleMaterials: false,
+        reviewToolsVisible: false,
       },
     },
     {
@@ -107,10 +111,41 @@ test("parseLookSettings resolves URL flag defaults and precedence", () => {
       search: "?xp-ao=translation",
       expected: { ...mod.parseLookSettings(""), aoMode: "translation" },
     },
+    {
+      name: "xp-ao=global maps to global",
+      search: "?xp-ao=global",
+      expected: { ...mod.parseLookSettings(""), aoMode: "global" },
+    },
   ]
 
   for (const c of cases) {
     assert.deepEqual(mod.parseLookSettings(c.search), c.expected, c.name)
+  }
+
+  const reviewCases = [
+    { name: "prod default hides review tools", search: "", dev: false, visible: false },
+    { name: "dev default shows review tools", search: "", dev: true, visible: true },
+    {
+      name: "xp-review=0 in dev still keeps review tools visible",
+      search: "?xp-review=0",
+      dev: true,
+      visible: true,
+    },
+    {
+      name: "xp-review=1 shows review tools in prod",
+      search: "?xp-review=1",
+      dev: false,
+      visible: true,
+    },
+    {
+      name: "xp-review=1 shows review tools in dev",
+      search: "?xp-review=1",
+      dev: true,
+      visible: true,
+    },
+  ]
+  for (const c of reviewCases) {
+    assert.equal(mod.parseLookSettings(c.search, c.dev).reviewToolsVisible, c.visible, c.name)
   }
 })
 
@@ -237,6 +272,24 @@ test("isAOEligible and effectiveAOMode match translation chapter and support bou
   const unsupported = { ...supported, aoSupported: false }
   assert.equal(mod.effectiveAOMode(supported), "translation")
   assert.equal(mod.effectiveAOMode(unsupported), "off")
+
+  const mountCases = [
+    { name: "off does not mount AO", state: mod.parseLookSettings(""), expected: false },
+    {
+      name: "unsupported does not mount AO even when global requested",
+      state: { ...mod.parseLookSettings("?xp-ao=global"), aoSupported: false },
+      expected: false,
+    },
+    { name: "global mounts AO", state: mod.parseLookSettings("?xp-ao=global"), expected: true },
+    {
+      name: "translation mounts AO",
+      state: mod.parseLookSettings("?xp-ao=translation"),
+      expected: true,
+    },
+  ]
+  for (const c of mountCases) {
+    assert.equal(mod.shouldMountAO(c.state), c.expected, c.name)
+  }
 })
 
 /**

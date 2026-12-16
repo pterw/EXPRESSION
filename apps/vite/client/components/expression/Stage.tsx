@@ -102,52 +102,95 @@ function StageLabels({ chapter }: { chapter: number }) {
   )
 }
 
-/** Defocused molecular backdrop shared by every chapter, so the stage background stays uniform. */
-function CellBackdrop() {
+/** Scale-aware backdrop: contextual cell filaments for Ch0, quiet lab depth field for nm molecules. */
+function CellBackdrop({ chapter }: { chapter: number }) {
+  if (chapter === 0) {
+    return (
+      <svg
+        className="pointer-events-none absolute inset-0 h-full w-full opacity-35"
+        viewBox="0 0 1600 900"
+        preserveAspectRatio="xMidYMid slice"
+        aria-hidden="true"
+        data-backdrop="cellular"
+      >
+        <defs>
+          <filter id="xp-cell-blur" x="-10%" y="-10%" width="120%" height="120%">
+            <feGaussianBlur stdDeviation="16" />
+          </filter>
+        </defs>
+        <g filter="url(#xp-cell-blur)" fill="none" strokeLinecap="round">
+          <path
+            d="M-80 180 C 220 60, 420 320, 720 200 S 1180 40, 1700 230"
+            stroke="#6F98A6"
+            strokeWidth="14"
+          />
+          <path
+            d="M-60 470 C 260 380, 380 620, 700 540 S 1220 330, 1680 520"
+            stroke="#6F98A6"
+            strokeWidth="12"
+          />
+          <path
+            d="M-100 760 C 200 660, 520 860, 860 760 S 1300 620, 1700 800"
+            stroke="#5E8796"
+            strokeWidth="16"
+          />
+          <path d="M120 -40 C 260 220, 80 520, 300 940" stroke="#7FA3A2" strokeWidth="8" />
+          <path d="M1380 -40 C 1240 260, 1460 560, 1300 940" stroke="#7FA3A2" strokeWidth="8" />
+          <g fill="#7E8AA6" stroke="none">
+            <ellipse cx="300" cy="150" rx="38" ry="28" />
+            <ellipse cx="720" cy="200" rx="34" ry="26" />
+            <ellipse cx="1180" cy="110" rx="40" ry="30" />
+            <ellipse cx="420" cy="520" rx="36" ry="27" />
+            <ellipse cx="1240" cy="400" rx="38" ry="28" />
+            <ellipse cx="600" cy="810" rx="40" ry="30" />
+            <ellipse cx="1320" cy="700" rx="34" ry="26" />
+          </g>
+          <g fill="#8E98B0" stroke="none" opacity="0.6">
+            <circle cx="960" cy="620" r="60" />
+            <circle cx="180" cy="640" r="48" />
+            <circle cx="1500" cy="260" r="54" />
+          </g>
+        </g>
+      </svg>
+    )
+  }
+
+  const compartment = chapter <= 2 ? "nucleus" : chapter === 3 ? "envelope" : "cytoplasm"
+  const glowColor = chapter <= 2 ? "#74A8BE" : chapter === 3 ? "#7BA8B0" : "#6FA0A8"
+  const bokehColor = chapter <= 2 ? "#8EB8CC" : chapter === 3 ? "#8AB5BD" : "#87B6AC"
+
   return (
     <svg
-      className="pointer-events-none absolute inset-0 h-full w-full opacity-35"
+      className="pointer-events-none absolute inset-0 h-full w-full opacity-25"
       viewBox="0 0 1600 900"
       preserveAspectRatio="xMidYMid slice"
       aria-hidden="true"
+      data-backdrop={compartment}
     >
       <defs>
-        <filter id="xp-cell-blur" x="-10%" y="-10%" width="120%" height="120%">
-          <feGaussianBlur stdDeviation="16" />
+        <radialGradient id="xp-mol-depth" cx="46%" cy="46%" r="58%">
+          <stop offset="0%" stopColor={glowColor} stopOpacity="0.22" />
+          <stop offset="65%" stopColor={glowColor} stopOpacity="0.06" />
+          <stop offset="100%" stopColor={glowColor} stopOpacity="0" />
+        </radialGradient>
+        <filter id="xp-mol-bokeh" x="-20%" y="-20%" width="140%" height="140%">
+          <feGaussianBlur stdDeviation="24" />
         </filter>
       </defs>
-      <g filter="url(#xp-cell-blur)" fill="none" strokeLinecap="round">
-        <path
-          d="M-80 180 C 220 60, 420 320, 720 200 S 1180 40, 1700 230"
-          stroke="#6F98A6"
-          strokeWidth="14"
-        />
-        <path
-          d="M-60 470 C 260 380, 380 620, 700 540 S 1220 330, 1680 520"
-          stroke="#6F98A6"
-          strokeWidth="12"
-        />
-        <path
-          d="M-100 760 C 200 660, 520 860, 860 760 S 1300 620, 1700 800"
-          stroke="#5E8796"
-          strokeWidth="16"
-        />
-        <path d="M120 -40 C 260 220, 80 520, 300 940" stroke="#7FA3A2" strokeWidth="8" />
-        <path d="M1380 -40 C 1240 260, 1460 560, 1300 940" stroke="#7FA3A2" strokeWidth="8" />
-        <g fill="#7E8AA6" stroke="none">
-          <ellipse cx="300" cy="150" rx="38" ry="28" />
-          <ellipse cx="720" cy="200" rx="34" ry="26" />
-          <ellipse cx="1180" cy="110" rx="40" ry="30" />
-          <ellipse cx="420" cy="520" rx="36" ry="27" />
-          <ellipse cx="1240" cy="400" rx="38" ry="28" />
-          <ellipse cx="600" cy="810" rx="40" ry="30" />
-          <ellipse cx="1320" cy="700" rx="34" ry="26" />
-        </g>
-        <g fill="#8E98B0" stroke="none" opacity="0.6">
-          <circle cx="960" cy="620" r="60" />
-          <circle cx="180" cy="640" r="48" />
-          <circle cx="1500" cy="260" r="54" />
-        </g>
+      <rect width="1600" height="900" fill="url(#xp-mol-depth)" />
+      <g filter="url(#xp-mol-bokeh)" fill={bokehColor} opacity="0.32">
+        <circle cx="260" cy="180" r="56" />
+        <circle cx="1360" cy="240" r="68" />
+        <circle cx="340" cy="730" r="48" />
+        <circle cx="1290" cy="700" r="52" />
+      </g>
+      <g stroke={glowColor} strokeOpacity="0.09" strokeWidth="1" fill="none">
+        <line x1="0" y1="225" x2="1600" y2="225" />
+        <line x1="0" y1="450" x2="1600" y2="450" />
+        <line x1="0" y1="675" x2="1600" y2="675" />
+        <line x1="400" y1="0" x2="400" y2="900" />
+        <line x1="800" y1="0" x2="800" y2="900" />
+        <line x1="1200" y1="0" x2="1200" y2="900" />
       </g>
     </svg>
   )
@@ -250,7 +293,7 @@ export function Stage() {
         className="xp-optic pointer-events-none absolute inset-0"
         style={{ backgroundImage: stageGradient(look) }}
       />
-      <CellBackdrop />
+      <CellBackdrop chapter={chapter} />
       <div className="xp-vignette pointer-events-none absolute inset-0" />
 
       {live && (

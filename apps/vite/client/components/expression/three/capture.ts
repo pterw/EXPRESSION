@@ -18,6 +18,7 @@ export type V3Tuple = [number, number, number]
 export interface CaptureInit {
   enabled: boolean
   still: boolean
+  shadowProbe?: boolean
   chapter?: number
   progress?: number
   view?: "a" | "b"
@@ -40,6 +41,7 @@ function readCaptureInit(): CaptureInit {
     const q = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null
     if (!q) return { enabled: dev, still: false }
     const still = q.get("xp-still") === "1"
+    const shadowProbe = q.get("xp-shadow-probe") === "1"
     const chRaw = q.get("xp-ch")
     const ch = chRaw !== null && Number.isInteger(Number(chRaw)) ? Number(chRaw) : undefined
     const pRaw = q.get("xp-p")
@@ -57,6 +59,7 @@ function readCaptureInit(): CaptureInit {
     const target = parseV3(q.get("xp-tgt"))
     const hasParam =
       still ||
+      shadowProbe ||
       q.get("xp-capture") === "1" ||
       ch !== undefined ||
       p !== undefined ||
@@ -68,6 +71,7 @@ function readCaptureInit(): CaptureInit {
     return {
       enabled: dev || hasParam,
       still,
+      shadowProbe,
       chapter: ch,
       progress: p,
       view,
@@ -91,10 +95,25 @@ export function setCaptureStill(on: boolean) {
   stillMode = on
   stillListeners.forEach((l) => l())
 }
-export function subscribeCaptureStill(listener: () => void): () => void {
+export const subscribeCaptureStill = (listener: () => void): (() => void) => {
   stillListeners.add(listener)
   return () => {
     stillListeners.delete(listener)
+  }
+}
+
+let shadowProbeMode = Boolean(CAPTURE_INIT.shadowProbe)
+const shadowProbeListeners = new Set<() => void>()
+export const isShadowProbe = (): boolean => shadowProbeMode
+export function setShadowProbe(on: boolean) {
+  if (on === shadowProbeMode) return
+  shadowProbeMode = on
+  shadowProbeListeners.forEach((l) => l())
+}
+export function subscribeShadowProbe(listener: () => void): () => void {
+  shadowProbeListeners.add(listener)
+  return () => {
+    shadowProbeListeners.delete(listener)
   }
 }
 
@@ -138,6 +157,11 @@ export interface CaptureStoreBridge {
 let cameraBridge: CaptureCameraBridge | null = null
 let rendererBridge: CaptureRendererBridge | null = null
 let storeBridge: CaptureStoreBridge | null = null
+let aoMounted = false
+
+export function registerAOMounted(mounted: boolean) {
+  aoMounted = mounted
+}
 
 export function registerCaptureCamera(bridge: CaptureCameraBridge | null) {
   cameraBridge = bridge
@@ -162,6 +186,7 @@ export interface CaptureRequest {
   labels?: boolean
   cytoskeleton?: boolean
   still?: boolean
+  shadowProbe?: boolean
   ao?: AOMode
   lighting?: LightingMode
   palette?: PaletteMode
@@ -221,6 +246,7 @@ function installWindowApi() {
   const api: ExpressionCaptureApi = {
     async setState(req) {
       if (req.still !== undefined) setCaptureStill(req.still)
+      if (req.shadowProbe !== undefined) setShadowProbe(req.shadowProbe)
       const patch: LookSettingsPatch = {}
       if (req.lighting !== undefined) patch.lighting = req.lighting
       if (req.palette !== undefined) patch.palette = req.palette
@@ -258,6 +284,7 @@ function installWindowApi() {
       const glInfo = await sampleRenderStats()
       return {
         still: stillMode,
+        shadowProbe: shadowProbeMode,
         chapter: st?.chapter ?? null,
         progress: sb?.getProgress() ?? null,
         view: st ? st.views[st.chapter] : null,
@@ -266,13 +293,24 @@ function installWindowApi() {
         live3d: st?.live3d ?? null,
         rendering: {
           lighting: look.lighting,
+          legacyBaseline: look.legacyBaseline,
           palette: look.palette,
           finish: look.finish,
           scatter: look.scatter,
           aoMode: look.aoMode,
           aoActive: look.aoActive,
+          aoMounted,
         },
         camera: cameraBridge?.getPose() ?? null,
+        shadows: rb
+          ? {
+              enabled: rb.gl.shadowMap.enabled,
+              type: rb.gl.shadowMap.type,
+              keyCastShadow:
+                (rb.scene.getObjectByName("xp-key-light") as THREE.DirectionalLight | undefined)
+                  ?.castShadow ?? false,
+            }
+          : null,
         canvas: rb
           ? {
               dpr: rb.gl.getPixelRatio(),

@@ -296,15 +296,15 @@ export const STUDIO_ENV = {
   radius: 14,
   enclosureColor: "#8FA3AC",
   /** Linear multipliers of the enclosure colour overhead / underfoot. */
-  enclosureTop: 0.3,
-  enclosureBottom: 0.21,
+  enclosureTop: 0.26,
+  enclosureBottom: 0.17,
   panels: [
     {
       name: "key",
       position: [-6, 8, 7] as [number, number, number],
       size: [9, 6] as [number, number],
-      color: "#FFF1E1",
-      radiance: 5.0,
+      color: "#FFF6E8",
+      radiance: 5.6,
     },
     {
       name: "fill",
@@ -317,8 +317,8 @@ export const STUDIO_ENV = {
       name: "rim",
       position: [3, 6, -9] as [number, number, number],
       size: [9, 5] as [number, number],
-      color: "#D5ECEB",
-      radiance: 1.75,
+      color: "#6DB3D8",
+      radiance: 2.2,
     },
     {
       name: "backFill",

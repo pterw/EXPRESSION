@@ -36,7 +36,7 @@ export function bakeRelief(geometry: BufferGeometry) {
   }
   for (let i = 0; i < position.count; i++) {
     if (!weights[i]) continue
-    const shade = Math.max(0.62, Math.min(1.06, 1 - (1.6 * slopes[i]) / weights[i]))
+    const shade = Math.max(0.6, Math.min(1.08, 1 - (1.95 * slopes[i]) / weights[i]))
     color.setXYZ(i, color.getX(i) * shade, color.getY(i) * shade, color.getZ(i) * shade)
   }
 }

@@ -8,7 +8,7 @@ import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js"
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js"
 import { store } from "../store"
 import { effectiveAOMode, isAOEligible, lookSettings } from "./lookSettings"
-import { isCaptureStill } from "./capture"
+import { isCaptureStill, registerAOMounted } from "./capture"
 
 /**
  * Render opaque normals and depth at half resolution. Mask translucent surfaces against
@@ -46,7 +46,7 @@ function visitVisible(o: THREE.Object3D, fn: (o: THREE.Object3D) => void) {
 }
 
 /** Meshes the AO normal/depth pass cannot represent truthfully. */
-function excludedFromGBuffer(o: THREE.Object3D) {
+export function excludedFromGBuffer(o: THREE.Object3D) {
   const ud = o.userData as { noAO?: boolean }
   if (ud.noAO) return true
   const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined
@@ -344,13 +344,16 @@ export function AOComposer() {
       b = { composer, gtao, output, maskRT, maskMat, blendPass }
       applySize(b)
       ref.current = b
+      registerAOMounted(true)
     } catch (e) {
+      registerAOMounted(false)
       if (b) disposeBundle(b)
       console.warn("[EXPRESSION] contact shading unavailable:", e)
       lookSettings.markAOUnsupported("setup failed")
       return
     }
     return () => {
+      registerAOMounted(false)
       ref.current = null
       lookSettings.set({ aoActive: false })
       if (b) disposeBundle(b)
@@ -391,6 +394,7 @@ export function AOComposer() {
     } catch (e) {
       console.warn("[EXPRESSION] contact shading failed; restoring ordinary renderer:", e)
       ref.current = null
+      registerAOMounted(false)
       gl.setRenderTarget(null)
       gl.render(scene, camera)
       lookSettings.markAOUnsupported("render failed")

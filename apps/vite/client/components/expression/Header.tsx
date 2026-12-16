@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react"
 import { Info, X } from "lucide-react"
 import { useXState } from "./store"
-import { isAOEligible, lookSettings, REVIEW_TOOLS, useLookSettings } from "./three/lookSettings"
+import { isAOEligible, lookSettings, useLookSettings } from "./three/lookSettings"
 
 export function Header() {
   const [open, setOpen] = useState(false)
-  const { lighting, palette, finish, scatter, aoMode, aoSupported, aoActive } = useLookSettings()
+  const { lighting, palette, finish, scatter, aoMode, aoSupported, aoActive, reviewToolsVisible } =
+    useLookSettings()
   const aoEligible = useXState((s) => isAOEligible(s.chapter, s.views[s.chapter]))
 
   useEffect(() => {
@@ -76,38 +77,38 @@ export function Header() {
               fragment, not a real gene.
             </p>
             {/* Review controls: stacked full-width on narrow screens, one row from sm up. */}
-            <div className="flex min-w-0 flex-col gap-y-ds-xs sm:flex-row sm:flex-wrap sm:items-stretch sm:gap-x-ds-lg">
-              <div
-                role="group"
-                aria-labelledby="xp-lighting-label"
-                className="flex min-w-0 flex-wrap items-center justify-between gap-ds-sm border-t border-border pt-ds-sm"
-              >
-                <span
-                  id="xp-lighting-label"
-                  className="font-caption text-caption text-muted-foreground"
+            {reviewToolsVisible && (
+              <div className="flex min-w-0 flex-col gap-y-ds-xs sm:flex-row sm:flex-wrap sm:items-stretch sm:gap-x-ds-lg">
+                <div
+                  role="group"
+                  aria-labelledby="xp-lighting-label"
+                  className="flex min-w-0 flex-wrap items-center justify-between gap-ds-sm border-t border-border pt-ds-sm"
                 >
-                  Lighting (preview)
-                </span>
-                <div className="flex gap-ds-xs">
-                  <button
-                    type="button"
-                    aria-pressed={lighting === "previous"}
-                    onClick={() => lookSettings.set({ lighting: "previous" })}
-                    className="ds-button ds-button-secondary min-h-10 px-ds-sm aria-pressed:border-primary aria-pressed:text-primary"
+                  <span
+                    id="xp-lighting-label"
+                    className="font-caption text-caption text-muted-foreground"
                   >
-                    Previous
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={lighting === "studio"}
-                    onClick={() => lookSettings.set({ lighting: "studio" })}
-                    className="ds-button ds-button-secondary min-h-10 px-ds-sm aria-pressed:border-primary aria-pressed:text-primary"
-                  >
-                    Studio
-                  </button>
+                    Lighting (preview)
+                  </span>
+                  <div className="flex gap-ds-xs">
+                    <button
+                      type="button"
+                      aria-pressed={lighting === "previous"}
+                      onClick={() => lookSettings.set({ lighting: "previous" })}
+                      className="ds-button ds-button-secondary min-h-10 px-ds-sm aria-pressed:border-primary aria-pressed:text-primary"
+                    >
+                      Previous
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={lighting === "studio"}
+                      onClick={() => lookSettings.set({ lighting: "studio" })}
+                      className="ds-button ds-button-secondary min-h-10 px-ds-sm aria-pressed:border-primary aria-pressed:text-primary"
+                    >
+                      Studio
+                    </button>
+                  </div>
                 </div>
-              </div>
-              {REVIEW_TOOLS && (
                 <div
                   role="group"
                   aria-labelledby="xp-palette-label"
@@ -138,8 +139,6 @@ export function Header() {
                     </button>
                   </div>
                 </div>
-              )}
-              {REVIEW_TOOLS && (
                 <div
                   role="group"
                   aria-labelledby="xp-finish-label"
@@ -179,8 +178,6 @@ export function Header() {
                     </button>
                   </div>
                 </div>
-              )}
-              {REVIEW_TOOLS && (
                 <div
                   role="group"
                   aria-labelledby="xp-scatter-label"
@@ -211,8 +208,6 @@ export function Header() {
                     </button>
                   </div>
                 </div>
-              )}
-              {REVIEW_TOOLS && (
                 <div
                   role="group"
                   aria-labelledby="xp-ao-label"
@@ -271,8 +266,8 @@ export function Header() {
                     </button>
                   </div>
                 </div>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         )}
       </div>

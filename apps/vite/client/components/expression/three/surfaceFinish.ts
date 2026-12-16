@@ -12,6 +12,13 @@
 import * as THREE from "three"
 import { lookSettings, type SurfaceFinishLevel } from "./lookSettings"
 import { extendMaterialShader } from "./shaderExtension"
+import {
+  applyFresnelRim,
+  applySoftScatter,
+  SCATTER,
+  type FresnelRimProfile,
+  type ScatterProfile,
+} from "./softScatter"
 
 export type SurfaceProfile = {
   /** Broad-octave frequency in cycles per local unit (fine octave = 3×). */
@@ -258,4 +265,77 @@ export function finishFor(
     }, 0)
   }
   return p
+}
+
+export type BiologicalMaterialClass =
+  | "lipidMembrane"
+  | "nucleicAcid"
+  | "enzymeGlobular"
+  | "activeSite"
+
+export interface BiologicalPreset {
+  readonly roughness: number
+  readonly metalness: number
+  readonly clearcoat: number
+  readonly clearcoatRoughness: number
+  readonly finish: SurfaceProfile
+  readonly fresnel?: FresnelRimProfile
+  readonly scatter?: ScatterProfile
+}
+
+/** Named biological material-class presets differentiating membrane, nucleic acid, enzyme, and catalytic surfaces. */
+export const BIOLOGICAL_PRESETS: Record<BiologicalMaterialClass, BiologicalPreset> = {
+  lipidMembrane: {
+    roughness: 0.42,
+    metalness: 0.02,
+    clearcoat: 0.16,
+    clearcoatRoughness: 0.35,
+    finish: { frequency: 4.2, colourAmount: 0.08, roughnessAmount: 0.12, bumpHeight: 0.012 },
+    fresnel: { color: "#A9DCE8", power: 2.6, strength: 0.24 },
+    scatter: SCATTER,
+  },
+  nucleicAcid: {
+    roughness: 0.68,
+    metalness: 0,
+    clearcoat: 0,
+    clearcoatRoughness: 0.5,
+    finish: { frequency: 7, colourAmount: 0.06, roughnessAmount: 0.08, bumpHeight: 0.008 },
+    fresnel: { color: "#88BFD6", power: 3.2, strength: 0.1 },
+  },
+  enzymeGlobular: {
+    roughness: 0.35,
+    metalness: 0.04,
+    clearcoat: 0.08,
+    clearcoatRoughness: 0.28,
+    finish: RIBOSOME_FINISH,
+    fresnel: { color: "#B8D6F0", power: 2.8, strength: 0.18 },
+    scatter: { strength: 0.1, thickness: 0.45, tint: SCATTER.tint },
+  },
+  activeSite: {
+    roughness: 0.28,
+    metalness: 0.05,
+    clearcoat: 0.22,
+    clearcoatRoughness: 0.2,
+    finish: { frequency: 6.5, colourAmount: 0.05, roughnessAmount: 0.06, bumpHeight: 0.007 },
+    fresnel: { color: "#FFE5B8", power: 2.2, strength: 0.3 },
+  },
+}
+
+/**
+ * Applies a biological material class preset onto `material` while preserving its semantic base color.
+ */
+export function applyBiologicalPreset<T extends THREE.MeshPhysicalMaterial>(
+  material: T,
+  presetClass: BiologicalMaterialClass,
+  options: { name?: string; offset?: [number, number, number] } = {}
+): T {
+  const preset = BIOLOGICAL_PRESETS[presetClass]
+  material.roughness = preset.roughness
+  material.metalness = preset.metalness
+  material.clearcoat = preset.clearcoat
+  material.clearcoatRoughness = preset.clearcoatRoughness
+  applySurfaceFinish(material, preset.finish, options)
+  if (preset.fresnel) applyFresnelRim(material, preset.fresnel)
+  if (preset.scatter) applySoftScatter(material, preset.scatter)
+  return material
 }
