@@ -268,7 +268,7 @@ Wave 3 (Serial PR #5):   WP5 — Illustrated Fallback Parity & Cross-Exhibit Reg
 
 - [x] Redesign `ContextPanel.tsx` & `expression.css` vertical budget / scroll affordance so `CodonStrip` (`details.open`, 6 visible `<li>` items) and structure chips are reachable and visible at `1440x900`.
 - [x] Refine mobile `[data-reserve="top"]` / `[data-reserve="bottom"]` wrapping (`Stage.tsx:295-324, 393-415`) and `LabelProjector.tsx` clamping at `390x844`.
-- [ ] Add settled visible-DOM (pre-`CANVAS_ONLY_CSS`) `CodonStrip` containment and desktop/mobile transformed painted-child `.xp-label[data-on="true"] > div` non-overlap + label-count + separate `35%` HUD-height checks (with both negative controls) to `apps/vite/tests/smoke.browser.mjs`; verify captures + `pnpm verify`.
+- [x] Add settled visible-DOM (pre-`CANVAS_ONLY_CSS`) `CodonStrip` containment and desktop/mobile transformed painted-child `.xp-label[data-on="true"] > div` non-overlap + label-count + separate `35%` HUD-height checks (with both negative controls) to `apps/vite/tests/smoke.browser.mjs`; verify captures + `pnpm verify`.
 
 ### Task 2.2 — Keyboard Shortcuts After Slider Scrub, Focus Rings & Styled `NotFound` Route
 

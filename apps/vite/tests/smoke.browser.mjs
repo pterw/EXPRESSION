@@ -142,6 +142,182 @@ async function checkCanvas(page) {
   }
 }
 
+async function waitCanvasReady(page) {
+  const ready = await appears(page.locator('.xp-canvas[data-ready="true"]'))
+  if (!ready) return false
+  await page.evaluate(async () => {
+    const deadline = performance.now() + 10000
+    while (performance.now() < deadline) {
+      if (window.__xpCapture) {
+        const m = await window.__xpCapture.getMetrics()
+        if (m.live3d && m.glInfo) break
+      }
+      await new Promise((r) => requestAnimationFrame(r))
+    }
+    if (window.__xpCapture) await window.__xpCapture.waitSettled(8)
+  })
+  return true
+}
+
+/**
+ * Measure settled, visible 3D DOM before CANVAS_ONLY_CSS hides chrome/labels:
+ * verifies HUD top chrome height (<= 35% stage height) and transformed painted-child
+ * (.xp-label[data-on="true"] > div) bounds & counts at Ch1 Reveal p=0.42 and Ch4 Reveal p=0.48.
+ */
+async function checkHudAndLabels(browser, baseUrl, baseOrigin, opts) {
+  const ctx = await browser.newContext({
+    viewport: { width: opts.width, height: opts.height },
+    deviceScaleFactor: opts.dpr,
+  })
+  const page = await ctx.newPage()
+  watchErrors(page, `${opts.name}-hud`, baseOrigin)
+  try {
+    await page.goto(`${baseUrl}?xp-capture=1&xp-still=1`, {
+      waitUntil: "load",
+      timeout: STEP_TIMEOUT_MS,
+    })
+    const hasWebGL = await page.evaluate(() => {
+      const c = document.createElement("canvas")
+      return Boolean(c.getContext("webgl2") ?? c.getContext("webgl"))
+    })
+    if (!hasWebGL) {
+      findings.push(`- SKIP: WebGL unavailable, ${opts.name} HUD/label check not run`)
+      return
+    }
+    const ready = await waitCanvasReady(page)
+    check(ready, `${opts.name}: stage canvas ready for HUD/label check`)
+    if (!ready) return
+
+    for (const pose of [
+      { ch: 1, p: 0.42, view: "b", name: "Ch1 Reveal p=0.42" },
+      { ch: 4, p: 0.48, view: "b", name: "Ch4 Reveal p=0.48" },
+    ]) {
+      await page.evaluate(
+        ({ ch, p, view }) => window.__xpCapture.setState({ chapter: ch, progress: p, view }),
+        pose
+      )
+      await page.evaluate(() => window.__xpCapture.waitSettled(10))
+      const res = await page.evaluate(() => {
+        const stage = document.querySelector(".xp-stage")
+        const topEl = stage?.querySelector('[data-reserve="top"]')
+        const botEl = stage?.querySelector('[data-reserve="bottom"]')
+        if (!stage || !topEl || !botEl) return null
+        const sr = stage.getBoundingClientRect()
+        const tr = topEl.getBoundingClientRect()
+        const br = botEl.getBoundingClientRect()
+        const painted = [...stage.querySelectorAll('.xp-label[data-on="true"] > div')].map((el) => {
+          const r = el.getBoundingClientRect()
+          return {
+            text: el.textContent?.trim() ?? "",
+            left: r.left,
+            top: r.top,
+            right: r.right,
+            bottom: r.bottom,
+          }
+        })
+        return {
+          stage: { left: sr.left, top: sr.top, right: sr.right, bottom: sr.bottom, h: sr.height },
+          topBottom: tr.bottom,
+          botTop: br.top,
+          topBudgetMax: sr.top + sr.height * 0.35,
+          painted,
+        }
+      })
+      check(res !== null, `${opts.name} ${pose.name}: stage and reserve chrome present`)
+      if (!res) continue
+      check(
+        res.topBottom <= res.topBudgetMax,
+        `${opts.name} ${pose.name}: top HUD stays within 35% of stage height (${(res.topBottom - res.stage.top).toFixed(1)} <= ${(res.stage.h * 0.35).toFixed(1)})`
+      )
+      if (opts.mobile) {
+        check(
+          res.painted.length >= 1 && res.painted.length <= 1,
+          `${opts.name} ${pose.name}: mobile shows 1 painted label (got ${res.painted.length})`
+        )
+      } else {
+        check(
+          res.painted.length > 1,
+          `${opts.name} ${pose.name}: desktop shows > 1 painted labels (got ${res.painted.length})`
+        )
+      }
+      for (const lbl of res.painted) {
+        const inside =
+          lbl.left >= res.stage.left &&
+          lbl.right <= res.stage.right &&
+          lbl.top >= res.topBottom &&
+          lbl.bottom <= res.botTop
+        check(inside, `${opts.name} ${pose.name}: painted label "${lbl.text}" clears HUD/edges`)
+      }
+    }
+
+    if (opts.checkCodons) {
+      await page.evaluate(() =>
+        window.__xpCapture.setState({ chapter: 4, progress: 0.48, view: "a" })
+      )
+      await page.evaluate(() => window.__xpCapture.waitSettled(5))
+      await page
+        .locator("aside.xp-context")
+        .getByRole("button", { name: "Ribosome", exact: true })
+        .click()
+      await page.locator("aside.xp-context summary", { hasText: "Show codons" }).click()
+      await page.evaluate(() => window.__xpCapture.waitSettled(3))
+      const codon = await page.evaluate(() => {
+        const aside = document.querySelector("aside.xp-context")
+        const details = aside?.querySelector("details")
+        const ol = details?.querySelector("ol")
+        if (!aside || !details || !ol) return null
+        const items = [...ol.querySelectorAll("li")]
+        const ctxRect = aside.getBoundingClientRect()
+        const olRect = ol.getBoundingClientRect()
+        return {
+          open: details.open,
+          visibleItems: items.filter((n) => n.offsetHeight > 0 && n.offsetWidth > 0).length,
+          olTop: olRect.top,
+          olBottom: olRect.bottom,
+          minTop: Math.max(ctxRect.top, 0),
+          maxBottom: Math.min(ctxRect.bottom, window.innerHeight),
+        }
+      })
+      check(codon !== null && codon.open === true, `${opts.name}: CodonStrip details.open === true`)
+      check(
+        codon !== null && codon.visibleItems === 6,
+        `${opts.name}: CodonStrip <ol> renders 6 visible codons (got ${codon?.visibleItems})`
+      )
+      check(
+        codon !== null && codon.olTop >= codon.minTop && codon.olBottom <= codon.maxBottom,
+        `${opts.name}: CodonStrip <ol> contained within aside.xp-context and viewport`
+      )
+    }
+
+    await page.screenshot({ path: join(outDir, `${opts.name}-stage.png`) })
+  } catch (error) {
+    throw new Error(`${opts.name}-hud: ${error.message}`, { cause: error })
+  } finally {
+    await ctx.close()
+  }
+}
+
+async function checkMobileFallback(browser, baseUrl, baseOrigin) {
+  const ctx = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 3,
+  })
+  const page = await ctx.newPage()
+  watchErrors(page, "mobile-fallback", baseOrigin)
+  try {
+    await page.goto(`${baseUrl}?xp-fallback=1`, { waitUntil: "load", timeout: STEP_TIMEOUT_MS })
+    const view = page.getByRole("img", { name: /^Illustrated view/ }).first()
+    check(await appears(view), "mobile ?xp-fallback=1 renders the illustrated view")
+    const stageLabels = await page.locator(".xp-label").count()
+    check(stageLabels === 0, "mobile ?xp-fallback=1 mounts no 3D StageLabels")
+    await page.screenshot({ path: join(outDir, "mobile-fallback-page.png") })
+  } catch (error) {
+    throw new Error(`mobile-fallback: ${error.message}`, { cause: error })
+  } finally {
+    await ctx.close()
+  }
+}
+
 async function checkStage(browser, baseUrl, baseOrigin) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
   watchErrors(page, "stage", baseOrigin)
@@ -254,7 +430,24 @@ async function main() {
     const baseOrigin = new URL(baseUrl).origin
     browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader-webgl"] })
     await checkStage(browser, baseUrl, baseOrigin)
+    await checkHudAndLabels(browser, baseUrl, baseOrigin, {
+      name: "desktop-1440",
+      width: 1440,
+      height: 900,
+      dpr: 1,
+      mobile: false,
+      checkCodons: true,
+    })
+    await checkHudAndLabels(browser, baseUrl, baseOrigin, {
+      name: "mobile-390",
+      width: 390,
+      height: 844,
+      dpr: 3,
+      mobile: true,
+      checkCodons: false,
+    })
     await checkFallback(browser, baseUrl, baseOrigin)
+    await checkMobileFallback(browser, baseUrl, baseOrigin)
   } catch (error) {
     aborted = true
     check(false, `smoke run aborted: ${error.message}`)
