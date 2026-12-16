@@ -12,12 +12,12 @@
 // Usage: node tests/smoke.browser.mjs [dist directory]
 // Screenshots go to $SMOKE_OUT (default: a folder in the system temp dir).
 // Findings are appended to $GITHUB_STEP_SUMMARY when it is set.
-import { appendFileSync, mkdirSync } from "node:fs"
+import { appendFileSync, mkdirSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { chromium } from "playwright"
-import { preview } from "vite"
+import { build, preview } from "vite"
 
 const appRoot = fileURLToPath(new URL("..", import.meta.url))
 const distDir = resolve(process.argv[2] ?? join(appRoot, "dist"))
@@ -318,6 +318,165 @@ async function checkMobileFallback(browser, baseUrl, baseOrigin) {
   }
 }
 
+async function checkKeyboardAndSlider(browser, baseUrl, baseOrigin) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  watchErrors(page, "keyboard-slider", baseOrigin)
+  try {
+    await page.goto(`${baseUrl}?xp-capture=1&xp-still=1`, {
+      waitUntil: "load",
+      timeout: STEP_TIMEOUT_MS,
+    })
+    const ready = await waitCanvasReady(page)
+    check(ready, "keyboard-slider: stage ready")
+    if (!ready) return
+
+    // 1. Select a structure and focus #xp-progress
+    await page
+      .locator("aside.xp-context")
+      .getByRole("button", { name: "Nucleus", exact: true })
+      .click()
+    const clearBtn = page.locator('[aria-label="Clear selection"]')
+    check((await clearBtn.count()) === 1, "keyboard-slider: selection active before slider test")
+
+    const slider = page.locator("#xp-progress")
+    await slider.focus()
+    const focusId = await page.evaluate(() => document.activeElement?.id)
+    check(focusId === "xp-progress", "keyboard-slider: #xp-progress holds focus")
+
+    // 2. Native ArrowRight advances slider value without changing chapter
+    const valBefore = Number(await slider.inputValue())
+    await page.keyboard.press("ArrowRight")
+    const valAfter = Number(await slider.inputValue())
+    const chStill0 = await page.locator("aside.xp-context").textContent()
+    check(
+      valAfter > valBefore && /01 \/ 05/.test(chStill0 ?? ""),
+      `keyboard-slider: ArrowRight scrubs natively (${valBefore} -> ${valAfter}) within Ch0`
+    )
+
+    // 3. Escape clears selection while #xp-progress stays focused
+    await page.keyboard.press("Escape")
+    check(
+      (await clearBtn.count()) === 0,
+      "keyboard-slider: Escape clears selection on slider focus"
+    )
+
+    // 4. ] advances chapter (0 -> 1) and [ returns chapter (1 -> 0) on slider focus
+    await slider.focus()
+    await page.keyboard.press("]")
+    await page.evaluate(() => window.__xpCapture.waitSettled(2))
+    const ch1Text = await page.locator("aside.xp-context").textContent()
+    check(/02 \/ 05/.test(ch1Text ?? ""), "keyboard-slider: ] advances chapter on slider focus")
+
+    await slider.focus()
+    await page.keyboard.press("[")
+    await page.evaluate(() => window.__xpCapture.waitSettled(2))
+    const ch0Text = await page.locator("aside.xp-context").textContent()
+    check(/01 \/ 05/.test(ch0Text ?? ""), "keyboard-slider: [ returns chapter on slider focus")
+
+    // 5. Text-input and contentEditable exemption ignores Escape/[ / ] / r
+    await page
+      .locator("aside.xp-context")
+      .getByRole("button", { name: "Nucleus", exact: true })
+      .click()
+    await page.evaluate(() => {
+      const inp = document.createElement("input")
+      inp.id = "xp-test-text"
+      inp.type = "text"
+      document.body.appendChild(inp)
+      const ce = document.createElement("div")
+      ce.id = "xp-test-editable"
+      ce.contentEditable = "true"
+      document.body.appendChild(ce)
+    })
+    for (const sel of ["#xp-test-text", "#xp-test-editable"]) {
+      await page.locator(sel).focus()
+      await page.keyboard.press("Escape")
+      await page.keyboard.press("]")
+      await page.keyboard.press("[")
+    }
+    const selSurvived = (await clearBtn.count()) === 1
+    const chSurvived = /01 \/ 05/.test((await page.locator("aside.xp-context").textContent()) ?? "")
+    await page.evaluate(() => {
+      document.getElementById("xp-test-text")?.remove()
+      document.getElementById("xp-test-editable")?.remove()
+    })
+    check(
+      selSurvived && chSurvived,
+      "keyboard-slider: text input and contentEditable ignore Escape/]/["
+    )
+  } catch (error) {
+    throw new Error(`keyboard-slider: ${error.message}`, { cause: error })
+  } finally {
+    await page.close()
+  }
+}
+
+async function checkNonRootBasename(browser, outDirRoot) {
+  const lessonDist = join(outDirRoot, "lesson-dist")
+  let lessonServer
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+  try {
+    await build({
+      root: appRoot,
+      base: "/lesson/",
+      logLevel: "silent",
+      build: { outDir: lessonDist, emptyOutDir: true },
+    })
+    lessonServer = await preview({
+      root: appRoot,
+      base: "/lesson/",
+      logLevel: "warn",
+      build: { outDir: lessonDist },
+      preview: { port: 0, host: "127.0.0.1", open: false },
+    })
+    const { port } = lessonServer.httpServer.address()
+    const baseOrigin = `http://127.0.0.1:${port}`
+    const lessonHome = `${baseOrigin}/lesson/`
+    const missingUrl = `${baseOrigin}/lesson/missing/chapter/?xp-fallback=1`
+    let phase = "lesson-entry"
+    watchErrors(page, () => phase, baseOrigin)
+
+    const entryResp = await page.goto(missingUrl, { waitUntil: "load", timeout: STEP_TIMEOUT_MS })
+    check(entryResp?.status() === 200, `non-root 404 entry returns HTTP 200`)
+    check(page.url() === missingUrl, `non-root 404 entry preserves URL ${missingUrl}`)
+    const notFoundEntry = await appears(
+      page.locator("#root main").getByText("Page not found", { exact: true })
+    )
+    check(notFoundEntry, "non-root 404 entry shows Page not found inside #root main")
+
+    phase = "lesson-reload"
+    const reloadResp = await page.reload({ waitUntil: "load", timeout: STEP_TIMEOUT_MS })
+    check(reloadResp?.status() === 200, `non-root 404 reload returns HTTP 200`)
+    check(page.url() === missingUrl, `non-root 404 reload preserves URL ${missingUrl}`)
+    const notFoundReload = await appears(
+      page.locator("#root main").getByText("Page not found", { exact: true })
+    )
+    check(notFoundReload, "non-root 404 reload shows Page not found inside #root main")
+
+    phase = "lesson-home-link"
+    const homeLink = page.locator("#root main a").first()
+    const hrefAttr = await homeLink.getAttribute("href")
+    check(
+      hrefAttr === "/lesson" || hrefAttr === "/lesson/",
+      `non-root NotFound Link href preserves /lesson/ basename (got ${hrefAttr})`
+    )
+    await homeLink.click()
+    await appears(page.locator(".xp-shell"))
+    check(
+      page.url() === lessonHome,
+      `non-root NotFound Link returns to ${lessonHome} (got ${page.url()})`
+    )
+    const homeShell = (await page.locator(".xp-shell").count()) === 1
+    check(homeShell, "non-root home Link renders .xp-shell")
+  } catch (error) {
+    throw new Error(`non-root-basename: ${error.message}`, { cause: error })
+  } finally {
+    await page.close()
+    await lessonServer?.close()
+    rmSync(lessonDist, { recursive: true, force: true })
+  }
+}
+
 async function checkStage(browser, baseUrl, baseOrigin) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
   watchErrors(page, "stage", baseOrigin)
@@ -430,6 +589,7 @@ async function main() {
     const baseOrigin = new URL(baseUrl).origin
     browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader-webgl"] })
     await checkStage(browser, baseUrl, baseOrigin)
+    await checkKeyboardAndSlider(browser, baseUrl, baseOrigin)
     await checkHudAndLabels(browser, baseUrl, baseOrigin, {
       name: "desktop-1440",
       width: 1440,
@@ -448,6 +608,7 @@ async function main() {
     })
     await checkFallback(browser, baseUrl, baseOrigin)
     await checkMobileFallback(browser, baseUrl, baseOrigin)
+    await checkNonRootBasename(browser, outDir)
   } catch (error) {
     aborted = true
     check(false, `smoke run aborted: ${error.message}`)
