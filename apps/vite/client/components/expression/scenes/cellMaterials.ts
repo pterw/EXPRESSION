@@ -12,6 +12,52 @@ import { getPalette } from "../three/visuals"
 /** Resting opacity of the whole-cell membrane. */
 export const WHOLE_OPACITY = 0.34
 
+export interface ShadowProps {
+  readonly castShadow: boolean
+  readonly receiveShadow: boolean
+}
+
+/** Selective Ch0 shadow rules: hero organelles cast onto cutaway interior; shells/small translucent meshes stay non-casting. */
+export const CELL_SHADOW_RULES = {
+  memOuter: { castShadow: false, receiveShadow: true },
+  memRim: { castShadow: false, receiveShadow: true },
+  memInner: { castShadow: false, receiveShadow: true },
+  memWhole: { castShadow: false, receiveShadow: false },
+  nucleus: { castShadow: true, receiveShadow: true },
+  nucleolus: { castShadow: false, receiveShadow: true },
+  chromatin: { castShadow: false, receiveShadow: true },
+  pore: { castShadow: false, receiveShadow: true },
+  er: { castShadow: true, receiveShadow: true },
+  ser: { castShadow: true, receiveShadow: true },
+  golgi: { castShadow: true, receiveShadow: true },
+  mitoOuter: { castShadow: true, receiveShadow: true },
+  mitoOuterIn: { castShadow: false, receiveShadow: true },
+  mitoRim: { castShadow: false, receiveShadow: true },
+  mitoInner: { castShadow: false, receiveShadow: true },
+  centrosome: { castShadow: true, receiveShadow: true },
+  featured: { castShadow: true, receiveShadow: true },
+  ribo: { castShadow: true, receiveShadow: true },
+  lyso: { castShadow: false, receiveShadow: true },
+  cargo: { castShadow: false, receiveShadow: true },
+  peroxiCore: { castShadow: false, receiveShadow: true },
+  peroxi: { castShadow: false, receiveShadow: false },
+  vesicle: { castShadow: false, receiveShadow: false },
+  microtubule: { castShadow: false, receiveShadow: false },
+  microfilament: { castShadow: false, receiveShadow: false },
+  microfilamentWedge: { castShadow: false, receiveShadow: false },
+  pcm: { castShadow: false, receiveShadow: false },
+  rna: { castShadow: false, receiveShadow: true },
+  sel: { castShadow: false, receiveShadow: false },
+  hit: { castShadow: false, receiveShadow: false },
+} as const satisfies Record<string, ShadowProps>
+
+export type CellShadowRole = keyof typeof CELL_SHADOW_RULES
+
+/** Returns shadow casting and reception props for a Ch0 mesh role. */
+export function cellShadowProps(role: CellShadowRole): ShadowProps {
+  return CELL_SHADOW_RULES[role]
+}
+
 /** Smooth periodic 2D value noise (tileable over [0, period)) for procedural lipid-membrane textures. */
 function tileNoise2(x: number, y: number, period: number, seed: number) {
   const xi = Math.floor(x)

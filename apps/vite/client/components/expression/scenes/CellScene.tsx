@@ -35,7 +35,7 @@ import {
   TSEG,
 } from "./cellBuild"
 import { NUC_SHELL } from "./cellEr"
-import { createCellMaterials, WHOLE_OPACITY } from "./cellMaterials"
+import { cellShadowProps, createCellMaterials, WHOLE_OPACITY } from "./cellMaterials"
 
 const IDX = 0
 const bell = (p: number, a: number, b: number) => Math.sin(Math.PI * seg(p, a, b))
@@ -581,6 +581,7 @@ export function CellScene() {
           geometry={g.memOuter}
           material={m.memOuter}
           renderOrder={2}
+          {...cellShadowProps("memOuter")}
           {...(cut ? h("cell.membrane") : {})}
           raycast={cut ? undefined : noRaycast}
         />
@@ -589,6 +590,7 @@ export function CellScene() {
           geometry={g.memRim}
           material={m.memRim}
           renderOrder={2}
+          {...cellShadowProps("memRim")}
           {...(cut ? h("cell.membrane") : {})}
           raycast={cut ? undefined : noRaycast}
         />
@@ -597,6 +599,7 @@ export function CellScene() {
           geometry={g.memInner}
           material={m.memInner}
           renderOrder={1}
+          {...cellShadowProps("memInner")}
           {...(cut ? h("cell.cytoplasm") : {})}
           raycast={cut ? undefined : noRaycast}
         />
@@ -607,19 +610,27 @@ export function CellScene() {
         material={m.memWhole}
         scale={1.003}
         renderOrder={5}
+        {...cellShadowProps("memWhole")}
         raycast={noRaycast}
       />
 
       {/* Centrosome: orthogonal mother and daughter centrioles with a clean pericentriolar gap (no triplet impalement) */}
       <group ref={centRef} position={CENT} rotation={[0.3, 0.5, 0]} {...h("cell.centrosome")}>
-        <mesh geometry={g.centriole} material={m.centriole} />
+        <mesh geometry={g.centriole} material={m.centriole} {...cellShadowProps("centrosome")} />
         <mesh
           geometry={g.centriole}
           material={m.centriole}
           position={[0.27, 0.06, 0.04]}
           rotation={[0, 0, Math.PI / 2]}
+          {...cellShadowProps("centrosome")}
         />
-        <mesh geometry={g.sphere} material={m.hit} scale={0.3} position={[0.12, 0.03, 0.02]} />
+        <mesh
+          geometry={g.sphere}
+          material={m.hit}
+          scale={0.3}
+          position={[0.12, 0.03, 0.02]}
+          {...cellShadowProps("hit")}
+        />
       </group>
 
       {/* Cytoskeleton (toggle, built lazily on first activation; emerges smoothly from the centrosome) */}
@@ -629,12 +640,14 @@ export function CellScene() {
             userData={{ noAO: true }}
             geometry={cytoGeo.microtubules}
             material={m.microtubule}
+            {...cellShadowProps("microtubule")}
             raycast={noRaycast}
           />
           <mesh
             userData={{ noAO: true }}
             geometry={cytoGeo.microfilaments}
             material={m.microfilament}
+            {...cellShadowProps("microfilament")}
             raycast={noRaycast}
           />
           <mesh
@@ -644,6 +657,7 @@ export function CellScene() {
             material={m.microfilamentWedge}
             visible={false}
             renderOrder={3}
+            {...cellShadowProps("microfilamentWedge")}
             raycast={noRaycast}
           />
           <mesh
@@ -653,6 +667,7 @@ export function CellScene() {
             material={m.pcm}
             position={CENT}
             renderOrder={4}
+            {...cellShadowProps("pcm")}
             raycast={noRaycast}
           />
         </group>
@@ -669,6 +684,7 @@ export function CellScene() {
           material={m.lyso[i]}
           position={l.p}
           scale={l.s}
+          {...cellShadowProps("lyso")}
           {...h("cell.lysosome", String(i))}
         />
       ))}
@@ -685,17 +701,33 @@ export function CellScene() {
           scale={px.s}
           {...h("cell.peroxisome", String(i))}
         >
-          <mesh geometry={g.peroxiCoreGeo} material={m.peroxiCore} />
-          <mesh geometry={g.sphere} material={m.peroxi[i]} renderOrder={4} />
+          <mesh
+            geometry={g.peroxiCoreGeo}
+            material={m.peroxiCore}
+            {...cellShadowProps("peroxiCore")}
+          />
+          <mesh
+            geometry={g.sphere}
+            material={m.peroxi[i]}
+            renderOrder={4}
+            {...cellShadowProps("peroxi")}
+          />
         </group>
       ))}
 
       {/* Nucleus: one continuous double envelope opened at every pore (fusion rims), plus pore scaffolds */}
       <group ref={nucRef} position={N}>
-        <mesh ref={occNucleus} geometry={g.nucleus} material={m.nucleus} {...nucHandlers} />
+        <mesh
+          ref={occNucleus}
+          geometry={g.nucleus}
+          material={m.nucleus}
+          {...cellShadowProps("nucleus")}
+          {...nucHandlers}
+        />
         <instancedMesh
           ref={poreRef}
           args={[g.poreScaffold, m.pore, g.poreMatrices.length]}
+          {...cellShadowProps("pore")}
           {...h("cell.pore", poreKey)}
         />
         <mesh
@@ -703,11 +735,12 @@ export function CellScene() {
           geometry={g.nucleolus}
           material={m.nucleolus}
           position={[-0.15, 0.12, -0.15]}
+          {...cellShadowProps("nucleolus")}
           {...h("cell.nucleolus")}
         />
         <group {...h("cell.chromatin")}>
           {g.chromatin.map((geo, i) => (
-            <mesh key={i} geometry={geo} material={m.chromatin} />
+            <mesh key={i} geometry={geo} material={m.chromatin} {...cellShadowProps("chromatin")} />
           ))}
         </group>
         <object3D ref={chromatinAnchor} position={[0.55, 0.35, 0.55]} />
@@ -716,19 +749,19 @@ export function CellScene() {
 
       {/* Rough ER: one continuous folded sheet beside the nucleus, continuous with its outer membrane; top slice shows the lumen */}
       <group position={N} {...h("cell.er")}>
-        <mesh ref={erRef} geometry={g.er} material={m.er} />
+        <mesh ref={erRef} geometry={g.er} material={m.er} {...cellShadowProps("er")} />
         <object3D ref={erAnchor} position={[-1.78, 0.0, 0.82]} />
       </group>
 
       {/* Smooth ER: ribosome-free network of continuous tubules leaving the rough ER */}
       <group position={N} {...h("cell.ser")}>
-        <mesh geometry={g.ser} material={m.ser} />
+        <mesh geometry={g.ser} material={m.ser} {...cellShadowProps("ser")} />
         <object3D ref={serAnchorRef} position={g.serAnchor} />
       </group>
 
       {/* Golgi apparatus: curved cis → trans stack, fenestrated trans network and budding vesicles; shown complete (no end slice) */}
       <group ref={golgiRef} position={G} rotation={G_ROT} scale={GOLGI_SCALE} {...h("cell.golgi")}>
-        <mesh geometry={g.golgi} material={m.golgi} />
+        <mesh geometry={g.golgi} material={m.golgi} {...cellShadowProps("golgi")} />
       </group>
       {g.vesicles.map((v, i) => (
         <group
@@ -739,12 +772,19 @@ export function CellScene() {
           position={v.p}
           {...h("cell.vesicle", String(i))}
         >
-          <mesh geometry={g.sphere} material={m.vesicle} scale={v.s} renderOrder={4} />
+          <mesh
+            geometry={g.sphere}
+            material={m.vesicle}
+            scale={v.s}
+            renderOrder={4}
+            {...cellShadowProps("vesicle")}
+          />
           <mesh
             geometry={g.sphere}
             material={m.cargo}
             scale={v.s * 0.45}
             position={[v.s * 0.15, -v.s * 0.1, 0]}
+            {...cellShadowProps("cargo")}
           />
         </group>
       ))}
@@ -761,28 +801,47 @@ export function CellScene() {
           scale={MITO_K}
           {...h("cell.mitochondria", String(i))}
         >
-          <mesh geometry={g.mito[i].outer} material={m.mitoOuter[i]} />
-          <mesh geometry={g.mito[i].outerIn} material={m.mitoOuterIn} />
-          <mesh geometry={g.mito[i].rim} material={m.mitoRim} />
-          <mesh geometry={g.mito[i].inner} material={m.mitoInner[i]} />
+          <mesh
+            geometry={g.mito[i].outer}
+            material={m.mitoOuter[i]}
+            {...cellShadowProps("mitoOuter")}
+          />
+          <mesh
+            geometry={g.mito[i].outerIn}
+            material={m.mitoOuterIn}
+            {...cellShadowProps("mitoOuterIn")}
+          />
+          <mesh geometry={g.mito[i].rim} material={m.mitoRim} {...cellShadowProps("mitoRim")} />
+          <mesh
+            geometry={g.mito[i].inner}
+            material={m.mitoInner[i]}
+            {...cellShadowProps("mitoInner")}
+          />
         </group>
       ))}
 
       <instancedMesh
         ref={riboRef}
         args={[g.riboGeo, m.ribo, g.ribos.length]}
+        {...cellShadowProps("ribo")}
         {...h("cell.ribosome", riboKey)}
       />
 
       {/* Featured free ribosome (enlarged for visibility) */}
       <group ref={featuredRef} position={F} {...h("cell.ribosome", "featured")}>
-        <mesh geometry={g.featuredLarge} material={m.featured} position={[0, 0.07, 0]} />
+        <mesh
+          geometry={g.featuredLarge}
+          material={m.featured}
+          position={[0, 0.07, 0]}
+          {...cellShadowProps("featured")}
+        />
         <mesh
           geometry={g.featuredSmall}
           material={m.featuredSmall}
           position={[0.02, -0.11, 0.02]}
+          {...cellShadowProps("featured")}
         />
-        <mesh geometry={g.sphere} material={m.hit} scale={0.3} />
+        <mesh geometry={g.sphere} material={m.hit} scale={0.3} {...cellShadowProps("hit")} />
       </group>
 
       <mesh
@@ -792,16 +851,24 @@ export function CellScene() {
         visible={false}
         raycast={noRaycast}
         renderOrder={6}
+        {...cellShadowProps("sel")}
       />
 
       {/* Illustrative RNA message */}
-      <mesh ref={threadRef} geometry={g.thread} material={m.rna} raycast={noRaycast} />
+      <mesh
+        ref={threadRef}
+        geometry={g.thread}
+        material={m.rna}
+        {...cellShadowProps("rna")}
+        raycast={noRaycast}
+      />
       <mesh
         ref={headRef}
         geometry={g.sphere}
         material={m.rna}
         scale={0.065}
         visible={false}
+        {...cellShadowProps("rna")}
         raycast={noRaycast}
       />
 
