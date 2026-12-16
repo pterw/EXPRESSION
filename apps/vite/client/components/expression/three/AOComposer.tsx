@@ -218,7 +218,6 @@ export function AOComposer() {
   }
 
   useEffect(() => {
-    registerAOMounted(true)
     let b: Bundle | null = null
     try {
       // MSAA ×4 keeps edge quality comparable to the canvas' own antialias (cost noted in the report).
@@ -345,7 +344,9 @@ export function AOComposer() {
       b = { composer, gtao, output, maskRT, maskMat, blendPass }
       applySize(b)
       ref.current = b
+      registerAOMounted(true)
     } catch (e) {
+      registerAOMounted(false)
       if (b) disposeBundle(b)
       console.warn("[EXPRESSION] contact shading unavailable:", e)
       lookSettings.markAOUnsupported("setup failed")
@@ -393,6 +394,7 @@ export function AOComposer() {
     } catch (e) {
       console.warn("[EXPRESSION] contact shading failed; restoring ordinary renderer:", e)
       ref.current = null
+      registerAOMounted(false)
       gl.setRenderTarget(null)
       gl.render(scene, camera)
       lookSettings.markAOUnsupported("render failed")
