@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { ArrowRight, ChevronDown, ChevronRight, Crosshair, Home, RotateCcw, X } from "lucide-react"
 import { CHAPTERS, END_COPY, type Hotspot } from "./chapters"
 import { canFocus, representative } from "./labels"
@@ -9,15 +9,21 @@ function CodonStrip() {
   const aIdx = useProgress((p) => tlPhase(p).aSite)
   const pIdx = useProgress((p) => tlPhase(p).pSite)
   return (
-    <details className="rounded-lg border border-border/50 bg-background/30 p-ds-md">
-      <summary className="cursor-pointer font-label text-label font-medium text-foreground">
+    <details
+      className="rounded-lg border border-border/50 bg-background/30 p-ds-sm"
+      onToggle={(e) => {
+        if (e.currentTarget.open) {
+          e.currentTarget.scrollIntoView({ block: "nearest", behavior: "instant" })
+        }
+      }}
+    >
+      <summary className="cursor-pointer font-label text-label font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
         Show codons
       </summary>
-      <p className="mt-ds-sm font-body text-sm text-muted-foreground">
-        Illustrative fragment, read 5′→3′ three letters at a time. P holds the growing chain; A
-        receives the next tRNA.
+      <p className="mt-ds-xs font-body text-xs leading-snug text-muted-foreground">
+        Illustrative fragment, read 5′→3′ in triplets. P holds the chain; A receives the next tRNA.
       </p>
-      <ol className="mt-ds-sm grid grid-cols-6 gap-1">
+      <ol className="mt-ds-xs grid grid-cols-6 gap-1">
         {CODONS.map((c, i) => (
           <li
             key={c.codon}
@@ -58,7 +64,7 @@ function SelectedCard({ sel, instance }: { sel: Hotspot; instance: string | null
   const note = instanceNote(sel.id, instance)
 
   return (
-    <div className="flex flex-col gap-ds-sm rounded-md border-l-2 border-primary/70 bg-background/40 py-ds-sm pl-ds-md pr-ds-xs">
+    <div className="flex flex-col gap-ds-xs rounded-md border-l-2 border-primary/70 bg-background/40 py-ds-xs pl-ds-sm pr-ds-xs">
       <div className="flex items-center justify-between gap-ds-sm">
         <h4 className="font-heading text-label font-semibold text-foreground">{sel.name}</h4>
         <button
@@ -70,8 +76,8 @@ function SelectedCard({ sel, instance }: { sel: Hotspot; instance: string | null
           <X className="size-4" aria-hidden />
         </button>
       </div>
-      <p className="font-body text-sm leading-normal text-foreground">{sel.description}</p>
-      {note && <p className="font-body text-sm leading-normal text-muted-foreground">{note}</p>}
+      <p className="font-body text-sm leading-snug text-foreground">{sel.description}</p>
+      {note && <p className="font-body text-xs leading-snug text-muted-foreground">{note}</p>}
       <div className="flex flex-wrap gap-ds-sm">
         {live3d && (
           <button
@@ -114,6 +120,8 @@ export function ContextPanel() {
   const selectedInstance = useXState((s) => s.selectedInstance)
   const atEnd = useProgress((p) => p >= 0.97)
   const [expanded, setExpanded] = useState(false)
+  const [canScrollDown, setCanScrollDown] = useState(false)
+  const asideRef = useRef<HTMLElement>(null)
   const ch = CHAPTERS[chapter]
   const sel = ch.hotspots.find((h) => h.id === selected)
   const ended = chapter === CHAPTERS.length - 1 && atEnd
@@ -126,9 +134,26 @@ export function ContextPanel() {
 
   useEffect(() => setExpanded(false), [chapter])
 
+  useEffect(() => {
+    const el = asideRef.current
+    if (!el) return
+    const check = () => {
+      setCanScrollDown(el.scrollHeight - el.clientHeight - el.scrollTop > 8)
+    }
+    check()
+    el.addEventListener("scroll", check, { passive: true })
+    const ro = new ResizeObserver(check)
+    ro.observe(el)
+    return () => {
+      el.removeEventListener("scroll", check)
+      ro.disconnect()
+    }
+  }, [chapter, selected, expanded, ended])
+
   return (
     <aside
-      className="xp-context flex flex-col gap-ds-lg rounded-xl border border-border/50 bg-card/60 p-ds-lg"
+      ref={asideRef}
+      className="xp-context relative flex flex-col gap-ds-md rounded-xl border border-border/50 bg-card/60 p-ds-md"
       aria-labelledby="xp-question"
     >
       <p className="sr-only" aria-live="polite">
@@ -156,21 +181,21 @@ export function ContextPanel() {
         </nav>
       </div>
 
-      <div className="flex flex-col gap-ds-sm">
+      <div className="flex flex-col gap-ds-xs">
         <p className="font-label text-label font-medium text-muted-foreground">
           {ch.name} · {ch.subtitle}
         </p>
         <h2
           id="xp-question"
-          className="font-heading text-[length:clamp(1.5rem,1.12rem+0.8vw,2.35rem)] font-bold leading-[1.12] tracking-[-0.03em] text-foreground"
+          className="font-heading text-[length:clamp(1.375rem,1.08rem+0.7vw,2.1rem)] font-bold leading-[1.1] tracking-[-0.03em] text-foreground"
         >
           {ch.headline}
         </h2>
-        <p className="max-w-[48ch] font-body text-[length:clamp(0.9375rem,0.87rem+0.14vw,1.125rem)] leading-normal text-foreground">
+        <p className="max-w-[48ch] font-body text-[length:clamp(0.875rem,0.84rem+0.12vw,1rem)] leading-snug text-foreground">
           {ch.copy}
         </p>
         {ch.note && (
-          <p className="max-w-[48ch] font-body text-[length:clamp(0.8125rem,0.78rem+0.12vw,0.9375rem)] leading-normal text-muted-foreground">
+          <p className="max-w-[48ch] font-body text-[length:clamp(0.8125rem,0.78rem+0.1vw,0.875rem)] leading-snug text-muted-foreground">
             {ch.note}
           </p>
         )}
@@ -251,7 +276,7 @@ export function ContextPanel() {
           )}
         </div>
 
-        <ul className={isCell ? "flex flex-wrap gap-ds-xs" : "flex flex-col gap-ds-xs"}>
+        <ul className="flex flex-wrap gap-ds-xs">
           {chips.map((h, index) => (
             <li key={h.id}>
               <button
@@ -263,7 +288,7 @@ export function ContextPanel() {
                 onMouseLeave={() => actions.hover(null)}
                 onFocus={() => actions.hover(h.id, representative(h.id))}
                 onBlur={() => actions.hover(null)}
-                className="flex min-h-10 w-full items-center justify-between gap-ds-sm rounded-lg border border-border bg-secondary/60 px-ds-md py-ds-xs text-left font-label text-label font-medium text-foreground transition-colors duration-150 ease-out hover:border-muted-foreground hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-pressed:border-primary aria-pressed:bg-accent"
+                className="flex min-h-10 items-center justify-between gap-ds-sm rounded-lg border border-border bg-secondary/60 px-ds-sm py-ds-xs text-left font-label text-label font-medium text-foreground transition-colors duration-150 ease-out hover:border-muted-foreground hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-pressed:border-primary aria-pressed:bg-accent"
               >
                 {h.name}
               </button>
@@ -288,9 +313,18 @@ export function ContextPanel() {
 
       {chapter === CHAPTERS.length - 1 && <CodonStrip />}
 
-      <p className="mt-auto border-t border-border/50 pt-ds-md font-heading text-label font-semibold leading-snug text-foreground">
+      <p className="mt-auto border-t border-border/50 pt-ds-sm font-heading text-label font-semibold leading-snug text-foreground">
         {ch.takeaway}
       </p>
+      {canScrollDown && (
+        <div
+          aria-hidden="true"
+          data-scroll-hint="true"
+          className="pointer-events-none sticky -bottom-ds-md -mx-ds-md flex h-7 shrink-0 items-end justify-center bg-gradient-to-t from-card via-card/85 to-transparent pb-1"
+        >
+          <span className="h-1 w-8 rounded-full bg-border" />
+        </div>
+      )}
     </aside>
   )
 }

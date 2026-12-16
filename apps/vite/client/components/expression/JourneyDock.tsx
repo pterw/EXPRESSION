@@ -112,7 +112,7 @@ export function JourneyDock() {
             max={1000}
             step={1}
             defaultValue={0}
-            className="xp-range h-11 min-w-0 flex-1 cursor-pointer"
+            className="xp-range h-11 min-w-0 flex-1 cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             onInput={(e) => actions.scrub(Number(e.currentTarget.value) / 1000)}
           />
           <output

@@ -5,7 +5,10 @@ import { CHAPTERS, chapterLabels, type StageLabel } from "./chapters"
 import { labelEls, occluders, representative, resolveTarget, worldVisible } from "./labels"
 import { store } from "./store"
 
-const SIDE = 14
+const SIDE = 16
+const PAD_X = 6
+const PAD_TOP = 6
+const PAD_BOTTOM = 2
 
 /** Pure rectangle overlap test used for greedy label collision rejection. */
 export function rectsOverlap(a: number[], b: number[]) {
@@ -53,20 +56,24 @@ export function LabelProjector() {
   const occluded = useRef(new Map<string, boolean>())
   const dimCache = useRef(new Map<HTMLElement, { w: number; h: number }>())
   const lastSize = useRef({ w: 0, h: 0 })
+  const lastLayoutKey = useRef("")
   const reserve = useRef({ top: 76, bottom: 60, frame: 0 })
 
   // eslint-disable-next-line complexity -- per-frame label layout; move each placement step into a helper before adding one
   useFrame(({ camera, size }) => {
     const s = store.get()
     const r = reserve.current
+    const layoutKey = `${s.chapter}|${s.views[s.chapter]}|${s.cytoskeleton}|${s.guided}|${s.live3d}`
+    const layoutChanged = lastLayoutKey.current !== layoutKey
     const resized = lastSize.current.w !== size.width || lastSize.current.h !== size.height
-    if (resized) {
+    if (resized || layoutChanged) {
       lastSize.current.w = size.width
       lastSize.current.h = size.height
+      lastLayoutKey.current = layoutKey
       dimCache.current.clear()
     }
-    // Re-measure the stage chrome bands occasionally (they wrap on narrow stages).
-    if (resized || r.frame++ % 30 === 0) {
+    // Re-measure the stage chrome bands on resize/layout switch or every 30 frames.
+    if (resized || layoutChanged || r.frame++ % 30 === 0) {
       const stage = gl.domElement.closest(".xp-stage")
       if (stage) {
         const sr = stage.getBoundingClientRect()
@@ -78,8 +85,8 @@ export function LabelProjector() {
         stage.querySelectorAll<HTMLElement>("[data-reserve=bottom]").forEach((n) => {
           bottom = Math.max(bottom, sr.bottom - n.getBoundingClientRect().top)
         })
-        r.top = top + 8
-        r.bottom = bottom + 8
+        r.top = Math.ceil(top) + 10
+        r.bottom = Math.ceil(bottom) + 10
       }
     }
     const sampleOcclusion = r.frame % 4 === 0
@@ -100,7 +107,7 @@ export function LabelProjector() {
     }
     cands.sort((a, b) => a.rank - b.rank)
 
-    // Read phase: reuse cached label dimensions (refreshed on resize or every 60 frames) to avoid per-frame layout reflow.
+    // Read phase: measure the transformed painted child (`> div`) so subpixel pill/stem bounds stay exact.
     const refreshDims = r.frame % 60 === 1
     widths.length = cands.length
     heights.length = cands.length
@@ -108,7 +115,12 @@ export function LabelProjector() {
       const el = cands[i].el
       let d = dimCache.current.get(el)
       if (!d || refreshDims || d.w === 0) {
-        d = { w: el.offsetWidth, h: el.offsetHeight }
+        const target = (el.firstElementChild as HTMLElement | null) ?? el
+        const rect = target.getBoundingClientRect()
+        d = {
+          w: Math.ceil(rect.width || target.offsetWidth || el.offsetWidth),
+          h: Math.ceil(rect.height || target.offsetHeight || el.offsetHeight),
+        }
         dimCache.current.set(el, d)
       }
       widths[i] = d.w
@@ -150,14 +162,25 @@ export function LabelProjector() {
         if (!occluded.current.get(key)) {
           v.project(camera)
           if (v.z > -1 && v.z < 1) {
-            const x = (v.x * 0.5 + 0.5) * size.width
-            const y = (-v.y * 0.5 + 0.5) * size.height
+            const rawX = (v.x * 0.5 + 0.5) * size.width
+            const rawY = (-v.y * 0.5 + 0.5) * size.height
+            const halfW = widths[i] / 2
+            const minX = Math.ceil(SIDE + halfW + PAD_X)
+            const maxX = Math.floor(size.width - SIDE - halfW - PAD_X)
+            const minY = Math.ceil(r.top + heights[i] + PAD_TOP)
+            const maxY = Math.floor(size.height - r.bottom - PAD_BOTTOM)
+            const canClamp = minX <= maxX && minY <= maxY
+            // Softly clamp labels that drift just across an edge/chrome band on narrow viewports while rejecting far-off anchors.
+            const x = canClamp ? Math.round(Math.min(maxX, Math.max(minX, rawX))) : rawX
+            const y = canClamp ? Math.round(Math.min(maxY, Math.max(minY, rawY))) : rawY
+            const nearFrame = canClamp && Math.abs(x - rawX) <= 36 && Math.abs(y - rawY) <= 44
             const b = boxPool[shown]
-            b[0] = x - widths[i] / 2 - 6
-            b[1] = y - heights[i] - 6
-            b[2] = x + widths[i] / 2 + 6
-            b[3] = y + 2
+            b[0] = x - halfW - PAD_X
+            b[1] = y - heights[i] - PAD_TOP
+            b[2] = x + halfW + PAD_X
+            b[3] = y + PAD_BOTTOM
             const inside =
+              nearFrame &&
               b[0] >= SIDE &&
               b[2] <= size.width - SIDE &&
               b[1] >= r.top &&
@@ -167,7 +190,7 @@ export function LabelProjector() {
               boxes.push(b)
               shown++
               on = true
-              el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`
+              el.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0)`
             }
           }
         }

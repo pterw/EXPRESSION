@@ -238,18 +238,20 @@ export function Stage() {
   }, [mode])
 
   useEffect(() => {
+    const isTextEntry = (el: HTMLElement | null): boolean => {
+      if (!el) return false
+      if (el.isContentEditable) return true
+      if (el.tagName === "TEXTAREA" || el.tagName === "SELECT") return true
+      if (el.tagName === "INPUT") {
+        const type = (el as HTMLInputElement).type.toLowerCase()
+        return type !== "range" && type !== "button"
+      }
+      return false
+    }
     const onGlobalKey = (e: globalThis.KeyboardEvent) => {
       if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return
       const target = e.target as HTMLElement | null
-      if (
-        target &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.tagName === "SELECT" ||
-          target.isContentEditable)
-      ) {
-        return
-      }
+      if (isTextEntry(target)) return
       if (e.key === "Escape") {
         if (store.get().selected) {
           e.preventDefault()
@@ -336,27 +338,27 @@ export function Stage() {
 
       {/* Top chrome: location + legend (left), view + labels (right). Measured as a reserved band. */}
       <div
-        className="pointer-events-none absolute inset-x-ds-sm top-ds-sm flex flex-wrap items-start justify-between gap-ds-sm sm:inset-x-ds-md sm:top-ds-md"
+        className="pointer-events-none absolute inset-x-ds-xs top-ds-xs flex flex-wrap items-start justify-between gap-ds-xs sm:inset-x-ds-md sm:top-ds-md sm:gap-ds-sm"
         data-reserve="top"
       >
-        <div className="flex min-w-0 max-w-full flex-col gap-ds-xs rounded-lg border border-border/60 bg-background/90 px-ds-sm py-ds-xs">
-          <p className="font-caption text-caption tracking-[0.08em] text-foreground">
+        <div className="flex min-w-0 max-w-full flex-col gap-0.5 rounded-lg border border-border/60 bg-background/90 px-ds-xs py-1 sm:gap-ds-xs sm:px-ds-sm sm:py-ds-xs">
+          <p className="font-caption text-[11px] leading-tight tracking-[0.08em] text-foreground sm:text-caption">
             {ch.location.toUpperCase()}{" "}
             {!live && <span className="text-primary">· Illustrated view </span>}
             <span className="text-muted-foreground">
               / {ch.stageViews && live ? ch.stageViews[view === "b" ? 1 : 0] : ch.stageView}
             </span>
           </p>
-          <ul className="flex flex-wrap items-center gap-x-ds-sm gap-y-ds-xs sm:gap-x-ds-md">
+          <ul className="flex flex-wrap items-center gap-x-ds-xs gap-y-0.5 sm:gap-x-ds-md sm:gap-y-ds-xs">
             <li className="xp-scale font-caption text-caption text-muted-foreground">{ch.scale}</li>
             {ch.legend.map((item, index) => (
               <li
                 key={item.label}
                 data-index={index}
-                className="flex items-center gap-ds-xs font-body text-sm font-medium text-foreground"
+                className="flex items-center gap-1 font-body text-xs font-medium text-foreground sm:gap-ds-xs sm:text-sm"
               >
                 <span
-                  className="xp-swatch h-2 w-4 rounded-full"
+                  className="xp-swatch h-2 w-3 rounded-full sm:w-4"
                   data-kind={item.kind}
                   aria-hidden
                 />
@@ -367,7 +369,7 @@ export function Stage() {
         </div>
 
         {live && (
-          <div className="ml-auto flex flex-wrap justify-end gap-ds-sm">
+          <div className="ml-auto flex flex-wrap justify-end gap-ds-xs sm:gap-ds-sm">
             {ch.views && (
               <div
                 role="group"
@@ -378,7 +380,7 @@ export function Stage() {
                   type="button"
                   aria-pressed={view === "a"}
                   onClick={() => actions.setView("a")}
-                  className="min-h-10 rounded-md px-ds-sm font-label text-label sm:px-ds-md font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-pressed:bg-secondary aria-pressed:text-foreground aria-pressed:shadow-[inset_0_-2px_0_var(--primary)]"
+                  className="min-h-9 rounded-md px-ds-xs font-label text-xs font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-pressed:bg-secondary aria-pressed:text-foreground aria-pressed:shadow-[inset_0_-2px_0_var(--primary)] sm:min-h-10 sm:px-ds-md sm:text-label"
                 >
                   {ch.views[0]}
                 </button>
@@ -386,7 +388,7 @@ export function Stage() {
                   type="button"
                   aria-pressed={view === "b"}
                   onClick={() => actions.setView("b")}
-                  className="min-h-10 rounded-md px-ds-sm font-label text-label sm:px-ds-md font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-pressed:bg-secondary aria-pressed:text-foreground aria-pressed:shadow-[inset_0_-2px_0_var(--primary)]"
+                  className="min-h-9 rounded-md px-ds-xs font-label text-xs font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-pressed:bg-secondary aria-pressed:text-foreground aria-pressed:shadow-[inset_0_-2px_0_var(--primary)] sm:min-h-10 sm:px-ds-md sm:text-label"
                 >
                   {ch.views[1]}
                 </button>
@@ -397,7 +399,8 @@ export function Stage() {
                 type="button"
                 aria-pressed={cytoOn}
                 onClick={actions.toggleCytoskeleton}
-                className="pointer-events-auto flex min-h-10 min-w-10 items-center justify-center gap-ds-xs rounded-lg border border-border bg-background px-ds-sm font-label text-label sm:px-ds-md font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-pressed:border-muted-foreground aria-pressed:text-foreground"
+                aria-label="Cytoskeleton"
+                className="pointer-events-auto flex min-h-9 min-w-9 items-center justify-center gap-ds-xs rounded-lg border border-border bg-background px-ds-xs font-label text-label font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-pressed:border-muted-foreground aria-pressed:text-foreground sm:min-h-10 sm:min-w-10 sm:px-ds-md"
               >
                 <Network className="size-4" aria-hidden />
                 <span className="max-sm:sr-only">Cytoskeleton</span>
@@ -413,7 +416,8 @@ export function Stage() {
                     ? "The camera follows the message. Click, or drag the model, to explore freely."
                     : "Click to let the camera follow the message again."
                 }
-                className="pointer-events-auto flex min-h-10 min-w-10 items-center justify-center gap-ds-xs rounded-lg border border-border bg-background px-ds-sm font-label text-label sm:px-ds-md font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-pressed:border-muted-foreground aria-pressed:text-foreground"
+                aria-label="Follow"
+                className="pointer-events-auto flex min-h-9 min-w-9 items-center justify-center gap-ds-xs rounded-lg border border-border bg-background px-ds-xs font-label text-label font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-pressed:border-muted-foreground aria-pressed:text-foreground sm:min-h-10 sm:min-w-10 sm:px-ds-md"
               >
                 <Video className="size-4" aria-hidden />
                 <span className="max-sm:sr-only">Follow</span>
@@ -423,7 +427,8 @@ export function Stage() {
               type="button"
               aria-pressed={labelsOn}
               onClick={actions.toggleLabels}
-              className="pointer-events-auto flex min-h-10 min-w-10 items-center justify-center gap-ds-xs rounded-lg border border-border bg-background px-ds-sm font-label text-label sm:px-ds-md font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-pressed:border-muted-foreground aria-pressed:text-foreground"
+              aria-label="Labels"
+              className="pointer-events-auto flex min-h-9 min-w-9 items-center justify-center gap-ds-xs rounded-lg border border-border bg-background px-ds-xs font-label text-label font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-pressed:border-muted-foreground aria-pressed:text-foreground sm:min-h-10 sm:min-w-10 sm:px-ds-md"
             >
               <Tag className="size-4" aria-hidden />
               <span className="max-sm:sr-only">Labels</span>
@@ -434,10 +439,10 @@ export function Stage() {
 
       {/* Bottom chrome: event caption (left), hint + reset (right). */}
       <div
-        className="pointer-events-none absolute inset-x-ds-sm bottom-ds-sm flex flex-wrap items-end justify-between gap-ds-sm sm:inset-x-ds-md sm:bottom-ds-md"
+        className="pointer-events-none absolute inset-x-ds-xs bottom-ds-xs flex flex-wrap items-end justify-between gap-ds-xs sm:inset-x-ds-md sm:bottom-ds-md sm:gap-ds-sm"
         data-reserve="bottom"
       >
-        <div className="min-w-0 flex-1 basis-64">
+        <div className="min-w-0 flex-1 basis-52 sm:basis-64">
           <EventCaption chapter={chapter} />
         </div>
         {live && (
@@ -448,7 +453,8 @@ export function Stage() {
             <button
               type="button"
               onClick={actions.resetCamera}
-              className="pointer-events-auto flex min-h-10 min-w-10 items-center justify-center gap-ds-xs rounded-lg border border-border bg-background px-ds-sm font-label text-label sm:px-ds-md font-medium text-foreground transition-colors duration-150 hover:bg-secondary focus-visible:outline-2 focus-visible:outline-ring"
+              aria-label="Reset view"
+              className="pointer-events-auto flex min-h-9 min-w-9 items-center justify-center gap-ds-xs rounded-lg border border-border bg-background px-ds-xs font-label text-label font-medium text-foreground transition-colors duration-150 hover:bg-secondary focus-visible:outline-2 focus-visible:outline-ring sm:min-h-10 sm:min-w-10 sm:px-ds-md"
             >
               <RotateCcw className="size-4" aria-hidden />
               <span className="max-sm:sr-only">Reset view</span>

@@ -266,9 +266,9 @@ Wave 3 (Serial PR #5):   WP5 — Illustrated Fallback Parity & Cross-Exhibit Reg
   - _Negative controls:_ (a) Displace only `.xp-label[data-on="true"] > div` into `[data-reserve="top"]` while leaving the `.xp-label` wrapper anchor below it -> assert smoke fails; (b) leave `<details>` closed or clip `<ol>` below `aside.xp-context` bottom while `<summary>` stays visible -> assert smoke fails.
 - **Performance & Visual Check:** Capture before/after `desktop-ch0-cutaway-p50`, `desktop-ui-ch4-codons-selected`, and `mobile-ch1-reveal-p42` / `mobile-ch4-reveal-p48`; `0` layout shifts during play/scrub.
 
-- [ ] Redesign `ContextPanel.tsx` & `expression.css` vertical budget / scroll affordance so `CodonStrip` (`details.open`, 6 visible `<li>` items) and structure chips are reachable and visible at `1440x900`.
-- [ ] Refine mobile `[data-reserve="top"]` / `[data-reserve="bottom"]` wrapping (`Stage.tsx:295-324, 393-415`) and `LabelProjector.tsx` clamping at `390x844`.
-- [ ] Add settled visible-DOM (pre-`CANVAS_ONLY_CSS`) `CodonStrip` containment and desktop/mobile transformed painted-child `.xp-label[data-on="true"] > div` non-overlap + label-count + separate `35%` HUD-height checks (with both negative controls) to `apps/vite/tests/smoke.browser.mjs`; verify captures + `pnpm verify`.
+- [x] Redesign `ContextPanel.tsx` & `expression.css` vertical budget / scroll affordance so `CodonStrip` (`details.open`, 6 visible `<li>` items) and structure chips are reachable and visible at `1440x900`.
+- [x] Refine mobile `[data-reserve="top"]` / `[data-reserve="bottom"]` wrapping (`Stage.tsx:295-324, 393-415`) and `LabelProjector.tsx` clamping at `390x844`.
+- [x] Add settled visible-DOM (pre-`CANVAS_ONLY_CSS`) `CodonStrip` containment and desktop/mobile transformed painted-child `.xp-label[data-on="true"] > div` non-overlap + label-count + separate `35%` HUD-height checks (with both negative controls) to `apps/vite/tests/smoke.browser.mjs`; verify captures + `pnpm verify`.
 
 ### Task 2.2 — Keyboard Shortcuts After Slider Scrub, Focus Rings & Styled `NotFound` Route
 
@@ -289,9 +289,9 @@ Wave 3 (Serial PR #5):   WP5 — Illustrated Fallback Parity & Cross-Exhibit Reg
   - _Negative controls:_ Restore old `target.tagName === "INPUT"` guard or drop `[`/`]` handling on range focus -> smoke fails; replace `<Link to="/">` with hardcoded `<a href="/">` or origin-root navigation -> `/lesson/` basename smoke fails.
 - **Performance & Visual Check:** Keyboard walkthrough (`Tab`, `Space`, `ArrowLeft/Right`, `Escape`, `r`, `[`, `]`) with reduced-motion enabled.
 
-- [ ] Update `onGlobalKey` (`Stage.tsx:197-227`) to allow `Escape`, `[`, `]`, and `r`/`R` on `#xp-progress` / `<button>` while preserving native range arrows/Home/End/Page keys and text-input exemptions; verify `focus-visible` + `prefers-reduced-motion`.
-- [ ] Style `NotFound.tsx` with exhibit theme tokens and React Router `<Link to="/">` preserving `BASE_URL` and `#root main` `"Page not found"` contract.
-- [ ] Add slider-scrub -> `ArrowRight`/`Escape`/`]`/`[` + text-input exemption checks and non-root `--base=/lesson/` 404-reload + home-link checks (with negative controls) to `smoke.browser.mjs`; run `pnpm verify` and `pnpm --filter @vibe/app-vite smoke`.
+- [x] Update `onGlobalKey` (`Stage.tsx:197-227`) to allow `Escape`, `[`, `]`, and `r`/`R` on `#xp-progress` / `<button>` while preserving native range arrows/Home/End/Page keys and text-input exemptions; verify `focus-visible` + `prefers-reduced-motion`.
+- [x] Style `NotFound.tsx` with exhibit theme tokens and React Router `<Link to="/">` preserving `BASE_URL` and `#root main` `"Page not found"` contract.
+- [x] Add slider-scrub -> `ArrowRight`/`Escape`/`]`/`[` + text-input exemption checks and non-root `--base=/lesson/` 404-reload + home-link checks (with negative controls) to `smoke.browser.mjs`; run `pnpm verify` and `pnpm --filter @vibe/app-vite smoke`.
 
 ---
 
