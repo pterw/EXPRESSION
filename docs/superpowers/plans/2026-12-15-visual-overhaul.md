@@ -289,7 +289,7 @@ Wave 3 (Serial PR #5):   WP5 — Illustrated Fallback Parity & Cross-Exhibit Reg
   - _Negative controls:_ Restore old `target.tagName === "INPUT"` guard or drop `[`/`]` handling on range focus -> smoke fails; replace `<Link to="/">` with hardcoded `<a href="/">` or origin-root navigation -> `/lesson/` basename smoke fails.
 - **Performance & Visual Check:** Keyboard walkthrough (`Tab`, `Space`, `ArrowLeft/Right`, `Escape`, `r`, `[`, `]`) with reduced-motion enabled.
 
-- [ ] Update `onGlobalKey` (`Stage.tsx:197-227`) to allow `Escape`, `[`, `]`, and `r`/`R` on `#xp-progress` / `<button>` while preserving native range arrows/Home/End/Page keys and text-input exemptions; verify `focus-visible` + `prefers-reduced-motion`.
+- [x] Update `onGlobalKey` (`Stage.tsx:197-227`) to allow `Escape`, `[`, `]`, and `r`/`R` on `#xp-progress` / `<button>` while preserving native range arrows/Home/End/Page keys and text-input exemptions; verify `focus-visible` + `prefers-reduced-motion`.
 - [ ] Style `NotFound.tsx` with exhibit theme tokens and React Router `<Link to="/">` preserving `BASE_URL` and `#root main` `"Page not found"` contract.
 - [ ] Add slider-scrub -> `ArrowRight`/`Escape`/`]`/`[` + text-input exemption checks and non-root `--base=/lesson/` 404-reload + home-link checks (with negative controls) to `smoke.browser.mjs`; run `pnpm verify` and `pnpm --filter @vibe/app-vite smoke`.
 

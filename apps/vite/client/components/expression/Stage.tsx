@@ -238,18 +238,20 @@ export function Stage() {
   }, [mode])
 
   useEffect(() => {
+    const isTextEntry = (el: HTMLElement | null): boolean => {
+      if (!el) return false
+      if (el.isContentEditable) return true
+      if (el.tagName === "TEXTAREA" || el.tagName === "SELECT") return true
+      if (el.tagName === "INPUT") {
+        const type = (el as HTMLInputElement).type.toLowerCase()
+        return type !== "range" && type !== "button"
+      }
+      return false
+    }
     const onGlobalKey = (e: globalThis.KeyboardEvent) => {
       if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return
       const target = e.target as HTMLElement | null
-      if (
-        target &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.tagName === "SELECT" ||
-          target.isContentEditable)
-      ) {
-        return
-      }
+      if (isTextEntry(target)) return
       if (e.key === "Escape") {
         if (store.get().selected) {
           e.preventDefault()
