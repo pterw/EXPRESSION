@@ -675,6 +675,21 @@ async function readFallbackTopology(page) {
       palette: svg.getAttribute("data-palette"),
       ch0Packet: qAll('[data-role="mrna-packet"]').length,
       ch1Pol2: qAll('[data-role="pol2"]').length,
+      ch1NascentAttached: (() => {
+        const lines = qAll('[data-role="transcript"] line')
+        const pol = svg.querySelector('[data-role="pol2"]')
+        if (lines.length === 0 || !pol) return false
+        const last = lines[lines.length - 1]
+        const x2 = Number(last.getAttribute("x2") ?? NaN)
+        const y2 = Number(last.getAttribute("y2") ?? NaN)
+        const polX = Number(pol.getAttribute("data-x") ?? NaN)
+        const polY = Number(pol.getAttribute("data-y") ?? NaN)
+        if (![x2, y2, polX, polY].every(Number.isFinite)) return false
+        return (
+          Math.hypot(x2 - (polX - 4), y2 - 142) <= 1 &&
+          ((x2 - polX) / 46) ** 2 + ((y2 - polY) / 32) ** 2 < 1
+        )
+      })(),
       ch1Clear: (() => {
         const tr = svg.querySelector('[data-role="transcript"]')
         const polEl = svg.querySelector('[data-role="pol2"] ellipse')
@@ -764,6 +779,27 @@ async function readFallbackTopology(page) {
         const tx = Number(trna.getAttribute("data-x") ?? NaN)
         const sx = Number(slot.getAttribute("data-x") ?? NaN)
         return Number.isFinite(tx) && Number.isFinite(sx) && Math.abs(tx - sx) <= 1
+      })(),
+      ch4NewestAtTip: (() => {
+        const trna = svg.querySelector('[data-role="trna"][data-holder="true"]')
+        const res = qAll('[data-role="peptide-residue"]')
+        if (!trna || res.length < 2) return false
+        const tipX = Number(trna.getAttribute("data-x") ?? NaN) + 18
+        const tipY = 120
+        const first = res[0]
+        const last = res[res.length - 1]
+        const firstDist = Math.hypot(
+          Number(first.getAttribute("cx") ?? NaN) - tipX,
+          Number(first.getAttribute("cy") ?? NaN) - tipY
+        )
+        const lastX = Number(last.getAttribute("cx") ?? NaN)
+        const lastDist = Math.hypot(lastX - tipX, Number(last.getAttribute("cy") ?? NaN) - tipY)
+        return (
+          Number.isFinite(firstDist) &&
+          Number.isFinite(lastDist) &&
+          lastDist < firstDist &&
+          Math.abs(lastX - tipX) <= 1
+        )
       })(),
       ch4Factor: qAll('[data-role="release-factor"]').length,
       ch4Residues: qAll('[data-role="peptide-residue"]').map((el) =>
@@ -869,8 +905,8 @@ async function checkFallbackParity(browser, baseUrl, baseOrigin) {
       const ch1p42 = await readFallbackTopology(page)
       const ch1Measured = await measureFallbackSvg(page)
       check(
-        ch1Measured.ok && ch1p42.ch1Pol2 === 1,
-        `fallback-parity-${cfg.name} Ch1 p=0.42: Pol II present, HUD clear`
+        ch1Measured.ok && ch1p42.ch1Pol2 === 1 && ch1p42.ch1NascentAttached,
+        `fallback-parity-${cfg.name} Ch1 p=0.42: Pol II present, nascent 3' end inside Pol II, HUD clear`
       )
       if (cfg.name === "desktop-still" || cfg.name === "mobile-normal-prev") {
         await page.screenshot({ path: join(outDir, `fallback-${cfg.name}-ch1.png`) })
@@ -977,9 +1013,10 @@ async function checkFallbackParity(browser, baseUrl, baseOrigin) {
           ch4Mid.ch4Large === 1 &&
           ch4Mid.ch4HolderCodon === "3" &&
           ch4Mid.ch4HolderMatch &&
+          ch4Mid.ch4NewestAtTip &&
           ch4Mid.ch4Residues.join(",") === "Met,Ala,Phe" &&
           ch4Mid.ch4Bonds === 2,
-        `fallback-parity-${cfg.name} Ch4 p=0.48: bound ribosome, holder tRNA on GAA (#3), Met-Ala-Phe (2 bonds), HUD clear`
+        `fallback-parity-${cfg.name} Ch4 p=0.48: bound ribosome, holder tRNA on GAA (#3), newest Phe at tip, Met-Ala-Phe (2 bonds), HUD clear`
       )
       if (cfg.name === "desktop-still" || cfg.name === "mobile-normal-prev") {
         await page.screenshot({ path: join(outDir, `fallback-${cfg.name}-ch4.png`) })

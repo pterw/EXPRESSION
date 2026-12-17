@@ -269,10 +269,12 @@ function TranscriptionSchematic({ D, p }: PaletteProps) {
   const tailY = lerp(cleaveTailY, 86, tx.release)
   const ex1End = 0.34
   const intronEnd = 0.68
-  const xEx1 = lerp(headX, tailX, Math.min(1, ex1End))
-  const yEx1 = lerp(headY, tailY, Math.min(1, ex1End))
-  const xInt = lerp(headX, tailX, Math.min(1, intronEnd))
-  const yInt = lerp(headY, tailY, Math.min(1, intronEnd))
+  const uEx1 = tx.elong > 0 ? Math.min(1, ex1End / tx.elong) : 1
+  const uInt = tx.elong > 0 ? Math.min(1, intronEnd / tx.elong) : 1
+  const xEx1 = lerp(headX, tailX, uEx1)
+  const yEx1 = lerp(headY, tailY, uEx1)
+  const xInt = lerp(headX, tailX, uInt)
+  const yInt = lerp(headY, tailY, uInt)
 
   return (
     <g data-role="transcription">
@@ -307,7 +309,7 @@ function TranscriptionSchematic({ D, p }: PaletteProps) {
             strokeWidth="5.5"
             strokeLinecap="round"
           />
-          {tx.elong > 0.25 && (
+          {tx.elong > ex1End && (
             <line
               data-role="rna-intron"
               x1={xEx1}
@@ -320,7 +322,7 @@ function TranscriptionSchematic({ D, p }: PaletteProps) {
               strokeLinecap="round"
             />
           )}
-          {tx.elong > 0.6 && (
+          {tx.elong > intronEnd && (
             <line
               data-role="rna-exon2"
               x1={xInt}
@@ -368,6 +370,8 @@ function TranscriptionSchematic({ D, p }: PaletteProps) {
       {/* RNA polymerase II */}
       <g
         data-role="pol2"
+        data-x={polX.toFixed(2)}
+        data-y={(156 - liftY).toFixed(2)}
         opacity={1 - 0.25 * tx.lift}
         transform={`translate(${polX} ${156 - liftY})`}
       >
@@ -953,14 +957,16 @@ function TranslationSchematic({ D, p }: PaletteProps) {
       {!isFreeStart && tl.residues > 0 && (
         <g data-role="peptide-chain" data-released={released ? "true" : "false"}>
           {PEPTIDE_NAMES.slice(0, tl.residues).map((name, r) => {
-            const boundX = chainOriginX + 18 + r * 20
-            const boundY = 104 - chainYShift - r * 14
+            const dist = tl.residues - 1 - r
+            const prevDist = dist + 1
+            const boundX = chainOriginX + 18 - dist * 18
+            const boundY = 104 - chainYShift - dist * 16
             const relX = 338 + r * 28
             const relY = 74 + (r % 2 === 0 ? -9 : 9)
             const rx = lerp(boundX, relX, Math.max(release * 0.35, present))
             const ry = lerp(boundY, relY, Math.max(release * 0.35, present))
-            const prevBoundX = chainOriginX + 18 + (r - 1) * 20
-            const prevBoundY = 104 - chainYShift - (r - 1) * 14
+            const prevBoundX = chainOriginX + 18 - prevDist * 18
+            const prevBoundY = 104 - chainYShift - prevDist * 16
             const prevRelX = 338 + (r - 1) * 28
             const prevRelY = 74 + ((r - 1) % 2 === 0 ? -9 : 9)
             const px = lerp(prevBoundX, prevRelX, Math.max(release * 0.35, present))
