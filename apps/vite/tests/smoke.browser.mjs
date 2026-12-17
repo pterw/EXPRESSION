@@ -717,11 +717,54 @@ async function readFallbackTopology(page) {
       ch3TailSide: svg.querySelector('[data-role="polya-tail"]')?.getAttribute("data-side") ?? null,
       ch3ReleasedReceptors: qAll('[data-role="export-receptor"][data-released="true"]').length,
       ch3BoundReceptors: qAll('[data-role="export-receptor"][data-released="false"]').length,
+      ch3UnreleasedMaxDist: (() => {
+        const strand = svg.querySelector('[data-role="mrna-strand"]')?.getAttribute("d") ?? ""
+        const pts = [...strand.matchAll(/[ML](-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)/g)].map((m) => [
+          Number(m[1]),
+          Number(m[2]),
+        ])
+        const bound = qAll('[data-role="export-receptor"][data-released="false"]')
+        if (bound.length === 0) return 0
+        if (pts.length < 2) return Infinity
+        let maxD = 0
+        for (const el of bound) {
+          const rx = Number(el.getAttribute("data-x") ?? NaN)
+          const ry = Number(el.getAttribute("data-y") ?? NaN)
+          if (!Number.isFinite(rx) || !Number.isFinite(ry)) return Infinity
+          let best = Infinity
+          for (let i = 1; i < pts.length; i++) {
+            const [ax, ay] = pts[i - 1]
+            const [bx, by] = pts[i]
+            const dx = bx - ax
+            const dy = by - ay
+            const len2 = dx * dx + dy * dy
+            const t =
+              len2 > 0 ? Math.max(0, Math.min(1, ((rx - ax) * dx + (ry - ay) * dy) / len2)) : 0
+            const px = ax + t * dx
+            const py = ay + t * dy
+            const dist = Math.hypot(rx - px, ry - py)
+            if (dist < best) best = dist
+          }
+          if (best > maxD) maxD = best
+        }
+        return maxD
+      })(),
       ch4Small: qAll('[data-role="ribosome-small"]').length,
       ch4SmallSeparated: qAll('[data-role="ribosome-small"][data-separated="true"]').length,
       ch4Large: qAll('[data-role="ribosome-large"]').length,
       ch4LargeSeparated: qAll('[data-role="ribosome-large"][data-separated="true"]').length,
       ch4Trna: qAll('[data-role="trna"]').length,
+      ch4HolderCodon:
+        svg.querySelector('[data-role="trna"][data-holder="true"]')?.getAttribute("data-codon") ??
+        null,
+      ch4HolderMatch: (() => {
+        const trna = svg.querySelector('[data-role="trna"][data-holder="true"]')
+        const slot = svg.querySelector('[data-role="codon-slot"][data-codon="GAA"]')
+        if (!trna || !slot) return false
+        const tx = Number(trna.getAttribute("data-x") ?? NaN)
+        const sx = Number(slot.getAttribute("data-x") ?? NaN)
+        return Number.isFinite(tx) && Number.isFinite(sx) && Math.abs(tx - sx) <= 1
+      })(),
       ch4Factor: qAll('[data-role="release-factor"]').length,
       ch4Residues: qAll('[data-role="peptide-residue"]').map((el) =>
         el.getAttribute("data-residue")
@@ -873,6 +916,12 @@ async function checkFallbackParity(browser, baseUrl, baseOrigin) {
       // Ch3 nuclear export -> emergence -> free -> backward seek
       await setFallbackChapter(page, 3, cfg.mobile)
       await waitFadeClear(page)
+      await scrubFallbackProgress(page, 0)
+      const ch3p0 = await readFallbackTopology(page)
+      check(
+        ch3p0.ch3BoundReceptors === 3 && ch3p0.ch3UnreleasedMaxDist <= 2,
+        `fallback-parity-${cfg.name} Ch3 p=0.00: 3 unreleased receptors lie on mrna-strand (maxDist=${ch3p0.ch3UnreleasedMaxDist.toFixed(2)})`
+      )
       await scrubFallbackProgress(page, 0.38)
       const ch3p38 = await readFallbackTopology(page)
       check(
@@ -903,8 +952,10 @@ async function checkFallbackParity(browser, baseUrl, baseOrigin) {
       await scrubFallbackProgress(page, 0.1)
       const ch3Back = await readFallbackTopology(page)
       check(
-        ch3Back.ch3TailSide === "nucleus" && ch3Back.ch3BoundReceptors === 3,
-        `fallback-parity-${cfg.name} Ch3 0.90->0.10 backward seek: restores nuclear bound state`
+        ch3Back.ch3TailSide === "nucleus" &&
+          ch3Back.ch3BoundReceptors === 3 &&
+          ch3Back.ch3UnreleasedMaxDist <= 2,
+        `fallback-parity-${cfg.name} Ch3 0.90->0.10 backward seek: restores nuclear bound state on strand`
       )
 
       // Ch4 translation -> free start -> growing chain -> released 5-residue chain -> backward seek
@@ -924,9 +975,11 @@ async function checkFallbackParity(browser, baseUrl, baseOrigin) {
         ch4MidMeasured.ok &&
           ch4Mid.ch4Small === 1 &&
           ch4Mid.ch4Large === 1 &&
+          ch4Mid.ch4HolderCodon === "3" &&
+          ch4Mid.ch4HolderMatch &&
           ch4Mid.ch4Residues.join(",") === "Met,Ala,Phe" &&
           ch4Mid.ch4Bonds === 2,
-        `fallback-parity-${cfg.name} Ch4 p=0.48: bound ribosome, Met-Ala-Phe (2 bonds), HUD clear`
+        `fallback-parity-${cfg.name} Ch4 p=0.48: bound ribosome, holder tRNA on GAA (#3), Met-Ala-Phe (2 bonds), HUD clear`
       )
       if (cfg.name === "desktop-still" || cfg.name === "mobile-normal-prev") {
         await page.screenshot({ path: join(outDir, `fallback-${cfg.name}-ch4.png`) })

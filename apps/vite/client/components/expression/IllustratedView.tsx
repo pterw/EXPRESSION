@@ -14,7 +14,9 @@ import { useLookSettings } from "./three/lookSettings"
 import { getPalette, swatchVars, type PaletteBundle } from "./three/visuals"
 import {
   CODONS,
+  TL,
   lerp,
+  tlArrive,
   tlFactorIn,
   tlFactorOut,
   tlInitArrive,
@@ -615,6 +617,18 @@ function ExportSchematic({ D, M, p }: PaletteProps) {
   }
   const [capX, capY] = arcPoint(capArc)
   const [tailX, tailY] = arcPoint(tailArc)
+  const mrnaArcs = [
+    ...Array.from({ length: 21 }, (_, idx) => lerp(tailArc, capArc, idx / 20)),
+    ...[EXPORT.NUC_FACE - 1.2, EXPORT.NUC_FACE, EXPORT.CYTO_FACE, EXPORT.CYTO_FACE + 1.4].filter(
+      (a) => a > tailArc && a < capArc
+    ),
+  ].sort((a, b) => a - b)
+  const mrnaD = mrnaArcs
+    .map((a, idx) => {
+      const [x, y] = arcPoint(a)
+      return `${idx === 0 ? "M" : "L"}${x.toFixed(2)} ${y.toFixed(2)}`
+    })
+    .join(" ")
 
   const capSide =
     capArc >= EXPORT.CYTO_FACE ? "cytoplasm" : capArc <= EXPORT.NUC_FACE ? "nucleus" : "pore"
@@ -667,11 +681,12 @@ function ExportSchematic({ D, M, p }: PaletteProps) {
       {/* Moving mRNA thread from tail -> pore -> cap */}
       <path
         data-role="mrna-strand"
-        d={`M${tailX} ${tailY} C240 ${Math.min(220, tailY)}, 240 ${Math.max(50, capY)}, ${capX} ${capY}`}
+        d={mrnaD}
         fill="none"
         stroke={D.rna}
         strokeWidth="5.5"
         strokeLinecap="round"
+        strokeLinejoin="round"
       />
       <g
         data-role="cap"
@@ -704,13 +719,15 @@ function ExportSchematic({ D, M, p }: PaletteProps) {
         const [cx, cy] = arcPoint(carrierArc)
         const rel = exportRelease(p, k)
         const released = rel >= 0.95
-        const rx = cx + (k % 2 === 0 ? -1 : 1) * (10 + rel * 44)
+        const rx = cx + (k % 2 === 0 ? -1 : 1) * rel * 46
         const ry = cy - rel * 12
         return (
           <g
             key={k}
             data-role="export-receptor"
             data-released={released ? "true" : "false"}
+            data-x={rx.toFixed(2)}
+            data-y={ry.toFixed(2)}
             opacity={1 - 0.55 * rel}
             transform={`translate(${rx} ${ry})`}
           >
@@ -752,6 +769,23 @@ function TranslationSchematic({ D, p }: PaletteProps) {
   const exitTrna = tlTerminalExit(CODONS.length - 3, p)
   const pTrnaExit = tlTerminalExit(CODONS.length - 2, p)
   const released = tl.holder.kind === "released"
+  const holderCodon = tl.holder.kind === "trna" ? tl.holder.codon : -1
+  const holderArrive =
+    holderCodon === 0
+      ? initArr
+      : holderCodon >= 1 && holderCodon <= TL.CYCLES
+        ? tlArrive(holderCodon, p)
+        : 1
+  const holderX = holderCodon >= 0 ? (scan < 1 ? activeX : codonStart + holderCodon * codonStep) : 0
+  const holderY = mY - 26 - (1 - holderArrive) * 16
+  const arrivingCycle =
+    tl.cycle >= 1 && tl.cycle !== holderCodon && tlArrive(tl.cycle, p) > 0.05 ? tl.cycle : -1
+  const arrivingOffset = arrivingCycle >= 1 ? (1 - tlArrive(arrivingCycle, p)) * 18 : 0
+  const chainOriginX =
+    scan < 1
+      ? activeX
+      : codonStart + (holderCodon >= 0 ? holderCodon : CODONS.length - 2) * codonStep
+  const chainYShift = scan < 1 ? (1 - initArr) * 16 : 0
 
   return (
     <g data-role="translation" data-phase={tl.id}>
@@ -776,7 +810,7 @@ function TranslationSchematic({ D, p }: PaletteProps) {
         const isP = tl.pSite === idx
         const isA = tl.aSite === idx
         return (
-          <g key={c.codon} data-role="codon-slot" data-codon={c.codon}>
+          <g key={c.codon} data-role="codon-slot" data-codon={c.codon} data-x={cx}>
             <line
               x1={cx}
               y1={mY - 9}
@@ -839,11 +873,54 @@ function TranslationSchematic({ D, p }: PaletteProps) {
         </g>
       )}
 
+      {!isFreeStart && tl.pSite >= 0 && tl.pSite !== holderCodon && pTrnaExit < 0.95 && (
+        <g
+          data-role="trna"
+          data-holder="false"
+          data-codon={tl.pSite}
+          data-x={(codonStart + tl.pSite * codonStep).toFixed(2)}
+          opacity={tl.holder.kind === "released" ? 1 - pTrnaExit : Math.max(0.25, 1 - exitTrna)}
+          transform={`translate(${codonStart + tl.pSite * codonStep} ${mY - 26})`}
+        >
+          <path
+            d="M0 22 L0 -26 L18 -40"
+            fill="none"
+            stroke={D.trna}
+            strokeWidth="7"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </g>
+      )}
+
+      {!isFreeStart && arrivingCycle >= 1 && (
+        <g
+          data-role="trna"
+          data-holder="false"
+          data-codon={arrivingCycle}
+          data-x={(codonStart + arrivingCycle * codonStep).toFixed(2)}
+          opacity={tlArrive(arrivingCycle, p)}
+          transform={`translate(${codonStart + arrivingCycle * codonStep} ${mY - 26 - arrivingOffset})`}
+        >
+          <path
+            d="M0 22 L0 -26 L18 -40"
+            fill="none"
+            stroke={D.trna}
+            strokeWidth="7"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </g>
+      )}
+
       {!isFreeStart && tl.holder.kind === "trna" && (
         <g
           data-role="trna"
-          opacity={Math.max(0.25, 1 - Math.max(exitTrna, pTrnaExit))}
-          transform={`translate(${activeX} ${mY - 26})`}
+          data-holder="true"
+          data-codon={holderCodon}
+          data-x={holderX.toFixed(2)}
+          opacity={scan < 1 ? initArr : Math.max(0.25, 1 - Math.max(exitTrna, pTrnaExit))}
+          transform={`translate(${holderX} ${holderY})`}
         >
           <path
             d="M0 22 L0 -26 L18 -40"
@@ -876,14 +953,14 @@ function TranslationSchematic({ D, p }: PaletteProps) {
       {!isFreeStart && tl.residues > 0 && (
         <g data-role="peptide-chain" data-released={released ? "true" : "false"}>
           {PEPTIDE_NAMES.slice(0, tl.residues).map((name, r) => {
-            const boundX = activeX + 20 + r * 20
-            const boundY = 104 - r * 14
+            const boundX = chainOriginX + 18 + r * 20
+            const boundY = 104 - chainYShift - r * 14
             const relX = 338 + r * 28
             const relY = 74 + (r % 2 === 0 ? -9 : 9)
             const rx = lerp(boundX, relX, Math.max(release * 0.35, present))
             const ry = lerp(boundY, relY, Math.max(release * 0.35, present))
-            const prevBoundX = activeX + 20 + (r - 1) * 20
-            const prevBoundY = 104 - (r - 1) * 14
+            const prevBoundX = chainOriginX + 18 + (r - 1) * 20
+            const prevBoundY = 104 - chainYShift - (r - 1) * 14
             const prevRelX = 338 + (r - 1) * 28
             const prevRelY = 74 + ((r - 1) % 2 === 0 ? -9 : 9)
             const px = lerp(prevBoundX, prevRelX, Math.max(release * 0.35, present))
