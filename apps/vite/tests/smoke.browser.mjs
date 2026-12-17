@@ -675,11 +675,44 @@ async function readFallbackTopology(page) {
       palette: svg.getAttribute("data-palette"),
       ch0Packet: qAll('[data-role="mrna-packet"]').length,
       ch1Pol2: qAll('[data-role="pol2"]').length,
+      ch1Clear: (() => {
+        const tr = svg.querySelector('[data-role="transcript"]')
+        const polEl = svg.querySelector('[data-role="pol2"] ellipse')
+        if (!tr || !polEl) return false
+        const trBox = tr.getBoundingClientRect()
+        const polBox = polEl.getBoundingClientRect()
+        return tr.getAttribute("data-released") === "true" && trBox.right < polBox.left
+      })(),
       ch2Lariat: qAll('[data-role="intron-lariat"]').length,
+      ch2LoopClosed: (() => {
+        const lar = svg.querySelector('[data-role="intron-lariat"]')
+        const loop = svg.querySelector('[data-role="intron-loop"]')
+        const tail = svg.querySelector('[data-role="intron-tail"]')
+        const bond = svg.querySelector('[data-role="lariat-bond"]')
+        if (!lar || !loop || !tail || !bond) return false
+        const bx = Number(bond.getAttribute("cx"))
+        const by = Number(bond.getAttribute("cy"))
+        const d = loop.getAttribute("d") || ""
+        const x1 = Number(tail.getAttribute("x1"))
+        const y1 = Number(tail.getAttribute("y1"))
+        return (
+          lar.getAttribute("data-loop-closed") === "true" &&
+          d.startsWith(`M${bx} ${by}`) &&
+          d.endsWith(`${bx} ${by} Z`) &&
+          Math.abs(x1 - bx) <= 0.01 &&
+          Math.abs(y1 - by) <= 0.01
+        )
+      })(),
       ch2BranchBond: qAll('[data-role="lariat-bond"]').length,
       ch2Ligated: qAll('[data-role="ligated-junction"]').length,
       ch2PolyABeads: qAll('[data-role="polya-tail"] circle').length,
       ch2Receptors: qAll('[data-role="export-receptor"]').length,
+      ch3CytoFace: Number(svg.getAttribute("data-cyto-face") ?? 120),
+      ch3NucFace: Number(svg.getAttribute("data-nuc-face") ?? 150),
+      ch3CapY: Number(svg.querySelector('[data-role="cap"]')?.getAttribute("data-y") ?? NaN),
+      ch3TailY: Number(
+        svg.querySelector('[data-role="polya-tail"]')?.getAttribute("data-y") ?? NaN
+      ),
       ch3CapSide: svg.querySelector('[data-role="cap"]')?.getAttribute("data-side") ?? null,
       ch3TailSide: svg.querySelector('[data-role="polya-tail"]')?.getAttribute("data-side") ?? null,
       ch3ReleasedReceptors: qAll('[data-role="export-receptor"][data-released="true"]').length,
@@ -799,6 +832,12 @@ async function checkFallbackParity(browser, baseUrl, baseOrigin) {
       if (cfg.name === "desktop-still" || cfg.name === "mobile-normal-prev") {
         await page.screenshot({ path: join(outDir, `fallback-${cfg.name}-ch1.png`) })
       }
+      await scrubFallbackProgress(page, 0.92)
+      const ch1p92 = await readFallbackTopology(page)
+      check(
+        ch1p92.ch1Clear,
+        `fallback-parity-${cfg.name} Ch1 p=0.92: released transcript clears polymerase ellipse`
+      )
 
       // Ch2 lariat -> ligation/tail -> backward seek
       await setFallbackChapter(page, 2, cfg.mobile)
@@ -815,8 +854,8 @@ async function checkFallbackParity(browser, baseUrl, baseOrigin) {
       await scrubFallbackProgress(page, 0.55)
       const ch2p55 = await readFallbackTopology(page)
       check(
-        ch2p55.ch2Ligated === 1 && ch2p55.ch2BranchBond === 1,
-        `fallback-parity-${cfg.name} Ch2 p=0.55: ligated junction & lariat branch bond present`
+        ch2p55.ch2Ligated === 1 && ch2p55.ch2BranchBond === 1 && ch2p55.ch2LoopClosed,
+        `fallback-parity-${cfg.name} Ch2 p=0.55: ligated junction, branch bond, closed lariat loop & 3' tail`
       )
       await scrubFallbackProgress(page, 0.92)
       const ch2p92 = await readFallbackTopology(page)
@@ -837,17 +876,27 @@ async function checkFallbackParity(browser, baseUrl, baseOrigin) {
       await scrubFallbackProgress(page, 0.38)
       const ch3p38 = await readFallbackTopology(page)
       check(
-        ch3p38.ch3CapSide === "cytoplasm" && ch3p38.ch3TailSide === "nucleus",
-        `fallback-parity-${cfg.name} Ch3 p=0.38: cap in cytoplasm, poly(A) tail in nucleus`
+        ch3p38.ch3CapSide === "cytoplasm" &&
+          ch3p38.ch3CapY <= ch3p38.ch3CytoFace &&
+          ch3p38.ch3TailSide === "nucleus" &&
+          ch3p38.ch3TailY >= ch3p38.ch3NucFace,
+        `fallback-parity-${cfg.name} Ch3 p=0.38: cap above cyto face (${ch3p38.ch3CapY} <= ${ch3p38.ch3CytoFace}), tail below nuc face`
       )
       if (cfg.name === "desktop-still" || cfg.name === "mobile-normal-prev") {
         await page.screenshot({ path: join(outDir, `fallback-${cfg.name}-ch3.png`) })
       }
+      await scrubFallbackProgress(page, 0.6)
+      const ch3p60 = await readFallbackTopology(page)
+      check(
+        ch3p60.phase === "free" && ch3p60.ch3TailY < ch3p60.ch3CytoFace,
+        `fallback-parity-${cfg.name} Ch3 p=0.60: free tail visually clears cyto face (${ch3p60.ch3TailY} < ${ch3p60.ch3CytoFace})`
+      )
       await scrubFallbackProgress(page, 0.9)
       const ch3p90 = await readFallbackTopology(page)
       check(
         ch3p90.phase === "free" &&
           ch3p90.ch3TailSide === "cytoplasm" &&
+          ch3p90.ch3TailY < ch3p90.ch3CytoFace &&
           ch3p90.ch3ReleasedReceptors === 3,
         `fallback-parity-${cfg.name} Ch3 p=0.90: free phase, tail cytoplasmic, 3 released receptors`
       )

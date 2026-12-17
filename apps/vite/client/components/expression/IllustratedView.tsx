@@ -249,19 +249,22 @@ function CellSchematic({ D, M, p }: PaletteProps) {
 function TranscriptionSchematic({ D, p }: PaletteProps) {
   const tx = txPhase(p)
   const polX = lerp(132, 316, tx.elong) + tx.cont * 24
+  const anchorPolX = lerp(132, 316, tx.elong)
   const bubble = 26 * tx.open
   const liftY = tx.lift * 46
   const leftBubble = Math.max(46, polX - 42)
   const rightBubble = Math.min(434, polX + 42)
 
-  // RNA chain emerges smoothly from the active site and detaches upward upon cleavage.
+  // RNA chain tracks Pol II up to cleavage, then separates to an independent free pose clear of Pol II.
   const rnaLen = 190 * tx.elong
-  const shiftX = -tx.release * 20
-  const shiftY = -tx.release * 34
-  const tailX = polX - 4 + shiftX
-  const tailY = 142 + shiftY
-  const headX = tailX - rnaLen
-  const headY = tailY - 48 * Math.min(1, tx.elong * 1.15)
+  const cleaveTailX = anchorPolX - 4
+  const cleaveTailY = 142
+  const cleaveHeadX = cleaveTailX - rnaLen
+  const cleaveHeadY = cleaveTailY - 48 * Math.min(1, tx.elong * 1.15)
+  const headX = lerp(cleaveHeadX, 56, tx.release)
+  const headY = lerp(cleaveHeadY, 86, tx.release)
+  const tailX = lerp(cleaveTailX, 242, tx.release)
+  const tailY = lerp(cleaveTailY, 86, tx.release)
   const ex1End = 0.34
   const intronEnd = 0.68
   const xEx1 = lerp(headX, tailX, Math.min(1, ex1End))
@@ -291,7 +294,7 @@ function TranscriptionSchematic({ D, p }: PaletteProps) {
 
       {/* Nascent or cleaved pre-mRNA (Exon 1 -> dashed Intron -> Exon 2) */}
       {tx.elong > 0.02 && (
-        <g data-role="transcript">
+        <g data-role="transcript" data-released={tx.release >= 0.95 ? "true" : "false"}>
           <line
             data-role="rna-exon1"
             x1={headX}
@@ -403,14 +406,14 @@ function ProcessingSchematic({ D, p }: PaletteProps) {
   const bodyVis = pr.body * (1 - 0.85 * pr.depart)
   const departY = pr.depart * 56
 
-  // Lariat folds from an intron arch (y = 154 -> 112) into a closed loop lifted by departY.
-  const intLeftX = pr.cut1 ? lerp(ex1End + 8, 224, pr.swing) : ex1End
-  const intLeftY = (pr.cut1 ? lerp(154, 124, pr.swing) : 154) - departY
-  const intRightX = pr.cut2 ? lerp(ex2Start - 8, 256, pr.swing) : ex2Start
-  const intRightY = (pr.cut2 ? lerp(154, 126, pr.swing) : 154) - departY
-  const archY = 104 - 24 * pr.swing - departY
-  const branchX = lerp(248, 226, pr.swing)
-  const branchY = lerp(120, 124, pr.swing) - departY
+  // Lariat folds from an open intron arch into a closed loop anchored at the branch point + 3' tail.
+  const branchX = 238
+  const branchY = 128 - departY
+  const intLeftX = pr.cut1 ? lerp(ex1End + 8, branchX, pr.swing) : ex1End
+  const intLeftY = pr.cut1 ? lerp(154 - departY, branchY, pr.swing) : 154 - departY
+  const intRightX = pr.cut2 ? lerp(ex2Start - 6, branchX + 28, pr.join) : ex2Start
+  const intRightY = (pr.cut2 ? lerp(154, 136, pr.join) : 154) - departY
+  const archY = 104 - 22 * pr.swing - departY
 
   return (
     <g data-role="processing">
@@ -522,24 +525,52 @@ function ProcessingSchematic({ D, p }: PaletteProps) {
         </g>
       )}
       {!gone && (
-        <g data-role="intron-lariat" opacity={1 - 0.8 * pr.depart}>
-          <path
-            d={`M${intLeftX} ${intLeftY} C${intLeftX + 10} ${archY}, ${intRightX - 10} ${archY}, ${intRightX} ${intRightY}`}
-            fill="none"
-            stroke={D.intron}
-            strokeWidth="4.5"
-            strokeDasharray="6 4"
-            strokeLinecap="round"
-          />
-          {pr.branchBond && (
-            <circle
-              data-role="lariat-bond"
-              cx={intLeftX}
-              cy={intLeftY}
-              r="4.5"
-              fill={D.peptide}
+        <g
+          data-role="intron-lariat"
+          data-loop-closed={pr.branchBond ? "true" : "false"}
+          opacity={1 - 0.8 * pr.depart}
+        >
+          {pr.branchBond ? (
+            <>
+              <path
+                data-role="intron-loop"
+                d={`M${branchX} ${branchY} C${branchX - 30} ${branchY - 4}, ${branchX - 30} ${branchY - 42}, ${branchX} ${branchY - 42} C${branchX + 30} ${branchY - 42}, ${branchX + 30} ${branchY - 4}, ${branchX} ${branchY} Z`}
+                fill="none"
+                stroke={D.intron}
+                strokeWidth="4.5"
+                strokeDasharray="6 4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <line
+                data-role="intron-tail"
+                x1={branchX}
+                y1={branchY}
+                x2={intRightX}
+                y2={intRightY}
+                stroke={D.intron}
+                strokeWidth="4.5"
+                strokeDasharray="6 4"
+                strokeLinecap="round"
+              />
+              <circle
+                data-role="lariat-bond"
+                cx={branchX}
+                cy={branchY}
+                r="4.5"
+                fill={D.peptide}
+                stroke={D.intron}
+                strokeWidth="1.5"
+              />
+            </>
+          ) : (
+            <path
+              d={`M${intLeftX} ${intLeftY} C${intLeftX + 10} ${archY}, ${intRightX - 10} ${archY}, ${intRightX} ${intRightY}`}
+              fill="none"
               stroke={D.intron}
-              strokeWidth="1.5"
+              strokeWidth="4.5"
+              strokeDasharray="6 4"
+              strokeLinecap="round"
             />
           )}
           <SvgLabel x={238} y={archY + 14} fill={D.intron} size={9.5}>
@@ -567,12 +598,23 @@ function ExportSchematic({ D, M, p }: PaletteProps) {
   const capArc = head + EXPORT.CAP_LEAD
   const tailArc = head - (EXPORT.NB - 1) * EXPORT.BSP
 
-  // Map pore-axis coordinate (cytoplasm positive, nucleus negative) to vertical stage Y.
-  const arcToY = (arc: number) => Math.max(36, Math.min(238, 135 - arc * 15))
-  const capY = arcToY(capArc)
-  const tailY = arcToY(tailArc)
-  const capX = 240 + Math.max(0, capArc - 2.2) * 26
-  const tailX = 240 - Math.max(0, -tailArc - 2.2) * 22
+  // Map shared EXPORT channel faces directly onto the drawn bilayer faces (y = 120 cyto, y = 150 nuc).
+  const CYTO_Y = 120
+  const NUC_Y = 150
+  const arcPoint = (arc: number): [number, number] => {
+    if (arc > EXPORT.CYTO_FACE) {
+      const d = arc - EXPORT.CYTO_FACE
+      return [240 + Math.min(182, Math.max(0, d - 1.4) * 20), Math.max(38, CYTO_Y - d * 9.5)]
+    }
+    if (arc < EXPORT.NUC_FACE) {
+      const d = EXPORT.NUC_FACE - arc
+      return [240 - Math.min(168, Math.max(0, d - 1.2) * 18), Math.min(234, NUC_Y + d * 9.5)]
+    }
+    const u = (arc - EXPORT.NUC_FACE) / (EXPORT.CYTO_FACE - EXPORT.NUC_FACE)
+    return [240, lerp(NUC_Y, CYTO_Y, u)]
+  }
+  const [capX, capY] = arcPoint(capArc)
+  const [tailX, tailY] = arcPoint(tailArc)
 
   const capSide =
     capArc >= EXPORT.CYTO_FACE ? "cytoplasm" : capArc <= EXPORT.NUC_FACE ? "nucleus" : "pore"
@@ -580,26 +622,31 @@ function ExportSchematic({ D, M, p }: PaletteProps) {
     tailArc >= EXPORT.CYTO_FACE ? "cytoplasm" : tailArc <= EXPORT.NUC_FACE ? "nucleus" : "pore"
 
   return (
-    <g data-role="nuclear-export" data-phase={phaseId}>
+    <g
+      data-role="nuclear-export"
+      data-phase={phaseId}
+      data-cyto-face={CYTO_Y}
+      data-nuc-face={NUC_Y}
+    >
       {/* Double-bilayer nuclear envelope separated by the nuclear pore */}
       <g data-role="nuclear-envelope">
         <path
-          d="M26 120 L204 120 M276 120 L454 120"
+          d={`M26 ${CYTO_Y} L204 ${CYTO_Y} M276 ${CYTO_Y} L454 ${CYTO_Y}`}
           stroke={M.nucleus}
           strokeWidth="5"
           strokeLinecap="round"
         />
         <path
-          d="M26 150 L204 150 M276 150 L454 150"
+          d={`M26 ${NUC_Y} L204 ${NUC_Y} M276 ${NUC_Y} L454 ${NUC_Y}`}
           stroke={M.nucleus}
           strokeWidth="5"
           strokeLinecap="round"
         />
-        <rect x="196" y="112" width="24" height="46" rx="8" fill={D.machinery} />
-        <rect x="260" y="112" width="24" height="46" rx="8" fill={D.machinery} />
+        <rect x="196" y={CYTO_Y} width="24" height={NUC_Y - CYTO_Y} rx="6" fill={D.machinery} />
+        <rect x="260" y={CYTO_Y} width="24" height={NUC_Y - CYTO_Y} rx="6" fill={D.machinery} />
         {/* Nuclear basket */}
         <path
-          d="M208 158 L220 198 L260 198 L272 158"
+          d={`M208 ${NUC_Y + 4} L220 198 L260 198 L272 ${NUC_Y + 4}`}
           fill="none"
           stroke={D.machineryAlt}
           strokeWidth="2.2"
@@ -626,14 +673,24 @@ function ExportSchematic({ D, M, p }: PaletteProps) {
         strokeWidth="5.5"
         strokeLinecap="round"
       />
-      <g data-role="cap" data-side={capSide} transform={`translate(${capX} ${capY})`}>
+      <g
+        data-role="cap"
+        data-side={capSide}
+        data-y={capY.toFixed(2)}
+        transform={`translate(${capX} ${capY})`}
+      >
         <circle cx="0" cy="0" r="8.5" fill={D.peptide} fillOpacity="0.28" />
         <circle cx="0" cy="0" r="6" fill={D.peptide} stroke="var(--foreground)" strokeWidth="1.5" />
         <SvgLabel x={16} y={4} anchor="start" fill="var(--foreground)" size={9.5}>
           5′ cap
         </SvgLabel>
       </g>
-      <g data-role="polya-tail" data-side={tailSide} transform={`translate(${tailX} ${tailY})`}>
+      <g
+        data-role="polya-tail"
+        data-side={tailSide}
+        data-y={tailY.toFixed(2)}
+        transform={`translate(${tailX} ${tailY})`}
+      >
         <circle cx="0" cy="0" r="4" fill={D.rna} />
         <circle cx="-8" cy="3" r="3" fill={D.rna} opacity="0.85" />
         <SvgLabel x={-14} y={5} anchor="end" fill={D.rna} size={9.5}>
@@ -644,8 +701,7 @@ function ExportSchematic({ D, M, p }: PaletteProps) {
       {/* Position-governed export receptors detaching on the cytoplasmic side */}
       {EXPORT.CARRIERS.map((beadIdx, k) => {
         const carrierArc = head - beadIdx * EXPORT.BSP
-        const cy = arcToY(carrierArc)
-        const cx = 240 + Math.max(0, carrierArc - 2.2) * 26 - Math.max(0, -carrierArc - 2.2) * 22
+        const [cx, cy] = arcPoint(carrierArc)
         const rel = exportRelease(p, k)
         const released = rel >= 0.95
         const rx = cx + (k % 2 === 0 ? -1 : 1) * (10 + rel * 44)
