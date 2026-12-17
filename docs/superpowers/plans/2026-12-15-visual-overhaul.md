@@ -444,7 +444,7 @@ Wave 3 (Serial PR #5):   WP5 — Illustrated Fallback Parity & Cross-Exhibit Reg
 - **Performance & Visual Check:** Capture `?xp-fallback=1` screenshots across Ch0–Ch4 (`1440x900` and `390x844`, both palettes, settled & normal) and visually verify contrast, label clarity, and zero HUD overlap.
 
 - [x] Rebuild `IllustratedView.tsx` chapter 0–4 SVGs with high-contrast semantic colors from `visuals.ts`, legible inline annotations, scalar `const p = useProgress((v) => v)`, and render-derived phases from `cellTravel`, `txPhase`, `processingPhase`, `exportPhaseId`/`exportHead`/`exportRelease`, and `tlPhase`/`CODONS`.
-- [ ] Add settled & non-still fallback checks across both palettes (`task02`, `previous`), backward seeks (`0.90 -> 0.10`), non-obscured SVG pixel contrast, role-specific boundary topology (Ch2–Ch4), absent 3D-only controls, and all 3 negative controls to `apps/vite/tests/smoke.browser.mjs`; verify `?xp-fallback=1` across Ch0–Ch4 at `1440x900` and `390x844`.
+- [x] Add settled & non-still fallback checks across both palettes (`task02`, `previous`), backward seeks (`0.90 -> 0.10`), non-obscured SVG pixel contrast, role-specific boundary topology (Ch2–Ch4), absent 3D-only controls, and all 3 negative controls to `apps/vite/tests/smoke.browser.mjs`; verify `?xp-fallback=1` across Ch0–Ch4 at `1440x900` and `390x844`.
 
 ### Task 5.2 — Final Cross-Exhibit Benchmark, Regression Audit & Documentation Update
 

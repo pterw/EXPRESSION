@@ -572,6 +572,418 @@ function report() {
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text}\n`)
 }
 
+function assertNoFallback3dControls(names) {
+  const forbidden = new Set([
+    "Cutaway",
+    "Translucent",
+    "Overview",
+    "Reveal",
+    "Cytoskeleton",
+    "Follow",
+    "Labels",
+    "Reset view",
+    "Focus structure",
+  ])
+  return names.filter((n) => forbidden.has(n))
+}
+
+async function scrubFallbackProgress(page, p) {
+  await page.evaluate((value) => {
+    const el = document.getElementById("xp-progress")
+    if (!el) throw new Error("missing #xp-progress")
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
+    setter?.call(el, String(Math.round(value * 1000)))
+    el.dispatchEvent(new Event("input", { bubbles: true }))
+  }, p)
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+  )
+}
+
+async function setFallbackChapter(page, chapterIndex, mobile) {
+  if (mobile) {
+    await page.locator("#xp-chapter").selectOption(String(chapterIndex))
+  } else {
+    await page.locator('nav[aria-label="Journey chapters"] button').nth(chapterIndex).click()
+  }
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+  )
+}
+
+async function measureFallbackSvg(page) {
+  const state = await page.evaluate(() => {
+    const stage = document.querySelector(".xp-stage")
+    const svg = stage?.querySelector("svg.xp-illustrated-svg")
+    const fade = stage?.querySelector(".xp-fade")
+    const topEl = stage?.querySelector('[data-reserve="top"]')
+    const botEl = stage?.querySelector('[data-reserve="bottom"]')
+    if (!stage || !svg || !topEl || !botEl) return null
+    const sr = svg.getBoundingClientRect()
+    const tr = topEl.getBoundingClientRect()
+    const br = botEl.getBoundingClientRect()
+    const fadeStyle = fade ? getComputedStyle(fade) : null
+    const fadeCleared =
+      !fade ||
+      fadeStyle.display === "none" ||
+      fadeStyle.visibility === "hidden" ||
+      parseFloat(fadeStyle.opacity || "1") < 0.05
+    const buttons = [...document.querySelectorAll("button")].map(
+      (b) => b.getAttribute("aria-label") || b.textContent?.trim() || ""
+    )
+    const mrnaStroke =
+      svg
+        .querySelector('[data-role="mrna"], [data-role="exon1"], [data-role="mrna-strand"]')
+        ?.getAttribute("stroke") ?? null
+    const tRnaStroke = svg.querySelector('[data-role="trna"] path')?.getAttribute("stroke") ?? null
+    return {
+      chapter: svg.getAttribute("data-chapter"),
+      phase: svg.getAttribute("data-phase"),
+      palette: svg.getAttribute("data-palette"),
+      svgBox: { x: sr.left, y: sr.top, width: sr.width, height: sr.height },
+      clearsTop: sr.top >= tr.bottom - 1,
+      clearsBottom: sr.bottom <= br.top + 1,
+      fadeCleared,
+      buttons,
+      mrnaStroke,
+      tRnaStroke,
+    }
+  })
+  if (!state || state.svgBox.width <= 0 || state.svgBox.height <= 0) {
+    return { ok: false, reason: "missing or empty SVG box", state, stddev: 0 }
+  }
+  const forbidden3d = assertNoFallback3dControls(state.buttons)
+  const png = await page.screenshot({ clip: state.svgBox })
+  const stddev = await canvasStdDev(page, png)
+  const ok =
+    state.fadeCleared &&
+    stddev > 10 &&
+    state.clearsTop &&
+    state.clearsBottom &&
+    forbidden3d.length === 0
+  return { ok, stddev, state: { ...state, forbidden3d } }
+}
+
+async function readFallbackTopology(page) {
+  return page.evaluate(() => {
+    const svg = document.querySelector("svg.xp-illustrated-svg")
+    if (!svg) return null
+    const qAll = (sel) => [...svg.querySelectorAll(sel)]
+    return {
+      chapter: Number(svg.getAttribute("data-chapter")),
+      phase: svg.getAttribute("data-phase"),
+      palette: svg.getAttribute("data-palette"),
+      ch0Packet: qAll('[data-role="mrna-packet"]').length,
+      ch1Pol2: qAll('[data-role="pol2"]').length,
+      ch2Lariat: qAll('[data-role="intron-lariat"]').length,
+      ch2BranchBond: qAll('[data-role="lariat-bond"]').length,
+      ch2Ligated: qAll('[data-role="ligated-junction"]').length,
+      ch2PolyABeads: qAll('[data-role="polya-tail"] circle').length,
+      ch2Receptors: qAll('[data-role="export-receptor"]').length,
+      ch3CapSide: svg.querySelector('[data-role="cap"]')?.getAttribute("data-side") ?? null,
+      ch3TailSide: svg.querySelector('[data-role="polya-tail"]')?.getAttribute("data-side") ?? null,
+      ch3ReleasedReceptors: qAll('[data-role="export-receptor"][data-released="true"]').length,
+      ch3BoundReceptors: qAll('[data-role="export-receptor"][data-released="false"]').length,
+      ch4Small: qAll('[data-role="ribosome-small"]').length,
+      ch4SmallSeparated: qAll('[data-role="ribosome-small"][data-separated="true"]').length,
+      ch4Large: qAll('[data-role="ribosome-large"]').length,
+      ch4LargeSeparated: qAll('[data-role="ribosome-large"][data-separated="true"]').length,
+      ch4Trna: qAll('[data-role="trna"]').length,
+      ch4Factor: qAll('[data-role="release-factor"]').length,
+      ch4Residues: qAll('[data-role="peptide-residue"]').map((el) =>
+        el.getAttribute("data-residue")
+      ),
+      ch4Bonds: qAll('[data-role="peptide-bond"]').length,
+      ch4ChainReleased:
+        svg.querySelector('[data-role="peptide-chain"]')?.getAttribute("data-released") ?? null,
+    }
+  })
+}
+
+function isCh4FreeValid(topo) {
+  return (
+    topo !== null &&
+    topo.phase === "free" &&
+    topo.ch4Small === 0 &&
+    topo.ch4Large === 0 &&
+    topo.ch4Trna === 0 &&
+    topo.ch4Factor === 0 &&
+    topo.ch4Residues.length === 0
+  )
+}
+
+async function waitFadeClear(page) {
+  await page.waitForFunction(() => {
+    const fade = document.querySelector(".xp-fade")
+    if (!fade) return true
+    const st = getComputedStyle(fade)
+    return st.display === "none" || parseFloat(st.opacity || "1") < 0.05
+  })
+}
+
+async function checkFallbackParity(browser, baseUrl, baseOrigin) {
+  const configs = [
+    {
+      name: "desktop-still",
+      width: 1440,
+      height: 900,
+      dpr: 1,
+      mobile: false,
+      still: true,
+      palette: "task02",
+    },
+    {
+      name: "desktop-normal",
+      width: 1440,
+      height: 900,
+      dpr: 1,
+      mobile: false,
+      still: false,
+      palette: "task02",
+    },
+    {
+      name: "desktop-previous",
+      width: 1440,
+      height: 900,
+      dpr: 1,
+      mobile: false,
+      still: true,
+      palette: "previous",
+    },
+    {
+      name: "mobile-normal-prev",
+      width: 390,
+      height: 844,
+      dpr: 3,
+      mobile: true,
+      still: false,
+      palette: "previous",
+    },
+  ]
+  const strokeByPalette = {}
+
+  for (const cfg of configs) {
+    const ctx = await browser.newContext({
+      viewport: { width: cfg.width, height: cfg.height },
+      deviceScaleFactor: cfg.dpr,
+    })
+    const page = await ctx.newPage()
+    watchErrors(page, `fallback-parity-${cfg.name}`, baseOrigin)
+    try {
+      const qs = new URLSearchParams({ "xp-fallback": "1" })
+      if (cfg.still) qs.set("xp-still", "1")
+      if (cfg.palette === "previous") qs.set("xp-palette", "previous")
+      await page.goto(`${baseUrl}?${qs}`, { waitUntil: "load", timeout: STEP_TIMEOUT_MS })
+      await appears(page.getByRole("img", { name: /^Illustrated view/ }).first())
+      await waitFadeClear(page)
+
+      const ch0 = await measureFallbackSvg(page)
+      check(
+        ch0.ok && ch0.state?.palette === cfg.palette,
+        `fallback-parity-${cfg.name} Ch0: cleared fade, HUD clear, stddev ${ch0.stddev.toFixed(1)} > 10, no 3D controls`
+      )
+      if (cfg.name === "desktop-still" || cfg.name === "mobile-normal-prev") {
+        await page.screenshot({ path: join(outDir, `fallback-${cfg.name}-ch0.png`) })
+      }
+
+      // Ch1 transcription: Pol II & nascent transcript
+      await setFallbackChapter(page, 1, cfg.mobile)
+      await waitFadeClear(page)
+      await scrubFallbackProgress(page, 0.42)
+      const ch1p42 = await readFallbackTopology(page)
+      const ch1Measured = await measureFallbackSvg(page)
+      check(
+        ch1Measured.ok && ch1p42.ch1Pol2 === 1,
+        `fallback-parity-${cfg.name} Ch1 p=0.42: Pol II present, HUD clear`
+      )
+      if (cfg.name === "desktop-still" || cfg.name === "mobile-normal-prev") {
+        await page.screenshot({ path: join(outDir, `fallback-${cfg.name}-ch1.png`) })
+      }
+
+      // Ch2 lariat -> ligation/tail -> backward seek
+      await setFallbackChapter(page, 2, cfg.mobile)
+      await waitFadeClear(page)
+      await scrubFallbackProgress(page, 0.38)
+      const ch2p38 = await readFallbackTopology(page)
+      check(
+        ch2p38.ch2Lariat === 1 && ch2p38.ch2Ligated === 0,
+        `fallback-parity-${cfg.name} Ch2 p=0.38: lariat present, unligated`
+      )
+      if (cfg.name === "desktop-still" || cfg.name === "mobile-normal-prev") {
+        await page.screenshot({ path: join(outDir, `fallback-${cfg.name}-ch2.png`) })
+      }
+      await scrubFallbackProgress(page, 0.55)
+      const ch2p55 = await readFallbackTopology(page)
+      check(
+        ch2p55.ch2Ligated === 1 && ch2p55.ch2BranchBond === 1,
+        `fallback-parity-${cfg.name} Ch2 p=0.55: ligated junction & lariat branch bond present`
+      )
+      await scrubFallbackProgress(page, 0.92)
+      const ch2p92 = await readFallbackTopology(page)
+      check(
+        ch2p92.ch2Lariat === 0 && ch2p92.ch2PolyABeads === 7 && ch2p92.ch2Receptors === 3,
+        `fallback-parity-${cfg.name} Ch2 p=0.92: excised lariat gone, poly(A) & 3 export receptors present`
+      )
+      await scrubFallbackProgress(page, 0.1)
+      const ch2Back = await readFallbackTopology(page)
+      check(
+        ch2Back.ch2Lariat === 1 && ch2Back.ch2Ligated === 0 && ch2Back.ch2PolyABeads === 0,
+        `fallback-parity-${cfg.name} Ch2 0.92->0.10 backward seek: restores pre-lariat state`
+      )
+
+      // Ch3 nuclear export -> emergence -> free -> backward seek
+      await setFallbackChapter(page, 3, cfg.mobile)
+      await waitFadeClear(page)
+      await scrubFallbackProgress(page, 0.38)
+      const ch3p38 = await readFallbackTopology(page)
+      check(
+        ch3p38.ch3CapSide === "cytoplasm" && ch3p38.ch3TailSide === "nucleus",
+        `fallback-parity-${cfg.name} Ch3 p=0.38: cap in cytoplasm, poly(A) tail in nucleus`
+      )
+      if (cfg.name === "desktop-still" || cfg.name === "mobile-normal-prev") {
+        await page.screenshot({ path: join(outDir, `fallback-${cfg.name}-ch3.png`) })
+      }
+      await scrubFallbackProgress(page, 0.9)
+      const ch3p90 = await readFallbackTopology(page)
+      check(
+        ch3p90.phase === "free" &&
+          ch3p90.ch3TailSide === "cytoplasm" &&
+          ch3p90.ch3ReleasedReceptors === 3,
+        `fallback-parity-${cfg.name} Ch3 p=0.90: free phase, tail cytoplasmic, 3 released receptors`
+      )
+      await scrubFallbackProgress(page, 0.1)
+      const ch3Back = await readFallbackTopology(page)
+      check(
+        ch3Back.ch3TailSide === "nucleus" && ch3Back.ch3BoundReceptors === 3,
+        `fallback-parity-${cfg.name} Ch3 0.90->0.10 backward seek: restores nuclear bound state`
+      )
+
+      // Ch4 translation -> free start -> growing chain -> released 5-residue chain -> backward seek
+      await setFallbackChapter(page, 4, cfg.mobile)
+      await waitFadeClear(page)
+      await scrubFallbackProgress(page, 0.02)
+      const ch4Free = await readFallbackTopology(page)
+      check(
+        isCh4FreeValid(ch4Free),
+        `fallback-parity-${cfg.name} Ch4 p=0.02: 0 bound ribosome/tRNA/factor/peptide elements`
+      )
+      await scrubFallbackProgress(page, 0.48)
+      const ch4Mid = await readFallbackTopology(page)
+      const ch4MidMeasured = await measureFallbackSvg(page)
+      strokeByPalette[cfg.palette] = ch4MidMeasured.state?.mrnaStroke ?? null
+      check(
+        ch4MidMeasured.ok &&
+          ch4Mid.ch4Small === 1 &&
+          ch4Mid.ch4Large === 1 &&
+          ch4Mid.ch4Residues.join(",") === "Met,Ala,Phe" &&
+          ch4Mid.ch4Bonds === 2,
+        `fallback-parity-${cfg.name} Ch4 p=0.48: bound ribosome, Met-Ala-Phe (2 bonds), HUD clear`
+      )
+      if (cfg.name === "desktop-still" || cfg.name === "mobile-normal-prev") {
+        await page.screenshot({ path: join(outDir, `fallback-${cfg.name}-ch4.png`) })
+      }
+      await scrubFallbackProgress(page, 0.92)
+      const ch4Done = await readFallbackTopology(page)
+      check(
+        ch4Done.ch4Residues.join(",") === "Met,Ala,Phe,Glu,Leu" &&
+          ch4Done.ch4Bonds === 4 &&
+          ch4Done.ch4ChainReleased === "true" &&
+          ch4Done.ch4SmallSeparated === 1 &&
+          ch4Done.ch4LargeSeparated === 1,
+        `fallback-parity-${cfg.name} Ch4 p=0.92: 5 released residues (Met-Ala-Phe-Glu-Leu) & separated subunits`
+      )
+      await scrubFallbackProgress(page, 0.02)
+      const ch4Back = await readFallbackTopology(page)
+      check(
+        ch4Back.ch4Small === 0 && ch4Back.ch4Large === 0 && ch4Back.ch4Residues.length === 0,
+        `fallback-parity-${cfg.name} Ch4 0.92->0.02 backward seek: restores 0 bound complexes`
+      )
+    } finally {
+      await ctx.close()
+    }
+  }
+
+  check(
+    strokeByPalette.task02 &&
+      strokeByPalette.previous &&
+      strokeByPalette.task02 !== strokeByPalette.previous,
+    `fallback-parity palette switch renders distinct mRNA hues (task02=${strokeByPalette.task02} vs previous=${strokeByPalette.previous})`
+  )
+}
+
+async function checkFallbackNegativeControls(browser, baseUrl, baseOrigin) {
+  const ctx = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    deviceScaleFactor: 1,
+  })
+  const page = await ctx.newPage()
+  watchErrors(page, "fallback-neg-controls", baseOrigin)
+  try {
+    await page.goto(`${baseUrl}?xp-fallback=1&xp-still=1`, {
+      waitUntil: "load",
+      timeout: STEP_TIMEOUT_MS,
+    })
+    await appears(page.getByRole("img", { name: /^Illustrated view/ }).first())
+
+    // Neg 1: Hold fixed SVG box and force opaque .xp-fade overlay -> measureFallbackSvg MUST fail.
+    await page.evaluate(() => {
+      const fade = document.querySelector(".xp-fade")
+      if (fade) {
+        fade.setAttribute("data-neg-style", fade.getAttribute("style") || "")
+        fade.style.setProperty("display", "block", "important")
+        fade.style.setProperty("opacity", "1", "important")
+        fade.style.setProperty("animation", "none", "important")
+      }
+    })
+    const neg1 = await measureFallbackSvg(page)
+    check(
+      !neg1.ok && !neg1.state?.fadeCleared,
+      "fallback neg control 1: opaque .xp-fade overlay fails fallback detector"
+    )
+    await page.evaluate(() => {
+      const fade = document.querySelector(".xp-fade")
+      if (fade) {
+        fade.setAttribute("style", fade.getAttribute("data-neg-style") || "")
+        fade.removeAttribute("data-neg-style")
+      }
+    })
+
+    // Neg 2: Force bound ribosome at Ch4 p=0.02 -> free topology check MUST fail.
+    await setFallbackChapter(page, 4, false)
+    await scrubFallbackProgress(page, 0.02)
+    await page.evaluate(() => {
+      const svg = document.querySelector("svg.xp-illustrated-svg")
+      const fake = document.createElementNS("http://www.w3.org/2000/svg", "g")
+      fake.setAttribute("data-role", "ribosome-small")
+      fake.setAttribute("id", "xp-neg-ribosome")
+      svg?.appendChild(fake)
+    })
+    const neg2 = await readFallbackTopology(page)
+    check(
+      !isCh4FreeValid(neg2),
+      "fallback neg control 2: injected bound ribosome at p=0.02 fails free topology check"
+    )
+    await page.evaluate(() => document.getElementById("xp-neg-ribosome")?.remove())
+
+    // Neg 3: Strip semantic fill/stroke from SVG shapes -> measureFallbackSvg contrast check MUST fail.
+    await scrubFallbackProgress(page, 0.48)
+    await page.evaluate(() => {
+      const svg = document.querySelector("svg.xp-illustrated-svg")
+      svg?.querySelectorAll("path, line, circle, ellipse, rect, text").forEach((el) => {
+        el.setAttribute("stroke", "none")
+        el.setAttribute("fill", "none")
+      })
+    })
+    const neg3 = await measureFallbackSvg(page)
+    check(
+      !neg3.ok && neg3.stddev <= 10,
+      `fallback neg control 3: stripped semantic SVG styles fail contrast check (stddev ${neg3.stddev.toFixed(2)})`
+    )
+  } finally {
+    await ctx.close()
+  }
+}
+
 async function main() {
   mkdirSync(outDir, { recursive: true })
   const server = await preview({
@@ -608,6 +1020,8 @@ async function main() {
     })
     await checkFallback(browser, baseUrl, baseOrigin)
     await checkMobileFallback(browser, baseUrl, baseOrigin)
+    await checkFallbackParity(browser, baseUrl, baseOrigin)
+    await checkFallbackNegativeControls(browser, baseUrl, baseOrigin)
     await checkNonRootBasename(browser, outDir)
   } catch (error) {
     aborted = true

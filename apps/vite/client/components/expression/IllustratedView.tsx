@@ -330,7 +330,7 @@ function TranscriptionSchematic({ D, p }: PaletteProps) {
           {tx.cap > 0.05 && (
             <g opacity={tx.cap}>
               <CapGlyph cx={headX - 8} cy={headY - 2} fill={D.peptide} r={5.5} />
-              <SvgLabel x={headX - 8} y={headY - 14} fill="var(--foreground)" size={9.5}>
+              <SvgLabel x={headX - 8} y={headY + 15} fill="var(--foreground)" size={9.5}>
                 5′ cap
               </SvgLabel>
             </g>
@@ -343,7 +343,7 @@ function TranscriptionSchematic({ D, p }: PaletteProps) {
         <g
           data-role="cap-enzyme"
           opacity={tx.capEnzyme}
-          transform={`translate(${headX - 18} ${headY - 24})`}
+          transform={`translate(${headX - 22} ${headY - 34})`}
         >
           <ellipse
             cx="0"
@@ -542,7 +542,7 @@ function ProcessingSchematic({ D, p }: PaletteProps) {
               strokeWidth="1.5"
             />
           )}
-          <SvgLabel x={238} y={archY - 4} fill={D.intron} size={9.5}>
+          <SvgLabel x={238} y={archY + 14} fill={D.intron} size={9.5}>
             Intron
           </SvgLabel>
         </g>
@@ -691,8 +691,8 @@ function TranslationSchematic({ D, p }: PaletteProps) {
   const codonStep = 50
   const mY = 186
   const activeX = lerp(66, codonStart + shift * codonStep, scan)
-  const smallY = mY + 20 + split * 24
-  const largeY = 114 - (1 - join) * 34 - split * 28
+  const smallY = mY + 38 + split * 20
+  const largeY = 112 - (1 - join) * 34 - split * 28
   const exitTrna = tlTerminalExit(CODONS.length - 3, p)
   const pTrnaExit = tlTerminalExit(CODONS.length - 2, p)
   const released = tl.holder.kind === "released"
@@ -755,8 +755,8 @@ function TranslationSchematic({ D, p }: PaletteProps) {
           opacity={initArr}
           transform={`translate(${activeX + 18} ${smallY})`}
         >
-          <ellipse cx="0" cy="0" rx="68" ry="21" fill={D.ribosomeSmall} />
-          <SvgLabel x={0} y={4} fill="var(--foreground)" size={9}>
+          <ellipse cx="0" cy="0" rx="68" ry="16" fill={D.ribosomeSmall} />
+          <SvgLabel x={0} y={3.5} fill="var(--foreground)" size={9}>
             40S
           </SvgLabel>
         </g>
