@@ -319,3 +319,56 @@ Simulated WebGL context loss removed the canvas. Three warned about
 a failure at initial contact-pass sizing in development left 59 direct
 draws and disabled contact shading. Six observed resources emitted
 disposal events after the fix, compared with zero before it.
+
+## Visual overhaul benchmark (WP1–WP5) · 2026-12-17
+
+Measured on Windows HeadlessChrome `159.0.8154.6` using ANGLE Direct3D 11 on `NVIDIA GeForce RTX 3070 (0x00002484)` against local `vite preview` of integrated build `bf61729ff701273abe6f9fe888faa46790db49e7` (WP1–WP4 + Task 5.1) compared with baseline `a9a4d5e920fd8054d516bc3ee3d94fecd337a5fe` (PR #19). Desktop ran at `1440 × 900` (`dpr: 1`, buffer `1046 × 640`) and mobile emulation at `390 × 844` (`deviceScaleFactor: 3` clamped to `dpr: 1.5`, buffer `534 × 781`), with `shadows.enabled = true`, `keyCastShadow = true`, and `live3d = true`.
+
+### Steady-state GPU comparison by `aoMode` cohort
+
+Each WP5 row records a 3 s steady-state foreground `requestAnimationFrame` sample (`180–181` intervals) plus `glInfo` and CDP heap on a fresh page for each cohort (`off`, `global`, and `translation`), matching baseline `aoMode` cohorts cleanly. RNA processing (`Ch2`) provides new steady-state rAF coverage absent from `a9a4d5e`.
+
+| Pose and `aoMode` cohort             | Baseline FPS / p95 (`a9a4d5e`) | Revised FPS / p95 (`bf61729`) | Calls before → after | Triangles before → after | Heap MiB (`bf61729`) |
+| ------------------------------------ | ------------------------------ | ----------------------------- | -------------------: | -----------------------: | -------------------: |
+| Desktop Ch0 Cutaway (`off`, default) | 60.0 / 16.8 ms                 | 60.0 / 16.8 ms (max 16.8)     |              59 → 71 |        387,119 → 634,259 |                73.12 |
+| Desktop Ch0 Cutaway (`global`)       | 60.0 / 16.7 ms                 | 60.0 / 16.8 ms (max 16.8)     |            116 → 140 |      714,759 → 1,209,039 |                52.94 |
+| Desktop Ch1 Reveal (`off`)           | —                              | 60.0 / 16.8 ms (p50 16.7)     |               — → 37 |              — → 230,488 |                29.85 |
+| Desktop Ch1 Reveal (`global`)        | 59.67 / 16.8 ms                | 60.0 / 16.8 ms (p50 16.7)     |              47 → 77 |        279,708 → 427,288 |                20.83 |
+| Desktop Ch2 Lariat (`off`, new)      | —                              | 60.0 / 16.8 ms (p50 16.7)     |               — → 24 |               — → 50,784 |                26.56 |
+| Desktop Ch2 Lariat (`global`, new)   | —                              | 60.0 / 16.8 ms (max 16.8)     |               — → 52 |              — → 101,572 |                31.17 |
+| Desktop Ch3 Emerge (`off`)           | —                              | 60.0 / 16.8 ms (p50 16.7)     |               — → 37 |              — → 198,248 |                48.63 |
+| Desktop Ch3 Emerge (`global`)        | 60.0 / 16.8 ms                 | 60.0 / 16.8 ms (p50 16.7)     |              46 → 78 |        211,916 → 396,500 |                61.06 |
+| Desktop Ch4 Reveal (`off`)           | —                              | 60.0 / 16.8 ms (max 16.8)     |               — → 36 |              — → 118,220 |                73.61 |
+| Desktop Ch4 Reveal (`global`)        | 60.0 / 16.8 ms                 | 60.0 / 16.8 ms (max 16.8)     |              43 → 75 |        127,864 → 231,944 |                32.01 |
+| Desktop Ch4 Overview (`translation`) | 60.0 / 16.7 ms                 | 60.0 / 16.8 ms (max 16.8)     |              38 → 72 |        112,764 → 225,524 |                47.41 |
+| Mobile Ch0 Cutaway (`off`)           | —                              | 60.0 / 16.8 ms (p50 16.7)     |               — → 70 |              — → 632,879 |                32.59 |
+| Mobile Ch0 Cutaway (`global`)        | 60.0 / 16.8 ms                 | 60.0 / 16.8 ms (max 16.8)     |            116 → 138 |      714,759 → 1,206,279 |                43.77 |
+
+Selective `PCFShadowMap` casting (`shadow=true`, `keyCastShadow=true`) adds caster draw calls and shadow-pass triangles in `off` and `global` modes while keeping all 13 desktop and mobile cohorts pinned at **60.0 fps** and **p95 <= 16.8 ms** (`58 fps` / `16.8 ms` gates met across all five chapters). Warm chapter revisits at `aoMode="off"` across `Cell → Transcription → Processing → Export → Translation → Cell` settled at `71` calls / `634,259` triangles / `52` programs / `72` geometries / `11` textures on return to `Cell`.
+
+### Warm two-direction AO toggle
+
+On a desktop `Cell Cutaway` canvas (`1440 × 900`) booted with `?xp-ao=off`:
+
+- First-ever `off → global` enable (initial GTAO composer mount and shader compile inside `setState` 5-frame wait): `416.4 ms` (`aoActive: true`, `140` calls; isolated pre-warm run `6,014.1 ms`).
+- Warm `global → off`: **`81.3–86.0 ms`** (`aoActive: false`, `70–71` calls).
+- Warm `off → global`: **`83.4 ms`** (`aoActive: true`, `138` calls).
+
+Warm toggles in both directions match the 5-frame (~`83.3 ms`) `waitSettled` harness budget (`<= 300 ms`).
+
+### 39-view cohort-pinned baseline comparison & negative controls
+
+All 39 captures matching `.superpowers/sdd/2026-12-15-visual-overhaul/baseline/README.md` passed pre-comparison `rendering.*` cohort assertions on `getMetrics()`:
+
+- Baseline-global 3D poses (19 desktop, 3 UI, 5 mobile 3D): pinned `?xp-ao=global` (`lighting: "studio"`, `legacyBaseline: false`, `palette: "task02"`, `aoMode: "global"`).
+- `desktop-cmp-ch0-ao-off.png`, `desktop-cmp-ch4-ao-off.png`: pinned `?xp-ao=off` (`aoMode: "off"`, `aoActive: false`).
+- `desktop-cmp-ch0-light-prev.png`: pinned `?xp-env=previous&xp-ao=global` (`lighting: "previous"`, `legacyBaseline: false`, `aoMode: "global"`).
+- `desktop-cmp-ch0-pal-prev.png`, `desktop-cmp-ch4-pal-prev.png`: pinned `?xp-palette=previous&xp-ao=global` (`palette: "previous"`, `aoMode: "global"`).
+- `desktop-fallback-ch0..ch4.png`, `mobile-fallback-ch0.png`: `?xp-fallback=1&xp-still=1` (no AO path).
+- **Pre-comparison negative controls:** Running `desktop-ch0-cutaway-p50` at `?xp-ao=off` failed the `aoMode: "global"` check; running `desktop-cmp-ch0-light-prev` with `?xp-light=baseline` (`legacyBaseline: true`) or default `studio` lighting failed the `lighting === "previous"` / `legacyBaseline === false` check; running `pal-prev` with default `task02` failed the `palette === "previous"` check prior to screenshot capture.
+
+Side-by-side inspection confirmed shadows inside the cell cutaway, sculpted Pol II clamp/groove relief in Transcription, clear Ch2 label separation (`Spliceosome` / `U2 snRNP` / `Intron`), smooth beveled nuclear envelope seams in Ch3, elimination of the Ch4 60S rectangular silhouette artifact with legible copper-amber peptide bonds, unclipped `CodonStrip` + `About` dev-tool gating, and phase-reactive high-contrast SVG fallback diagrams across all 5 chapters.
+
+### Live interaction sequence & retained limitations
+
+Running `Start journey` → canvas drag orbit (`Follow` disengaged, `aria-pressed="false"`) → select `Nucleus` → `Focus structure` (`camera: [-4.157, 1.458, 12.851]`) → `#xp-progress` scrub (`350`) → `ArrowRight` (`351`) → `Escape` (selection cleared) → `]` (Ch2) → `[` (Ch1) → `/lesson/missing/chapter/` entry + reload (`HTTP 200`, `Page not found` visible) completed with **0 console errors** and **0 page errors**. React Three Fiber `9.8.2` continues to emit the upstream `THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.` console warning once per WebGL mount, and narrow mobile emulation remains workstation-based rather than physical handset hardware.

@@ -14,6 +14,10 @@ This file tracks changes to EXPRESSION.
 
 ### Changed
 
+- Rebuilt the illustrated fallback view (`?xp-fallback=1`) with high-contrast, phase-reactive SVG schematics across all five chapters, driven by shared progress and semantic palettes.
+- Grounded 3D scenes with selective `PCFShadowMap` shadows, biological material presets with Fresnel rim highlights, sculpted Pol II active-site and cutaway envelope geometry, unified Ch2 splicing kinematics, clean Ch4 60S Reveal interior shading, and legible copper-amber peptide bonds, while defaulting contact shading off outside review mode.
+- Fixed context-panel scrolling for the Ch4 codon strip, mobile HUD edge spacing, and `#xp-progress` keyboard shortcuts (`Escape`, `[`, `]`).
+- Refined `README.md`, added `docs/adr/0001-procedural-deterministic-rendering.md`, published an architecture review report, and recorded RTX 3070 WP1–WP5 performance metrics in `docs/rendering-performance.md`.
 - Upgraded React Router from `react-router-dom` 6.30.6 to `react-router` 7.18.7 to resolve route-matching security advisories.
 - Switching from Overview to Reveal in Translation now exposes the peptide through the ribosome, including after a backward seek.
 - The cell and molecular chapters build faster and draw fewer triangles. Sculpted recesses and clearer edge lighting distinguish the machinery from the message.
