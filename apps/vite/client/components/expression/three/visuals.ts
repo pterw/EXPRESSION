@@ -145,6 +145,7 @@ export const swatchVars = (mode?: PaletteMode) =>
   ) as Record<string, string>
 
 export interface SceneLook {
+  readonly castShadow: boolean
   backgroundCenter: string
   backgroundEdge: string
   fogColor: string
@@ -169,6 +170,7 @@ const STAGE_BG = { backgroundCenter: "#304F5B", backgroundEdge: "#0D1C29", fogCo
 const LOOKS: Omit<SceneLook, keyof typeof STAGE_BG>[] = [
   {
     // Same molecular-scale backdrop as the later chapters, shown defocused behind the cell.
+    castShadow: false,
     keyColor: "#FFF2E0",
     fillColor: "#A6CBD6",
     rimColor: "#C8E6EE",
@@ -183,6 +185,7 @@ const LOOKS: Omit<SceneLook, keyof typeof STAGE_BG>[] = [
     exposure: 1.05,
   },
   {
+    castShadow: true,
     keyColor: "#FFF0DC",
     fillColor: "#9FC6D8",
     rimColor: "#BFE3F0",
@@ -197,6 +200,7 @@ const LOOKS: Omit<SceneLook, keyof typeof STAGE_BG>[] = [
     exposure: 1.05,
   },
   {
+    castShadow: true,
     keyColor: "#FFF0DC",
     fillColor: "#A6CBD6",
     rimColor: "#C8E6EE",
@@ -211,6 +215,7 @@ const LOOKS: Omit<SceneLook, keyof typeof STAGE_BG>[] = [
     exposure: 1.02,
   },
   {
+    castShadow: false,
     keyColor: "#FFEFD8",
     fillColor: "#A2CCD8",
     rimColor: "#CBE8EF",
@@ -225,6 +230,7 @@ const LOOKS: Omit<SceneLook, keyof typeof STAGE_BG>[] = [
     exposure: 1.0,
   },
   {
+    castShadow: true,
     keyColor: "#FFE9CC",
     fillColor: "#A7C8D1",
     rimColor: "#D0E6EC",
@@ -241,6 +247,11 @@ const LOOKS: Omit<SceneLook, keyof typeof STAGE_BG>[] = [
 ]
 
 export const SCENE_LOOKS: SceneLook[] = LOOKS.map((l) => ({ ...l, ...STAGE_BG }))
+
+/** The isolated calibration scene needs its own shadow even in diffuse chapters. */
+export function resolveKeyCastShadow(chapter: number, shadowProbe: boolean): boolean {
+  return shadowProbe || SCENE_LOOKS[chapter].castShadow
+}
 
 /** Multipliers applied on top of each chapter look by the shared rig. */
 export interface ShapeMultipliers {

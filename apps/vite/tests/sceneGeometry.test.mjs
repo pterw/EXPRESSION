@@ -1,12 +1,11 @@
 import assert from "node:assert/strict"
 import test, { after, before } from "node:test"
-import { DoubleSide, Mesh, MeshBasicMaterial, Raycaster, Triangle, Vector3 } from "three"
+import { Mesh, MeshBasicMaterial, Raycaster, Triangle, Vector3 } from "three"
 import { createServer } from "vite"
 
-const scenes = "/client/components/expression/scenes"
+const three = "/client/components/expression/three"
 
 let server
-let er
 
 before(async () => {
   server = await createServer({
@@ -14,124 +13,9 @@ before(async () => {
     server: { middlewareMode: true, hmr: false, watch: null, ws: false },
     optimizeDeps: { noDiscovery: true, include: [] },
   })
-  er = await server.ssrLoadModule(`${scenes}/cellEr.ts`)
 })
 
 after(() => server?.close())
-
-test("the ER track clamps to distinct inner and outer cisternae", () => {
-  // These local-space anchors are the two authored ends of the track.
-  // Copy scalars immediately because erPath reuses its sample object.
-  const cases = [
-    { u: -0.2, radius: 1.56, angle: 1.75 },
-    { u: 0, radius: 1.56, angle: 1.75 },
-    { u: 1, radius: 2.16, angle: 1.95 },
-    { u: 1.2, radius: 2.16, angle: 1.95 },
-  ]
-  const radii = []
-  for (const { u, radius, angle } of cases) {
-    const { R, a } = er.erPath(u)
-    assert.ok(Math.abs(R - radius) < 1e-6, `radius at u=${u}: ${R}`)
-    assert.ok(Math.abs(a - angle) < 1e-6, `angle at u=${u}: ${a}`)
-    radii.push(R)
-  }
-  assert.ok(radii[0] < radii.at(-1), "inner and outer track ends must differ")
-})
-
-test("the ER sheet tapers at the longitudinal tip and both side edges", () => {
-  const nearTip = 0.995
-  assert.ok(er.erProfile(nearTip, 0.5) > 0, "the center still has thickness before the tip")
-  for (const [u, v] of [
-    [nearTip, 0],
-    [nearTip, 1],
-    [1, 0],
-    [1, 0.5],
-    [1, 1],
-  ]) {
-    const thickness = er.erProfile(u, v)
-    assert.ok(Math.abs(thickness) < 1e-6, `expected a closed edge at (${u}, ${v}): ${thickness}`)
-  }
-})
-
-/**
- * GIVEN the Golgi's six stacked cisternae,
- * WHEN its implicit surface is built,
- * THEN a central ray crosses all six sacs and color matures cis to trans.
- */
-test("Golgi preserves cis-to-trans polarity and six separate cisternae", async (t) => {
-  const { buildGolgi } = await server.ssrLoadModule(`${scenes}/cellParts.ts`)
-  const { geo } = buildGolgi()
-  const material = new MeshBasicMaterial({ side: DoubleSide })
-  const mesh = new Mesh(geo, material)
-  t.after(() => {
-    geo.dispose()
-    material.dispose()
-  })
-
-  const ray = new Raycaster(new Vector3(0, -1.2, 0), new Vector3(0, 1, 0), 0, 3)
-  assert.equal(
-    ray.intersectObject(mesh, false).length,
-    12,
-    "six separate sacs expose twelve crossings"
-  )
-
-  const position = geo.getAttribute("position")
-  const color = geo.getAttribute("color")
-  const bands = {
-    cis: { count: 0, red: 0 },
-    trans: { count: 0, red: 0 },
-  }
-  for (let i = 0; i < position.count; i++) {
-    const band = position.getY(i) < -0.25 ? bands.cis : position.getY(i) > 0.25 ? bands.trans : null
-    if (!band) continue
-    band.count++
-    band.red += color.getX(i)
-  }
-
-  assert.ok(bands.cis.count > 0 && bands.trans.count > 0, "both Golgi faces need sampled vertices")
-  assert.ok(
-    bands.trans.red / bands.trans.count > bands.cis.red / bands.cis.count,
-    "the trans-facing Golgi surface is warmer than its cis-facing surface"
-  )
-})
-
-test("tRNA geometry provides three separate codon contacts and a peptide attachment", async (t) => {
-  const { trnaGeometry } = await server.ssrLoadModule(`${scenes}/translationTrnaGeometry.ts`)
-  const geometry = trnaGeometry()
-  const material = new MeshBasicMaterial({ side: DoubleSide })
-  const mesh = new Mesh(geometry, material)
-  t.after(() => {
-    geometry.dispose()
-    material.dispose()
-  })
-
-  // Probe just above the codon bead tops, below the connecting loop.
-  const rays = [
-    [-0.2, true],
-    [-0.1, false],
-    [0, true],
-    [0.1, false],
-    [0.2, true],
-  ]
-  const origin = new Vector3()
-  const up = new Vector3(0, 1, 0)
-  const ray = new Raycaster(origin, up, 0, 0.05)
-  for (const [x, shouldHit] of rays) {
-    ray.set(origin.set(x, 0.1, 0.1), up)
-    assert.equal(ray.intersectObject(mesh, false).length > 0, shouldHit, `codon probe at x=${x}`)
-  }
-
-  // The attachment sphere is fixed in the rig's local coordinates.
-  const aminoAcid = new Vector3(0.3, 1.52, -0.2)
-  const point = new Vector3()
-  const positions = geometry.getAttribute("position")
-  let gapSquared = Infinity
-  for (let i = 0; i < positions.count; i++) {
-    point.fromBufferAttribute(positions, i)
-    gapSquared = Math.min(gapSquared, point.distanceToSquared(aminoAcid))
-  }
-  assert.ok(gapSquared < 0.17 ** 2, "the CCA end must reach inside the attached amino-acid sphere")
-})
 
 /**
  * GIVEN a signed sphere spanning negative and positive grid coordinates,
@@ -139,7 +23,7 @@ test("tRNA geometry provides three separate codon contacts and a peptide attachm
  * THEN the sphere stays closed and outward facing within the radius and field budgets.
  */
 test("surface nets project a signed sphere within a bounded field budget", async (t) => {
-  const { meshImplicit } = await server.ssrLoadModule(`${scenes}/../three/implicit.ts`)
+  const { meshImplicit } = await server.ssrLoadModule(`${three}/implicit.ts`)
   let samples = 0
   const sphere = {
     min: [-0.51, -0.51, -0.51],
@@ -191,7 +75,7 @@ test("surface nets project a signed sphere within a bounded field budget", async
  * THEN its faces stay within 3% of a sphere on a budget of 200 triangles.
  */
 test("message beads keep a round silhouette within the repeated mesh budget", async (t) => {
-  const { beadGeometry } = await server.ssrLoadModule(`${scenes}/../three/helpers.ts`)
+  const { beadGeometry } = await server.ssrLoadModule(`${three}/helpers.ts`)
   const geometry = beadGeometry()
   const mesh = new Mesh(geometry, new MeshBasicMaterial())
   t.after(() => {
@@ -230,7 +114,7 @@ test("message beads keep a round silhouette within the repeated mesh budget", as
  * THEN the concave lining is darker than the exterior without changing hue.
  */
 test("surface relief separates the inner and outer walls without recoloring them", async (t) => {
-  const { meshImplicit } = await server.ssrLoadModule(`${scenes}/../three/implicit.ts`)
+  const { meshImplicit } = await server.ssrLoadModule(`${three}/implicit.ts`)
   const shell = {
     min: [-1, -1, -1],
     max: [1, 1, 1],
@@ -261,7 +145,7 @@ test("surface relief separates the inner and outer walls without recoloring them
  * THEN each call owns independent position storage and tapers on -X in local space.
  */
 test("capDomeGeometry returns fresh tapered dome geometry with independent position buffers", async (t) => {
-  const { capDomeGeometry } = await server.ssrLoadModule(`${scenes}/../three/helpers.ts`)
+  const { capDomeGeometry } = await server.ssrLoadModule(`${three}/helpers.ts`)
   let first
   let second
   t.after(() => {
@@ -312,7 +196,7 @@ test("capDomeGeometry returns fresh tapered dome geometry with independent posit
  *      exactly two oppositely-oriented half-edges), and outward triangle winding (positive volume).
  */
 test("cutawayBevelRimGeometry produces a closed manifold outward-wound mesh", async (t) => {
-  const { cutawayBevelRimGeometry } = await server.ssrLoadModule(`${scenes}/../three/helpers.ts`)
+  const { cutawayBevelRimGeometry } = await server.ssrLoadModule(`${three}/helpers.ts`)
   const cases = [
     { name: "circular pore rim", opts: { outerRadiusX: 1.2, innerRadiusX: 0.85, depth: 0.2 } },
     {
@@ -400,5 +284,53 @@ test("cutawayBevelRimGeometry produces a closed manifold outward-wound mesh", as
       signedVolume > 0,
       `${tc.name} expected positive outward signed volume, got ${signedVolume}`
     )
+  }
+})
+
+test("shellRimGeometry bulges convexly into the cutaway gap with finite boundary normals", async (t) => {
+  const { shellRimGeometry } = await server.ssrLoadModule(`${three}/helpers.ts`)
+  const scale = [4.1, 3, 3.7]
+  const gapStart = 0.02,
+    gapLength = Math.PI / 2 - 0.04
+  const g = shellRimGeometry(
+    { scale, amp: 0.05, freq: 1.2, seed: 3, gapStart, gapLength, segU: 88, segV: 56 },
+    0.965,
+    6
+  )
+  t.after(() => g.dispose())
+  const { position, normal } = g.attributes
+  const point = (i) => new Vector3().fromBufferAttribute(position, i)
+  const n = (i) => new Vector3().fromBufferAttribute(normal, i)
+  const angle = (i) => Math.atan2(position.getZ(i) / scale[2], position.getX(i) / scale[0])
+  for (const edge of [0, 1]) {
+    const start = edge * 57 * 7
+    const equator = start + 28 * 7
+    const boundary = edge ? gapStart + gapLength : gapStart
+    const mid = angle(equator + 3)
+    assert.ok(
+      mid > gapStart + 1e-4 && mid < gapStart + gapLength - 1e-4,
+      `edge ${edge} bowed to ${mid}`
+    )
+    for (const r of [0, 6]) {
+      assert.ok(Math.abs(angle(equator + r) - boundary) < 1e-6)
+      const sign = r === 0 ? 1 : -1
+      assert.ok(n(start + r).y * sign > 0 && n(start + 56 * 7 + r).y * sign < 0)
+    }
+  }
+  for (let i = 0; i < position.count; i++) {
+    assert.ok(Math.abs(n(i).length() - 1) < 1e-4, `unit normal at ${i}`)
+  }
+  const indices = g.index.array
+  assert.ok(indices.length > 0)
+  for (let i = 0; i < indices.length; i += 3) {
+    const [a, b, c] = indices.subarray(i, i + 3)
+    const face = point(b)
+      .sub(point(a))
+      .cross(point(c).sub(point(a)))
+    if (face.length() <= 1e-8) continue
+    assert.ok(face.dot(n(a).add(n(b)).add(n(c))) > 0, `winding at ${i}`)
+    for (const j of [a, b, c]) {
+      if (j % 7 !== 0 && j % 7 !== 6) assert.ok(face.dot(n(j)) > 0, `inward normal at ${j}`)
+    }
   }
 })

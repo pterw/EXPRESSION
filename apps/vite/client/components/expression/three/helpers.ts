@@ -228,7 +228,7 @@ export function shellRimGeometry(o: ShellOptions, kIn: number, rows = 6) {
       const phi = (Math.PI * v) / segV
       shellPoint(o, e.th, phi, 1, A)
       shellPoint(o, e.th, phi, kIn, B)
-      shellPoint(o, e.th - e.dir * 0.03, phi, (1 + kIn) / 2, T)
+      shellPoint(o, e.th + e.dir * 0.03, phi, (1 + kIn) / 2, T)
       T.sub(P.addVectors(A, B).multiplyScalar(0.5))
       if (T.lengthSq() > 1e-10) T.normalize()
       const w = A.distanceTo(B) * 0.5 * Math.sin(phi)
@@ -252,6 +252,27 @@ export function shellRimGeometry(o: ShellOptions, kIn: number, rows = 6) {
   g.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3))
   g.setIndex(index)
   g.computeVertexNormals()
+  // Match both leaflets at the joins. The bevel alone would give the
+  // boundary vertices the slope of the first and last strips.
+  const [rx, ry, rz] = o.scale
+  const normal = g.getAttribute("normal")
+  for (let i = 0; i < normal.count; i++) {
+    const r = i % (rows + 1)
+    const v = Math.floor(i / (rows + 1)) % (segV + 1)
+    const pole = v === 0 || v === segV
+    const boundary = r === 0 || r === rows
+    if (!boundary && !pole) continue
+    const sign = r === rows ? -1 : 1
+    if (boundary) {
+      P.fromArray(positions, 3 * i)
+      P.set(P.x / (rx * rx), P.y / (ry * ry), P.z / (rz * rz)).multiplyScalar(sign)
+    } else {
+      P.fromBufferAttribute(normal, i)
+    }
+    if ((boundary && pole) || P.lengthSq() <= 1e-10) P.set(0, v === 0 ? sign : -sign, 0)
+    P.normalize()
+    normal.setXYZ(i, P.x, P.y, P.z)
+  }
   g.computeBoundingSphere()
   return g
 }

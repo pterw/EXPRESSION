@@ -337,3 +337,15 @@ test("palette bundles are deeply frozen and switch without mutation", () => {
     mod.lookSettings.set({ palette: orig })
   }
 })
+
+test("SCENE_LOOKS disables key-light shadows on Cell and Export while keeping Ch1, Ch2, and Ch4 active", () => {
+  const expected = [false, true, true, false, true]
+  assert.deepEqual(
+    visuals.SCENE_LOOKS.map((look) => look.castShadow),
+    expected
+  )
+  for (const [chapter, cast] of expected.entries()) {
+    assert.equal(visuals.resolveKeyCastShadow(chapter, false), cast)
+    assert.equal(visuals.resolveKeyCastShadow(chapter, true), true)
+  }
+})

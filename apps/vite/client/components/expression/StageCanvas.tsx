@@ -10,7 +10,13 @@ import { ProcessingScene } from "./scenes/ProcessingScene"
 import { ExportScene } from "./scenes/ExportScene"
 import { TranslationScene } from "./scenes/TranslationScene"
 import { actions, store, useXState } from "./store"
-import { SCENE_LOOKS, SHAPE_BASELINE, SHAPE_PREVIOUS, SHAPE_STUDIO } from "./three/visuals"
+import {
+  resolveKeyCastShadow,
+  SCENE_LOOKS,
+  SHAPE_BASELINE,
+  SHAPE_PREVIOUS,
+  SHAPE_STUDIO,
+} from "./three/visuals"
 import { createStudioEnvironment } from "./three/studioEnvironment"
 import { publishScatterKey } from "./three/softScatter"
 import { shouldMountAO, useLookSettings, type LightingMode } from "./three/lookSettings"
@@ -143,7 +149,7 @@ function LocalEnvironment() {
 // Values live in three/visuals.ts: SHAPE_BASELINE (legacy URL), SHAPE_PREVIOUS (cad4500 snapshot,
 // formerly SHAPE_SCULPT) and SHAPE_STUDIO (candidate under review).
 /** One shared key / fill / rim / hemisphere rig; values switch per chapter look and lighting mode. */
-function Rig() {
+function Rig({ shadowProbe = false }: { shadowProbe?: boolean }) {
   const chapter = useXState((s) => s.chapter)
   const viewportDpr = useThree((s) => s.viewport.dpr)
   const look = useLookSettings((s) => s.lighting + (s.legacyBaseline ? ":legacy" : ""))
@@ -163,6 +169,7 @@ function Rig() {
   useEffect(() => {
     const L = SCENE_LOOKS[chapter]
     if (key.current) {
+      key.current.castShadow = resolveKeyCastShadow(chapter, shadowProbe)
       key.current.color.set(L.keyColor)
       key.current.intensity = L.keyIntensity * SHAPE.key
       const halfExtent = chapter === 0 ? 7.5 : 5.5
@@ -206,7 +213,7 @@ function Rig() {
     const fog = scene.fog as THREE.Fog | null
     fog?.color.set(L.fogColor)
     scene.environmentIntensity = L.envIntensity * SHAPE.env
-  }, [chapter, gl, scene, SHAPE, viewportDpr])
+  }, [chapter, gl, scene, SHAPE, viewportDpr, shadowProbe])
 
   return (
     <>
@@ -215,7 +222,7 @@ function Rig() {
       <directionalLight
         ref={key}
         name="xp-key-light"
-        castShadow
+        castShadow={resolveKeyCastShadow(chapter, shadowProbe)}
         position={[-6, 9, 8]}
         intensity={2.8}
         color="#fff3e2"
@@ -306,7 +313,7 @@ export default function StageCanvas({
     >
       <fog attach="fog" args={["#C6DAD5", 14, 40]} />
       <LocalEnvironment />
-      <Rig />
+      <Rig shadowProbe={shadowProbe} />
       <DprManager />
       <CaptureBridge />
       <SceneDirector />

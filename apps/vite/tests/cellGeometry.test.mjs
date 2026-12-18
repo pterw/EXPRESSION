@@ -8,9 +8,9 @@ const appRoot = fileURLToPath(new URL("..", import.meta.url))
 const expr = "/client/components/expression"
 
 let server
+let er
 let cellMaterials
 let helpers
-let txPolData
 
 before(async () => {
   server = await createServer({
@@ -19,9 +19,9 @@ before(async () => {
     server: { middlewareMode: true, hmr: false, watch: null, ws: false },
     optimizeDeps: { noDiscovery: true, include: [] },
   })
+  er = await server.ssrLoadModule(`${expr}/scenes/cellEr.ts`)
   cellMaterials = await server.ssrLoadModule(`${expr}/scenes/cellMaterials.ts`)
   helpers = await server.ssrLoadModule(`${expr}/three/helpers.ts`)
-  txPolData = await server.ssrLoadModule(`${expr}/scenes/transcriptionPolymeraseData.ts`)
 })
 
 after(() => server?.close())
@@ -167,72 +167,78 @@ test("CELL_SHADOW_RULES excludes membrane shells/translucent layers from casting
   assert.ok(new THREE.Color().isColor)
 })
 
+test("the ER track clamps to distinct inner and outer cisternae", () => {
+  // These local-space anchors are the two authored ends of the track.
+  // Copy scalars immediately because erPath reuses its sample object.
+  const cases = [
+    { u: -0.2, radius: 1.56, angle: 1.75 },
+    { u: 0, radius: 1.56, angle: 1.75 },
+    { u: 1, radius: 2.16, angle: 1.95 },
+    { u: 1.2, radius: 2.16, angle: 1.95 },
+  ]
+  const radii = []
+  for (const { u, radius, angle } of cases) {
+    const { R, a } = er.erPath(u)
+    assert.ok(Math.abs(R - radius) < 1e-6, `radius at u=${u}: ${R}`)
+    assert.ok(Math.abs(a - angle) < 1e-6, `angle at u=${u}: ${a}`)
+    radii.push(R)
+  }
+  assert.ok(radii[0] < radii.at(-1), "inner and outer track ends must differ")
+})
+
+test("the ER sheet tapers at the longitudinal tip and both side edges", () => {
+  const nearTip = 0.995
+  assert.ok(er.erProfile(nearTip, 0.5) > 0, "the center still has thickness before the tip")
+  for (const [u, v] of [
+    [nearTip, 0],
+    [nearTip, 1],
+    [1, 0],
+    [1, 0.5],
+    [1, 1],
+  ]) {
+    const thickness = er.erProfile(u, v)
+    assert.ok(Math.abs(thickness) < 1e-6, `expected a closed edge at (${u}, ${v}): ${thickness}`)
+  }
+})
+
 /**
- * Given polClampWeight, polRevealAlpha, and fusedPolGeometry exported from pure transcriptionPolymeraseData.ts,
- * When sampling clamp weights across z and across low-front (y <= -1.04, z >= 0.52) vertices,
- * Then Reveal fade stays monotonically non-decreasing in z with zero y-band dropoff.
+ * GIVEN the Golgi's six stacked cisternae,
+ * WHEN its implicit surface is built,
+ * THEN a central ray crosses all six sacs and color matures cis to trans.
  */
-test("Ch1 fusedPolGeometry aClamp follows pure z-only polClampWeight with zero y-band dropoff", () => {
-  const zSamples = [-0.6, 0.0, 0.24, 0.32, 0.38, 0.45, 0.52, 0.85]
-  let prevW = -1
-  let prevAlpha = 2
-  for (const z of zSamples) {
-    const w = txPolData.polClampWeight(z)
-    const a = txPolData.polRevealAlpha(z, 0.08)
-    assert.ok(w >= prevW, `polClampWeight(${z}) must be non-decreasing`)
-    assert.ok(a <= prevAlpha, `polRevealAlpha(${z}, 0.08) must be non-increasing`)
-    prevW = w
-    prevAlpha = a
-  }
-  assert.equal(txPolData.polClampWeight(0.24), 0)
-  assert.equal(txPolData.polClampWeight(0.52), 1)
-  assert.ok(txPolData.polRevealAlpha(0.52, 0.08) <= 0.09)
-
-  const geo = txPolData.fusedPolGeometry()
-  try {
-    const pos = geo.getAttribute("position")
-    const aClamp = geo.getAttribute("aClamp")
-    assert.ok(pos && aClamp, "fusedPolGeometry must provide position and aClamp attributes")
-    assert.equal(aClamp.count, pos.count)
-
-    let lowFrontCount = 0
-    let yLe0FrontCount = 0
-    const lowZSamples = []
-    for (let i = 0; i < pos.count; i++) {
-      const y = pos.getY(i)
-      const z = pos.getZ(i)
-      const c = aClamp.getX(i)
-      const expected = txPolData.polClampWeight(z)
-      assert.ok(
-        Math.abs(c - expected) <= 1e-6,
-        `vertex ${i} (y=${y.toFixed(3)}, z=${z.toFixed(3)}) aClamp=${c} drifted from polClampWeight(z)=${expected}`
-      )
-      if (y <= 0 && z >= 0.52) {
-        yLe0FrontCount++
-        assert.ok(
-          c >= 0.99,
-          `front vertex with y<=0 (${y.toFixed(3)}, z=${z.toFixed(3)}) dropped below 0.99: ${c}`
-        )
-        assert.ok(
-          txPolData.polRevealAlpha(z, 0.08) <= 0.09,
-          `front reveal alpha must stay <= 0.09, got ${txPolData.polRevealAlpha(z, 0.08)}`
-        )
-      }
-      if (y <= -1.04 && z >= 0.52) lowFrontCount++
-      if (y <= -1.04) lowZSamples.push({ z, c })
-    }
-    assert.ok(yLe0FrontCount > 0, "expected y <= 0, z >= 0.52 vertices in fusedPolGeometry")
-    assert.ok(lowFrontCount > 0, "expected low-front y <= -1.04, z >= 0.52 vertices")
-
-    // Verify z-monotonicity across sorted low-y vertices directly from production BufferAttribute
-    lowZSamples.sort((a, b) => a.z - b.z)
-    for (let i = 1; i < lowZSamples.length; i++) {
-      assert.ok(
-        lowZSamples[i].c >= lowZSamples[i - 1].c - 1e-6,
-        `low-y aClamp decreased with z: (${lowZSamples[i - 1].z} -> ${lowZSamples[i - 1].c}) then (${lowZSamples[i].z} -> ${lowZSamples[i].c})`
-      )
-    }
-  } finally {
+test("Golgi preserves cis-to-trans polarity and six separate cisternae", async (t) => {
+  const { buildGolgi } = await server.ssrLoadModule(`${expr}/scenes/cellParts.ts`)
+  const { geo } = buildGolgi()
+  const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })
+  const mesh = new THREE.Mesh(geo, material)
+  t.after(() => {
     geo.dispose()
+    material.dispose()
+  })
+
+  const ray = new THREE.Raycaster(new THREE.Vector3(0, -1.2, 0), new THREE.Vector3(0, 1, 0), 0, 3)
+  assert.equal(
+    ray.intersectObject(mesh, false).length,
+    12,
+    "six separate sacs expose twelve crossings"
+  )
+
+  const position = geo.getAttribute("position")
+  const color = geo.getAttribute("color")
+  const bands = {
+    cis: { count: 0, red: 0 },
+    trans: { count: 0, red: 0 },
   }
+  for (let i = 0; i < position.count; i++) {
+    const band = position.getY(i) < -0.25 ? bands.cis : position.getY(i) > 0.25 ? bands.trans : null
+    if (!band) continue
+    band.count++
+    band.red += color.getX(i)
+  }
+
+  assert.ok(bands.cis.count > 0 && bands.trans.count > 0, "both Golgi faces need sampled vertices")
+  assert.ok(
+    bands.trans.red / bands.trans.count > bands.cis.red / bands.cis.count,
+    "the trans-facing Golgi surface is warmer than its cis-facing surface"
+  )
 })
