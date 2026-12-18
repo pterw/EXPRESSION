@@ -310,7 +310,7 @@ test("the ER sheet tapers at the longitudinal tip and both side edges", () => {
  * WHEN its implicit surface is built,
  * THEN a central ray crosses all six sacs and color matures cis to trans.
  */
-test("GOLGI_CIS reverses curvature across six separate sacs and buds a trans lysosome", async (t) => {
+test("Golgi ribbon links corresponding sacs and buds a trans lysosome", async (t) => {
   const { geo, budLysosome } = parts.buildGolgi()
   t.after(() => helpers.disposeResources(budLysosome))
   const cis = parts.GOLGI_CIS
@@ -355,7 +355,62 @@ test("GOLGI_CIS reverses curvature across six separate sacs and buds a trans lys
     "six separate sacs expose twelve crossings"
   )
 
+  ray.ray.origin.set(1.02, -1.2, -0.16)
+  assert.equal(ray.intersectObject(mesh, false).length, 8, "four sacs in the adjoining stack")
+
   const position = geo.getAttribute("position")
+  // Every edge of the welded surface, including the lips of the pores,
+  // must have paired faces. A cut shell leaves single-sided boundary edges.
+  const weld = new Map()
+  const ids = []
+  for (let i = 0; i < position.count; i++) {
+    const key = p.fromBufferAttribute(position, i).toArray().join()
+    if (!weld.has(key)) weld.set(key, weld.size)
+    ids.push(weld.get(key))
+  }
+  const edges = new Map()
+  const index = geo.index.array
+  for (let i = 0; i < index.length; i += 3) {
+    for (let j = 0; j < 3; j++) {
+      const a = ids[index[i + j]],
+        b = ids[index[i + ((j + 1) % 3)]]
+      const edge = Math.min(a, b) * weld.size + Math.max(a, b)
+      edges.set(edge, (edges.get(edge) ?? 0) + 1)
+    }
+  }
+  for (const n of edges.values()) assert.ok(n >= 2 && n % 2 === 0, "open Golgi membrane")
+  // Count connected sheets crossing the gap, independent of tubule height.
+  const neighbors = Array.from({ length: weld.size }, () => [])
+  for (const key of edges.keys()) {
+    const u = Math.floor(key / weld.size),
+      v = key % weld.size
+    neighbors[u].push(v)
+    neighbors[v].push(u)
+  }
+  const xs = new Float32Array(weld.size)
+  ids.forEach((id, i) => {
+    xs[id] = position.getX(i)
+  })
+  const seen = new Set()
+  let layers = 0,
+    linked = 0
+  for (let i = 0; i < weld.size; i++) {
+    if (seen.has(i)) continue
+    const sheet = new Set([i])
+    let left = false,
+      right = false
+    for (const id of sheet) {
+      seen.add(id)
+      left ||= xs[id] < 0
+      right ||= xs[id] > 1
+      for (const j of neighbors[id]) sheet.add(j)
+    }
+    assert.ok(left, "detached membrane fragment")
+    layers++
+    if (right) linked++
+  }
+  assert.equal(layers, 6, "adjacent sacs remain separate")
+  assert.equal(linked, 4, "each lateral sac connects to the main stack")
   const color = geo.getAttribute("color")
   const bands = {
     cis: { count: 0, red: 0 },

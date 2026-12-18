@@ -427,7 +427,7 @@ export function poreScaffoldGeometry(H0: number, channelR: number) {
 }
 
 /* =====================================================================================
- * Golgi apparatus: six individually shaped cisternae on curved ribbon mid-surfaces (cis → trans
+ * Golgi apparatus: two stacks of individually shaped cisternae on curved ribbon mid-surfaces (cis → trans
  * along local +y), each a flattened sac with a dilated tubular rim, real fenestrations, budding
  * profiles with narrow necks and a tubular trans-Golgi network. Meshed as continuous surfaces.
  * ===================================================================================== */
@@ -521,23 +521,26 @@ export const GOLGI_CIS: Cis[] = [
     seed: 6,
   },
 ]
-/** Local x beyond which the stack is cut open to show the lumen (a modest end reveal). */
-export const GOLGI_CUT_X = 0.36
 const GN = 2.6
+
+// All sacs sweep around the same bend. Strong opposing bends fuse
+// adjacent rims, so let polarity vary the curvature within that arc.
+const bendX = (c: Cis) => 0.34 + c.cx * 0.15
+const bendZ = (c: Cis) => c.cz * 0.4
 
 const golgiH = (c: Cis, x: number, z: number) =>
   c.y +
-  c.cx * (x - c.ox) ** 2 +
-  c.cz * z * z +
-  0.021 * Math.sin(4.2 * x + c.seed * 1.1) * Math.cos(3.2 * z + c.seed * 0.7) +
+  bendX(c) * (x - c.ox) ** 2 +
+  bendZ(c) * z * z +
+  0.014 * Math.sin(4.2 * x + c.seed * 1.1) * Math.cos(3.2 * z + c.seed * 0.7) +
   0.009 * Math.sin(2.5 * x - 2.2 * z + c.seed)
 const golgiHx = (c: Cis, x: number, z: number) =>
-  2 * c.cx * (x - c.ox) +
-  0.021 * 4.2 * Math.cos(4.2 * x + c.seed * 1.1) * Math.cos(3.2 * z + c.seed * 0.7) +
+  2 * bendX(c) * (x - c.ox) +
+  0.014 * 4.2 * Math.cos(4.2 * x + c.seed * 1.1) * Math.cos(3.2 * z + c.seed * 0.7) +
   0.009 * 2.5 * Math.cos(2.5 * x - 2.2 * z + c.seed)
 const golgiHz = (c: Cis, x: number, z: number) =>
-  2 * c.cz * z -
-  0.021 * 3.2 * Math.sin(4.2 * x + c.seed * 1.1) * Math.sin(3.2 * z + c.seed * 0.7) -
+  2 * bendZ(c) * z -
+  0.014 * 3.2 * Math.sin(4.2 * x + c.seed * 1.1) * Math.sin(3.2 * z + c.seed * 0.7) -
   0.009 * 2.2 * Math.cos(2.5 * x - 2.2 * z + c.seed)
 const golgiB = (c: Cis, X: number) =>
   c.b * (1 + 0.11 * Math.sin((3.1 * X) / c.a + c.seed * 1.7)) * (1 - (0.11 * X) / c.a)
@@ -604,12 +607,12 @@ export function cisternaPrim(c: Cis, k: number, tgn: boolean): Prim {
   return {
     min: [
       c.ox - c.a - c.rr * 1.3 - 0.03,
-      c.y + Math.min(0, c.cx) * xMax ** 2 + Math.min(0, c.cz) * zMax ** 2 - pad,
+      c.y + Math.min(0, bendX(c)) * xMax ** 2 + Math.min(0, bendZ(c)) * zMax ** 2 - pad,
       -zMax,
     ],
     max: [
       c.ox + c.a + c.rr * 1.3 + 0.03,
-      c.y + Math.max(0, c.cx) * xMax ** 2 + Math.max(0, c.cz) * zMax ** 2 + pad,
+      c.y + Math.max(0, bendX(c)) * xMax ** 2 + Math.max(0, bendZ(c)) * zMax ** 2 + pad,
       zMax,
     ],
     f: (x, y, z) => {
@@ -624,6 +627,7 @@ export function cisternaPrim(c: Cis, k: number, tgn: boolean): Prim {
         const psi = Math.atan2(z / Math.max(0.1, c.b), (x - c.ox) / Math.max(0.1, c.a))
         rrLocal =
           c.rr *
+          0.89 *
           (1 + 0.14 * Math.sin(5 * psi + c.seed * 1.9) + 0.08 * Math.cos(3 * psi - c.seed * 1.3))
         for (const hole of holes) hole.distance = hole.r - Math.hypot(x - hole.x, z - hole.z)
       }
@@ -648,17 +652,28 @@ export function buildGolgi() {
   const groups: Prim[][] = GOLGI_CIS.map((c, k) => [cisternaPrim(c, k, k === GOLGI_CIS.length - 1)])
   const rv = rng(733)
 
-  // Delicate inter-cisternal tubular membrane bridges tucked inside the lateral fenestrated margins.
-  const bridges: [number, number, number][] = [
-    [0, 1, 2.55],
-    [2, 3, -0.95],
-    [3, 4, 3.05],
-  ]
-  for (const [k0, k1, psi] of bridges) {
-    const a = rimPoint(GOLGI_CIS[k0], psi, 0.78)
-    const b = rimPoint(GOLGI_CIS[k1], psi, 0.78)
-    const mid = a.p.clone().lerp(b.p, 0.5).addScaledVector(a.out, 0.03)
-    groups[k0].push(...curvePrims(new THREE.CatmullRomCurve3([a.p, mid, b.p]), () => 0.019, 0.028))
+  // Continue the ribbon around the nucleus. Lateral tubules join like
+  // levels across the gap, leaving neighbouring sacs in each stack separate.
+  const lateral = GOLGI_CIS.slice(1, 5).map((c, i) => ({
+    ...c,
+    ox: 1.02 + 0.02 * Math.sin(i),
+    a: c.a * 0.46,
+    b: c.b * 0.62,
+    rr: 0.038,
+    holes: 1,
+    seed: c.seed + 7,
+  }))
+  const offset = -0.16
+  for (const [i, c] of lateral.entries()) {
+    const sac = cisternaPrim(c, i + 1, false)
+    sac.min[2] += offset
+    sac.max[2] += offset
+    groups[i + 1].push({ ...sac, f: (x, y, z) => sac.f(x, y, z - offset) })
+    const a = rimPoint(GOLGI_CIS[i + 1], -0.13 - 0.09 * i, 0.88).p
+    const b = rimPoint(c, Math.PI - 0.22, 0.83).p
+    b.z += offset
+    const bend = V(0.69, c.y + 0.07, offset + 0.065 * Math.cos(2 * i))
+    groups[i + 1].push(...curvePrims(new THREE.CatmullRomCurve3([a, bend, b]), () => 0.026))
   }
 
   // Track bud centers in local Golgi space so free secretory vesicles keep clear of attached buds.
@@ -693,7 +708,7 @@ export function buildGolgi() {
   const tips: V3[] = []
   {
     const c = GOLGI_CIS[5]
-    const psis = [1.4, 2.0, 2.65, 3.25, 3.9, 4.5]
+    const psis = [0.32, 1.22, 1.75, 2.08, 2.65, 3.25, 3.9, 4.5, 5.44]
     psis.forEach((psi, i) => {
       const { p, out } = rimPoint(c, psi, 0.9)
       const up = V(0, 1, 0)
@@ -702,29 +717,29 @@ export function buildGolgi() {
         .cross(up)
         .normalize()
         .multiplyScalar(rv() > 0.5 ? 1 : -1)
-      const p1 = p.clone().addScaledVector(out, 0.085).addScaledVector(up, 0.026)
+      const p1 = p.clone().addScaledVector(out, 0.085).addScaledVector(up, 0.056)
       const p2 = p1
         .clone()
         .addScaledVector(out, 0.065)
         .addScaledVector(side, 0.045)
-        .addScaledVector(up, 0.03)
+        .addScaledVector(up, 0.064)
       const curve = new THREE.CatmullRomCurve3([p.clone().addScaledVector(out, -0.025), p1, p2])
       groups[5].push(...curvePrims(curve, (t) => 0.03 - 0.004 * t, 0.028))
       tips.push(p2)
       if (i % 2 === 0) {
         const dir = p2.clone().sub(p1).normalize()
-        groups[5].push(...budPrims(p2, dir, 0.022, 0.044, 0.053))
-        budCenters.push(p2.clone().addScaledVector(dir, 0.044 + 0.053 * 0.82))
+        groups[5].push(...budPrims(p2, dir, 0.021, 0.052, 0.058))
+        budCenters.push(p2.clone().addScaledVector(dir, 0.052 + 0.058 * 0.82))
       }
     })
     for (let i = 1; i < tips.length - 1; i += 2) {
       const a = tips[i]
       const b = tips[i + 1]
-      if (a.distanceTo(b) > 0.36) continue
+      if (a.distanceTo(b) > 0.42) continue
       const m = a
         .clone()
         .lerp(b, 0.5)
-        .add(V(0, 0.036, 0))
+        .add(V(0, 0.082, 0))
       groups[5].push(...curvePrims(new THREE.CatmullRomCurve3([a, m, b]), () => 0.026, 0.028))
     }
   }
@@ -734,23 +749,25 @@ export function buildGolgi() {
   const cCis = new THREE.Color("#804B88")
   const cTrans = new THREE.Color("#DB7194")
   const geo = meshImplicit(groups.flat(), {
-    voxel: 0.024,
-    k: 0.021,
+    voxel: 0.022,
+    k: 0.014,
     color: (p, out) => {
       out.copy(cCis).lerp(cTrans, smoothstep(-0.48, 0.54, p.y))
       // Locate nearest cisterna planform distance to lift dilated outer margins and deepen tucked clefts.
       let bestDy = Infinity
       let bestIndex = 0
-      for (let i = 0; i < GOLGI_CIS.length; i++) {
-        const dy = Math.abs(p.y - golgiH(GOLGI_CIS[i], p.x, p.z))
+      const stack = p.x < 0.69 ? GOLGI_CIS : lateral
+      const z = stack === lateral ? p.z - offset : p.z
+      for (let i = 0; i < stack.length; i++) {
+        const dy = Math.abs(p.y - golgiH(stack[i], p.x, z))
         if (dy < bestDy) {
           bestDy = dy
           bestIndex = i
         }
       }
-      const bestD2 = planform(GOLGI_CIS[bestIndex], p.x, p.z, bestIndex === GOLGI_CIS.length - 1)
+      const bestD2 = planform(stack[bestIndex], p.x, z, bestIndex === GOLGI_CIS.length - 1)
       const rimGlow = smoothstep(-0.2, -0.02, bestD2)
-      const shade = THREE.MathUtils.lerp(0.74, 1.08, rimGlow)
+      const shade = THREE.MathUtils.lerp(0.65, 1.14, rimGlow)
       out.multiplyScalar(shade)
     },
   })

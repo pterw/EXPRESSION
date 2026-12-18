@@ -66,7 +66,7 @@ export const GOLGI_SCALE = 0.85
  * Golgi frame: cis face (local −y) towards the nucleus / ER, trans face (+y) towards the cell surface.
  * The cisternae's long axis (local x) lies across the default view and is turned ~26° towards the
  * camera, so the stack reads as curved stacked sacs from front and oblique views (previously the
- * long axis was vertical, which read as a ribbed slab) and the cut end faces the viewer.
+ * long axis was vertical, which read as a ribbed slab).
  */
 export const G_QUAT = (() => {
   const y = G.clone().sub(N).normalize()
@@ -1306,7 +1306,6 @@ export function buildCell() {
   ])
 
   // The Golgi stack is shown complete (no end slice); the rough ER uses lumenMaterial.
-  // Rollback: restore the plane at local x = GOLGI_CUT_X (cellParts.ts) to bring back the lumen end cut.
   const golgiClip: THREE.Plane[] = []
 
   // ---- diagnostics (dev only)
