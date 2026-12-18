@@ -1,7 +1,7 @@
 import * as THREE from "three"
 import type { Vector3 } from "three"
 import { cavityShade, noise3, smoothstep, type BlobOptions } from "../three/helpers"
-import { meshImplicit, smax, type Prim } from "../three/implicit"
+import { meshImplicit, smax, smin, type Prim } from "../three/implicit"
 import { getPalette } from "../three/visuals"
 
 /** Domain rest positions (enzyme space) and the direction each one arrives from. */
@@ -111,9 +111,11 @@ export const D2 = new THREE.Vector3(-0.82, 0.36, 0.22).normalize()
 export const FUSE_K = 0.3
 export const FUSE_COL_R = 0.09
 
+const CLAMP_START = 0.24
+
 /** Pure z-only cutaway weight on the fused Pol II front clamp (0 back core -> 1 front clamp, independent of y). */
 export function polClampWeight(z: number): number {
-  return smoothstep(0.24, 0.52, z)
+  return smoothstep(CLAMP_START, 0.52, z)
 }
 
 /** Resulting Reveal alpha multiplier at enzyme-space coordinate `z` for a given `uClampAlpha`. */
@@ -188,6 +190,29 @@ export function blobField(o: BlobOptions, pos: [number, number, number]) {
   return { prim, eval: eval_ }
 }
 
+// The RNA origin lies on the open base-pair axis two rungs downstream.
+const bp = 84
+const sp = 0.17
+const x0 = (-(bp - 1) * sp) / 2
+const strandA = new THREE.Vector3(0, 0.88, 0.24)
+const strandB = new THREE.Vector3(0, -0.56, -0.04)
+const sY = -0.22
+export const TX_HYBRID_GRID = {
+  bp,
+  sp,
+  x0,
+  strandA,
+  strandB,
+  ex0: x0 + 26 * sp,
+  ex1: x0 + 57 * sp,
+  sOffX: 2 * sp,
+  sY,
+  sZ: THREE.MathUtils.lerp(strandB.z, strandA.z, (sY - strandB.y) / (strandA.y - strandB.y)),
+}
+export const RNA_HYBRID_STUB_DIR = strandB.clone().sub(strandA).normalize()
+export const TX_REVEAL_CLAMP_ALPHA = 0.26
+export const polRevealConfig = { side: THREE.FrontSide, castNucleicShadows: false } as const
+
 /**
  * Signed distance to the carved nascent-RNA exit channel + active DNA cleft in enzyme space.
  * Subtracted via `smax` inside `fusedPolGeometry` so neither the nascent RNA nor the unzipped DNA
@@ -195,8 +220,9 @@ export function blobField(o: BlobOptions, pos: [number, number, number]) {
  */
 export function buildPolExitChannelCut() {
   // Active-site origin in enzyme space (enz.position.y = +0.10, S.y = -0.22 → S_enz.y = -0.32).
-  const sEnz = new THREE.Vector3(0.25, -0.32, 0.05)
-  const samples: THREE.Vector3[] = []
+  const { sOffX, sZ } = TX_HYBRID_GRID
+  const sEnz = new THREE.Vector3(sOffX, -0.32, sZ)
+  const samples = [sEnz]
   for (let i = 0; i <= 14; i++) {
     const s = 0.55 + (2.05 * i) / 14
     samples.push(rnaPath(s, sEnz, new THREE.Vector3()))
@@ -298,10 +324,20 @@ export function fusedPolGeometry() {
     }
   )
   const pos = geo.attributes.position as THREE.BufferAttribute
+  const aBacking = new Float32Array(pos.count)
   const aClamp = new Float32Array(pos.count)
   for (let i = 0; i < pos.count; i++) {
     aClamp[i] = polClampWeight(pos.getZ(i))
+    if (!aClamp[i]) continue
+    // Where crown and jaw join the core there is no interior front face.
+    // Sample the carved solid at the cut plane so only the cleft transmits.
+    const x = pos.getX(i)
+    const y = pos.getY(i)
+    let d = Infinity
+    for (const part of parts) d = smin(d, part.f.prim.f(x, y, CLAMP_START), FUSE_K)
+    aBacking[i] = 1 - smoothstep(-0.17, 0.08, channelCut(d, x, y, CLAMP_START))
   }
+  geo.setAttribute("aBacking", new THREE.BufferAttribute(aBacking, 1))
   geo.setAttribute("aClamp", new THREE.BufferAttribute(aClamp, 1))
   return geo
 }

@@ -43,18 +43,29 @@ import {
   DOMAIN_BLOBS,
   DOMAIN_SCALE,
   fusedPolGeometry,
+  polRevealConfig,
+  TX_REVEAL_CLAMP_ALPHA,
+  TX_HYBRID_GRID,
+  RNA_HYBRID_STUB_DIR,
   rnaPath,
 } from "./transcriptionPolymeraseData"
 
 const IDX = 1
-const BP = 84
-const SP = 0.17
+const {
+  bp: BP,
+  sp: SP,
+  x0: X0,
+  ex0: EX0,
+  ex1: EX1,
+  sOffX,
+  sY,
+  sZ,
+  strandA,
+  strandB,
+} = TX_HYBRID_GRID
 const R = 0.55
 const TW = (2 * Math.PI) / 10.5
 const PHASE = 2.5
-const X0 = (-(BP - 1) * SP) / 2
-const EX0 = -2.6
-const EX1 = 2.6
 const MAXR = 36
 // Incoming NTPs approach cleanly through the open front-right downstream funnel (never penetrating the lower jaw).
 const NUC_OFFSETS = [
@@ -75,7 +86,7 @@ const STUB = 3
 const NPROD = NC - STUB
 /** Pol II leaves the DNA backwards and up (out of the way of the released product). */
 const LIFT = new THREE.Vector3(1.2, 5.5, -3.5)
-const S0 = new THREE.Vector3(EX1 + 0.25, -0.22, 0.05)
+const S0 = new THREE.Vector3(EX1 + sOffX, sY, sZ)
 /** Released product: a free, gently curved strand in front of the DNA (s = arc length from its 3′ end). */
 function releasedPath(s: number, out: THREE.Vector3) {
   // Kept in front of Pol II (z > 1.8) and shifted left of Pol II's downstream upper lobe so release clears cleanly.
@@ -470,16 +481,20 @@ function polRevealMaterial(m: THREE.MeshPhysicalMaterial) {
   const u = { uClampAlpha: { value: 1 } }
   extendMaterialShader(m, {
     id: "polFusedReveal",
-    key: "pol-fused-reveal-v3",
+    key: "pol-fused-reveal-v4",
     uniforms: u,
     slots: {
-      vertexCommon: "attribute float aClamp;\nvarying float vClamp;",
-      vertexBegin: "vClamp = aClamp;",
-      fragmentCommon: "uniform float uClampAlpha;\nvarying float vClamp;",
-      fragmentAlpha: `if (!gl_FrontFacing) diffuseColor.rgb *= 0.82;
-float xpPolCutRim = 4.0 * vClamp * (1.0 - vClamp) * (1.0 - uClampAlpha);
+      vertexCommon:
+        "attribute float aClamp; attribute float aBacking;\nvarying float vClamp; varying float vBacking;",
+      vertexBegin: "vClamp = aClamp; vBacking = aBacking;",
+      fragmentCommon: "uniform float uClampAlpha;\nvarying float vClamp; varying float vBacking;",
+      fragmentAlpha: `float xpPolFres = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 2.1);
+float xpPolGlass = vClamp * (1.0 - vBacking);
+float xpPolEdge = xpPolFres * (1.0 - uClampAlpha) * xpPolGlass;
+diffuseColor.rgb += vec3(0.21, 0.32, 0.42) * xpPolEdge;
+float xpPolCutRim = 4.0 * xpPolGlass * (1.0 - xpPolGlass) * (1.0 - uClampAlpha);
 diffuseColor.rgb += vec3(0.09, 0.13, 0.19) * xpPolCutRim;
-diffuseColor.a *= mix(1.0, uClampAlpha, vClamp);`,
+diffuseColor.a *= mix(1.0, uClampAlpha, xpPolGlass) + 0.32 * xpPolEdge;`,
     },
   })
   return { m, u }
@@ -488,6 +503,8 @@ diffuseColor.a *= mix(1.0, uClampAlpha, vClamp);`,
 export function TranscriptionScene() {
   const visible = useXState((s) => s.chapter === IDX)
 
+  const revealView = useXState((s) => s.views[IDX] === "b")
+  const castStrandShadow = revealView ? polRevealConfig.castNucleicShadows : true
   const chromatin = useMemo(() => buildFlankingChromatin(), [])
   const g = useMemo(() => {
     const geo = {
@@ -540,6 +557,7 @@ export function TranscriptionScene() {
     const { molecular: C } = getPalette()
     const rev = polRevealMaterial(
       roleMat("protein", "#ffffff", {
+        side: polRevealConfig.side,
         roughness: 0.56,
         vertexColors: true,
         emissive: C.machinery,
@@ -795,7 +813,7 @@ export function TranscriptionScene() {
     // Pol II assembles from its 5 domains, then the unified 5-domain smooth-unioned surface fades in
     // and replaces all 5 individual meshes (zero seam creases). Reveal ghosts only the front clamp via GLSL.
     const fuse = smoothstep(FUSE_IN[0], FUSE_IN[1], p)
-    const clampTarget = s.views[IDX] === "b" ? 0.08 : 1
+    const clampTarget = revealView ? TX_REVEAL_CLAMP_ALPHA : 1
     const instant = s.reducedMotion || isCaptureStill()
     fadeMaterial(m.clamp, clampTarget, dt, instant)
     const curAlpha = polReveal.u.uClampAlpha.value
@@ -807,10 +825,8 @@ export function TranscriptionScene() {
       fz.visible = fuse > 0.001
       m.fused.opacity = fuse
       const tr = fuse < 0.999 || polReveal.u.uClampAlpha.value < 0.995
-      const wantSide = polReveal.u.uClampAlpha.value < 0.995 ? THREE.DoubleSide : THREE.FrontSide
-      if (m.fused.transparent !== tr || m.fused.side !== wantSide) {
+      if (m.fused.transparent !== tr) {
         m.fused.transparent = tr
-        m.fused.side = wantSide
         m.fused.needsUpdate = true
       }
       m.fused.depthWrite = !tr
@@ -844,8 +860,8 @@ export function TranscriptionScene() {
       A.set(x, R * Math.cos(phi), R * Math.sin(phi))
       B.set(x, R * Math.cos(phi + PHASE), R * Math.sin(phi + PHASE))
       const o = bubble(x - (ex + 0.05)) * openK
-      A.lerp(T.set(x, 0.88, 0.24), o)
-      B.lerp(T.set(x, -0.56, -0.04), o)
+      A.lerp(T.copy(strandA).setX(x), o)
+      B.lerp(T.copy(strandB).setX(x), o)
       ba.setMatrixAt(i, sphereMatrix(A, 0.1, M))
       bb.setMatrixAt(i, sphereMatrix(B, 0.1, M))
       if (i > 0) {
@@ -884,7 +900,7 @@ export function TranscriptionScene() {
     // RNA: grows at its 3′ end in the active site; the earlier product exits. From cleavage on, the
     // product is a pure function of the release fraction: the frozen cleavage pose eases to a free pose
     // (3′ end leaving the channel a little later than the rest). The downstream stub stays with Pol II.
-    S.set(ex + 0.25, -0.22, 0.05).addScaledVector(LIFT, tx.lift)
+    S.set(ex + sOffX, sY, sZ).addScaledVector(LIFT, tx.lift)
     const nF = tx.cleaved ? NC_F : Math.max(0, (exEl - EX0) / SP)
     const n = Math.min(MAXR - 1, Math.floor(nF))
     const frac = nF - Math.floor(nF)
@@ -958,7 +974,7 @@ export function TranscriptionScene() {
           const stubLen = 0.145 * openK * fadeH
           if (stubLen < 0.02) continue
           // Point down-back along the exact Strand B template normal (-0.98 y, -0.19 z).
-          E1.copy(pos[j]).addScaledVector(T.set(0, -0.98, -0.19), stubLen)
+          E1.copy(pos[j]).addScaledVector(RNA_HYBRID_STUB_DIR, stubLen)
           rs.setMatrixAt(si, cylinderMatrix(pos[j], E1, 0.048, M))
           rs.setColorAt(si, isStub ? tmp.colDown : intron ? tmp.colIntron : tmp.colExon)
           si++
@@ -1055,29 +1071,29 @@ export function TranscriptionScene() {
           ref={beadsA}
           args={[g.bead, m.strandA, BP]}
           frustumCulled={false}
-          castShadow
           receiveShadow
+          castShadow={castStrandShadow}
         />
         <instancedMesh
           ref={beadsB}
           args={[g.bead, m.strandB, BP]}
           frustumCulled={false}
-          castShadow
           receiveShadow
+          castShadow={castStrandShadow}
         />
         <instancedMesh
           ref={segA}
           args={[g.rung, m.strandA, BP - 1]}
           frustumCulled={false}
-          castShadow
           receiveShadow
+          castShadow={castStrandShadow}
         />
         <instancedMesh
           ref={segB}
           args={[g.rung, m.strandB, BP - 1]}
           frustumCulled={false}
-          castShadow
           receiveShadow
+          castShadow={castStrandShadow}
         />
         <instancedMesh
           ref={rungsA}
@@ -1182,42 +1198,43 @@ export function TranscriptionScene() {
           ref={rnaRef}
           args={[g.bead, m.rna, MAXR]}
           frustumCulled={false}
-          castShadow
           receiveShadow
+          castShadow={castStrandShadow}
         />
         <instancedMesh
           ref={intronRef}
           args={[g.bead, m.rnaIntron, MAXR]}
           frustumCulled={false}
-          castShadow
           receiveShadow
+          castShadow={castStrandShadow}
         />
         <instancedMesh
           ref={stubRef}
           args={[g.bead, m.downstream, STUB + 1]}
           frustumCulled={false}
-          castShadow
           receiveShadow
+          castShadow={castStrandShadow}
         />
         <instancedMesh
           ref={linkRef}
           args={[g.rung, m.rna, MAXR - 1]}
           frustumCulled={false}
-          castShadow
           receiveShadow
+          castShadow={castStrandShadow}
         />
         <instancedMesh
           ref={intronLinkRef}
           args={[g.rung, m.rnaIntron, MAXR - 1]}
           frustumCulled={false}
-          castShadow
           receiveShadow
+          castShadow={castStrandShadow}
         />
         <instancedMesh
           ref={rnaStubRef}
           args={[g.rung, m.rnaPairStub, 10]}
           frustumCulled={false}
           receiveShadow
+          castShadow={castStrandShadow}
         />
       </group>
       <group {...h("tx.cap")}>
@@ -1228,9 +1245,9 @@ export function TranscriptionScene() {
           ref={capLinkRef}
           geometry={g.rung}
           material={m.cap}
-          castShadow
           receiveShadow
           visible={false}
+          castShadow={castStrandShadow}
         />
         <mesh
           ref={capEnzRef}
