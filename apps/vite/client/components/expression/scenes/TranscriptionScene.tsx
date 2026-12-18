@@ -926,7 +926,10 @@ export function TranscriptionScene() {
         pos[j].copy(P)
         on[j] = !(tx.cleaved && j >= NPROD && tx.lift >= 0.995)
       } else if (j === n && !tx.cleaved && tx.copying) {
-        pos[j].copy(S)
+        // The incoming nucleotide pairs with the next template base (on the rung grid, not at the
+        // moving active site), then bonds when it becomes bead n.
+        rnaPath((frac - 1) * SP, S, P)
+        pos[j].copy(P)
         grow = j
       }
     }
@@ -965,13 +968,13 @@ export function TranscriptionScene() {
       const showHybrid = openK > 0.25 && tx.lift < 0.1
       if (showHybrid) {
         for (let j = 0; j < MAXR && si < rs.count; j++) {
-          if (!on[j] || (tx.cleaved && j < NPROD)) continue
+          if ((!on[j] && j !== grow) || (tx.cleaved && j < NPROD)) continue
           const sArc = (n - 1 - j + frac) * SP
           if (sArc > 0.68) continue
           const isStub = tx.cleaved && j >= NPROD
           const intron = !isStub && regionOfBead(j, NPROD) === "intron"
           const fadeH = 1 - smoothstep(0.55, 0.68, sArc)
-          const stubLen = 0.145 * openK * fadeH
+          const stubLen = 0.145 * openK * fadeH * (j === grow ? frac : 1)
           if (stubLen < 0.02) continue
           // Point down-back along the exact Strand B template normal (-0.98 y, -0.19 z).
           E1.copy(pos[j]).addScaledVector(RNA_HYBRID_STUB_DIR, stubLen)
@@ -1027,13 +1030,16 @@ export function TranscriptionScene() {
       m.flash.opacity = f * 0.85
     }
 
-    // Stylized incoming nucleotides approach the active site (derived from p only).
+    // Stylized incoming nucleotides approach the base being paired (derived from p only). They shrink
+    // as they arrive, so none lingers beside the hybrid looking like an unpaired RNA bead.
     const active = tx.copying
+    if (grow >= 0) E1.copy(pos[grow])
+    else E1.set(S.x + 0.12, S.y, S.z)
     NUC_OFFSETS.forEach((off, k) => {
       const ph = (p * 40 + k / NUC_OFFSETS.length) % 1
       T.copy(S).add(off)
-      P.copy(T).lerp(E1.set(S.x + 0.12, S.y, S.z), easeOut(ph))
-      const sc = active ? 0.075 * (ph < 0.85 ? 1 : (1 - ph) / 0.15) : 0
+      P.copy(T).lerp(E1, easeOut(ph))
+      const sc = active ? 0.075 * (1 - smoothstep(0.5, 0.85, ph)) : 0
       nu.setMatrixAt(k, sphereMatrix(P, sc, M))
     })
     nu.instanceMatrix.needsUpdate = true
