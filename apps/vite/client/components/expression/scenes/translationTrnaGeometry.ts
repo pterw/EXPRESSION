@@ -511,9 +511,7 @@ export function trnaGeometry() {
     dArm.prim,
     // Anticodon loop: a rounded bulb whose three bases splay out to the codon.
     capsulePrim(P(-0.1, 0.29, 0), P(0.1, 0.29, 0), 0.085),
-    ...[-0.2, 0, 0.2].map((x) =>
-      capsulePrim(P(x * 0.55, 0.25, 0), P(x, 0.145, 0), 0.044, 0.036)
-    ),
+    ...[-0.2, 0, 0.2].map((x) => capsulePrim(P(x * 0.55, 0.25, 0), P(x, 0.145, 0), 0.044, 0.036)),
     spherePrim(elbow, 0.118),
     ...curvePrims(
       new THREE.CatmullRomCurve3([wrist, P(0.24, 1.49, -0.12), accEnd]),
