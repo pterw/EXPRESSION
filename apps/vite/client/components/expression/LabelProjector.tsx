@@ -128,7 +128,10 @@ export function LabelProjector() {
     }
 
     // Wide stages have room for more simultaneous labels (collisions are still rejected below).
-    const max = size.width < 560 ? 1 : size.width < 1100 ? 3 : 5
+    // A companion ranked ahead of the second hotspot can share a narrow stage
+    // with the primary pin. Both still have to clear the chrome and each other.
+    const narrowLimit = lists[s.chapter][1]?.priority < 1 ? 2 : 1
+    const max = size.width < 560 ? narrowLimit : size.width < 1100 ? 3 : 5
     boxes.length = 0
     let shown = 0
     for (let i = 0; i < cands.length; i++) {
@@ -168,7 +171,11 @@ export function LabelProjector() {
             const minX = Math.ceil(SIDE + halfW + PAD_X)
             const maxX = Math.floor(size.width - SIDE - halfW - PAD_X)
             const minY = Math.ceil(r.top + heights[i] + PAD_TOP)
-            const maxY = Math.floor(size.height - r.bottom - PAD_BOTTOM)
+            // On narrow stages reserve the primary pin's height when its
+            // companion sits above it. The same near-frame limit still applies.
+            const bottomEdge =
+              max === 2 && shown === 1 && rawY < boxes[0][3] ? boxes[0][1] : size.height - r.bottom
+            const maxY = Math.floor(bottomEdge - PAD_BOTTOM)
             const canClamp = minX <= maxX && minY <= maxY
             // Softly clamp labels that drift just across an edge/chrome band on narrow viewports while rejecting far-off anchors.
             const x = canClamp ? Math.round(Math.min(maxX, Math.max(minX, rawX))) : rawX

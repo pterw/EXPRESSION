@@ -11,7 +11,6 @@ import {
   tlFactorOut,
   tlInitArrive,
   CODONS,
-  tlPhase,
   tlScan,
   tlShift,
   tlSplit,
@@ -492,7 +491,6 @@ export function TranslationScene() {
     if (!cod || !utr) return
     const { P, B, M, pose, acc, dock, accDock, sc, Z } = t
     const p = store.getProgress()
-    const phase = tlPhase(p)
     // Before elongation the mRNA is displaced upstream: the cap starts at the small subunit and the
     // complex scans to AUG (tlShift itself stays 0 → 4 for the codon strip).
     const shift = tlShift(p) - SCAN_CODONS * (1 - tlScan(p))
@@ -615,9 +613,6 @@ export function TranslationScene() {
       }
       bonds.instanceMatrix.needsUpdate = true
     }
-    const h = frame.anchorH
-    const rel = frame.rel
-    const pres = frame.present
 
     // Release factor: a distinct protein (no amino acid) binds the stop codon in the A site, then leaves.
     const rf = factorRef.current
@@ -673,9 +668,8 @@ export function TranslationScene() {
     }
     const pa = pepAnchor.current
     if (pa) {
-      pa.visible = (h >= 1 && phase.residues > h) || rel > 0
-      const rr = resRefs.current[pres > 0.5 ? 2 : 0]
-      if (rr) pa.position.copy(rr.position).add(P.set(0, 0.27, 0))
+      pa.visible = frame.bonds[0].linked
+      pa.position.copy(frame.labelPosition)
     }
   })
 

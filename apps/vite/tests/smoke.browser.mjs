@@ -159,10 +159,17 @@ async function waitCanvasReady(page) {
   return true
 }
 
+function rectIntersectionArea(a, b) {
+  return (
+    Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) *
+    Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top))
+  )
+}
+
 /**
  * Measure settled, visible 3D DOM before CANVAS_ONLY_CSS hides chrome/labels:
  * verifies HUD top chrome height (<= 35% stage height) and transformed painted-child
- * (.xp-label[data-on="true"] > div) bounds & counts at Ch1 Reveal p=0.42 and Ch4 Reveal p=0.48.
+ * (.xp-label[data-on="true"] > div) bounds & counts and the two pairs that must fit even on narrow stages.
  */
 async function checkHudAndLabels(browser, baseUrl, baseOrigin, opts) {
   const ctx = await browser.newContext({
@@ -188,9 +195,18 @@ async function checkHudAndLabels(browser, baseUrl, baseOrigin, opts) {
     check(ready, `${opts.name}: stage canvas ready for HUD/label check`)
     if (!ready) return
 
+    const chain = ["Ribosome", "Polypeptide chain"]
     for (const pose of [
       { ch: 1, p: 0.42, view: "b", name: "Ch1 Reveal p=0.42" },
-      { ch: 4, p: 0.48, view: "b", name: "Ch4 Reveal p=0.48" },
+      {
+        ch: 3,
+        p: 0.52,
+        view: "a",
+        name: "Ch3 p=0.52",
+        pair: ["Nuclear pore", "Cytoplasm · filaments"],
+      },
+      { ch: 4, p: 0.48, view: "b", name: "Ch4 Reveal p=0.48", pair: chain },
+      { ch: 4, p: 0.48, view: "a", name: "Ch4 Overview p=0.48", pair: chain },
     ]) {
       await page.evaluate(
         ({ ch, p, view }) => window.__xpCapture.setState({ chapter: ch, progress: p, view }),
@@ -208,6 +224,10 @@ async function checkHudAndLabels(browser, baseUrl, baseOrigin, opts) {
         const painted = [...stage.querySelectorAll('.xp-label[data-on="true"] > div')].map((el) => {
           const r = el.getBoundingClientRect()
           return {
+            visible:
+              r.width > 0 &&
+              r.height > 0 &&
+              el.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
             text: el.textContent?.trim() ?? "",
             left: r.left,
             top: r.top,
@@ -229,9 +249,15 @@ async function checkHudAndLabels(browser, baseUrl, baseOrigin, opts) {
         res.topBottom <= res.topBudgetMax,
         `${opts.name} ${pose.name}: top HUD stays within 35% of stage height (${(res.topBottom - res.stage.top).toFixed(1)} <= ${(res.stage.h * 0.35).toFixed(1)})`
       )
-      if (opts.mobile) {
+      if (pose.pair) {
+        const [a, b] = pose.pair.map((name) => res.painted.find((lbl) => lbl.text === name))
         check(
-          res.painted.length >= 1 && res.painted.length <= 1,
+          a?.visible && b?.visible && rectIntersectionArea(a, b) === 0,
+          `${opts.name} ${pose.name}: visible, separated ${pose.pair.join(" and ")} (saw ${res.painted.map((l) => l.text).join(", ")})`
+        )
+      } else if (opts.mobile) {
+        check(
+          res.painted.length === 1,
           `${opts.name} ${pose.name}: mobile shows 1 painted label (got ${res.painted.length})`
         )
       } else {

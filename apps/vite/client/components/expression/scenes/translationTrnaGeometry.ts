@@ -310,7 +310,7 @@ export interface PeptideFrameState {
   tau: number
   rel: number
   present: number
-  anchorH: number
+  labelPosition: THREE.Vector3
   residues: PeptideResidueState[]
   bonds: PeptideBondState[]
   _acc: THREE.Vector3[]
@@ -327,7 +327,7 @@ export function createPeptideFrameState(): PeptideFrameState {
     tau: 1,
     rel: 0,
     present: 0,
-    anchorH: 0,
+    labelPosition: new THREE.Vector3(),
     residues: Array.from({ length: NT }, () => ({
       position: new THREE.Vector3(),
       radius: PEPTIDE_BEAD_RADIUS,
@@ -450,7 +450,9 @@ export function computePeptideFrame(
   out.tau = tau
   out.rel = rel
   out.present = pres
-  out.anchorH = h
+  // Track the tip during transfer, then the middle of the displayed chain.
+  out.labelPosition.copy(out.residues[pres > 0.5 ? 2 : 0].position)
+  out.labelPosition.y += 0.27
   return out
 }
 

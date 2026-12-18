@@ -394,9 +394,12 @@ test("Only paired sense codons light, and UAA stays dark through release", () =>
 test("Ribosome focus stays central while its pin clears the emerging chain", async () => {
   const { FOCUS_SPECS } = await server.ssrLoadModule(`${expr}/labels.ts`)
   const pin = new THREE.Vector3(...trnaGeo.TL_RIBOSOME_ANCHOR)
-  const peptide = trnaGeo.computePeptideFrame(0.48).residues[0].position.clone()
-  peptide.y += 0.27
-  assert.ok(pin.distanceTo(peptide) >= 1.2)
+  const { labelPosition } = trnaGeo.computePeptideFrame(0.48)
+  assert.ok(pin.distanceTo(labelPosition) >= 1.2)
+  const released = trnaGeo.computePeptideFrame(0.92)
+  const middle = released.residues[2].position
+  assert.ok(released.labelPosition.distanceTo(middle) < 0.3)
+  assert.ok(released.labelPosition.y > middle.y)
   const focus = pin.add(new THREE.Vector3(...FOCUS_SPECS["tl.ribosome"].offset))
   assert.ok(focus.distanceTo(new THREE.Vector3(0.15, 0.8, -0.1)) < 1e-6)
   assert.ok(focus.distanceTo(new THREE.Vector3(...trnaGeo.TL_RIBOSOME_FOCUS_CENTER)) < 1e-6)
