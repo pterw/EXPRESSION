@@ -492,7 +492,8 @@ function helixArm(a: THREE.Vector3, b: THREE.Vector3, r0: number, r1: number, ph
 
 /**
  * tRNA as a sculpted folded-RNA surface (after the L-shaped tertiary fold, e.g. PDB 4TNA).
- * Built to the existing rig: anticodon bases over the codon at x = −0.2, 0, 0.2; CCA end at ACC.
+ * Built to the existing rig: anticodon bases directly over the codon bead centres (x = −0.2, 0, 0.2,
+ * z = 0, the bead axis), CCA end at ACC.
  */
 export function trnaGeometry() {
   const P = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
@@ -500,7 +501,7 @@ export function trnaGeometry() {
   const wrist = P(0.2, 1.46, -0.08)
   // Two stacked double helices about four times as long as they are wide (anticodon + D stems, and
   // acceptor + T stems), meeting at a bulky corner where the D and T loops pack together.
-  const antiArm = helixArm(P(0, 0.33, 0.09), elbow, 0.1, 0.112, 0)
+  const antiArm = helixArm(P(0, 0.33, 0), elbow, 0.1, 0.112, 0)
   const accArm = helixArm(elbow, wrist, 0.112, 0.104, 1.1)
   const dArm = helixArm(P(-0.1, 0.92, 0.3), P(-0.3, 1.04, 0.38), 0.07, 0.062, 2)
   const accEnd = ACC.clone().lerp(wrist, 0.33)
@@ -509,9 +510,9 @@ export function trnaGeometry() {
     accArm.prim,
     dArm.prim,
     // Anticodon loop: a rounded bulb whose three bases splay out to the codon.
-    capsulePrim(P(-0.1, 0.29, 0.09), P(0.1, 0.29, 0.09), 0.085),
+    capsulePrim(P(-0.1, 0.29, 0), P(0.1, 0.29, 0), 0.085),
     ...[-0.2, 0, 0.2].map((x) =>
-      capsulePrim(P(x * 0.55, 0.25, 0.09), P(x, 0.145, 0.1), 0.044, 0.036)
+      capsulePrim(P(x * 0.55, 0.25, 0), P(x, 0.145, 0), 0.044, 0.036)
     ),
     spherePrim(elbow, 0.118),
     ...curvePrims(

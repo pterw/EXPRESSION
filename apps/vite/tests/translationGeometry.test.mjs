@@ -171,7 +171,8 @@ test("tRNA geometry provides three separate codon contacts and a peptide attachm
   const up = new THREE.Vector3(0, 1, 0)
   const ray = new THREE.Raycaster(origin, up, 0, 0.05)
   for (const [x, shouldHit] of rays) {
-    ray.set(origin.set(x, 0.1, 0.1), up)
+    // The codon bead tops are at y = 0.1 on the strand axis (z = 0 in the tRNA rig).
+    ray.set(origin.set(x, 0.1, 0), up)
     assert.equal(ray.intersectObject(mesh, false).length > 0, shouldHit, `codon probe at x=${x}`)
   }
 
@@ -211,7 +212,7 @@ test("The tRNA elbow turns across the cleft without piercing the large subunit",
   }
   const elbow = near(-0.18, 1.22, 0.43)
   const angle = THREE.MathUtils.radToDeg(
-    near(0, 0.32, 0.1)
+    near(0, 0.32, 0)
       .sub(elbow)
       .angleTo(near(0.2, 1.46, -0.08).sub(elbow))
   )
