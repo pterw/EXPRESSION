@@ -498,21 +498,25 @@ export function trnaGeometry() {
   const P = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
   const elbow = P(-0.18, 1.22, 0.43)
   const wrist = P(0.2, 1.46, -0.08)
-  const antiArm = helixArm(P(0, 0.255, 0.09), elbow, 0.062, 0.068, 0)
-  const accArm = helixArm(elbow, wrist, 0.068, 0.058, 1.1)
-  const dArm = helixArm(P(-0.12, 0.9, 0.32), P(-0.29, 1.01, 0.36), 0.052, 0.046, 2)
+  // Two stacked double helices about four times as long as they are wide (anticodon + D stems, and
+  // acceptor + T stems), meeting at a bulky corner where the D and T loops pack together.
+  const antiArm = helixArm(P(0, 0.33, 0.09), elbow, 0.1, 0.112, 0)
+  const accArm = helixArm(elbow, wrist, 0.112, 0.104, 1.1)
+  const dArm = helixArm(P(-0.1, 0.92, 0.3), P(-0.3, 1.04, 0.38), 0.07, 0.062, 2)
   const accEnd = ACC.clone().lerp(wrist, 0.33)
   const prims: Prim[] = [
     antiArm.prim,
     accArm.prim,
     dArm.prim,
-    capsulePrim(P(-0.19, 0.24, 0.08), P(0.19, 0.24, 0.08), 0.052),
-    ...[-0.2, 0, 0.2].map((x) => capsulePrim(P(x, 0.22, 0.09), P(x, 0.145, 0.1), 0.038, 0.034)),
-    capsulePrim(P(-0.29, 1.01, 0.36), elbow, 0.05, 0.073),
-    spherePrim(elbow, 0.078),
+    // Anticodon loop: a rounded bulb whose three bases splay out to the codon.
+    capsulePrim(P(-0.1, 0.29, 0.09), P(0.1, 0.29, 0.09), 0.085),
+    ...[-0.2, 0, 0.2].map((x) =>
+      capsulePrim(P(x * 0.55, 0.25, 0.09), P(x, 0.145, 0.1), 0.044, 0.036)
+    ),
+    spherePrim(elbow, 0.118),
     ...curvePrims(
       new THREE.CatmullRomCurve3([wrist, P(0.24, 1.49, -0.12), accEnd]),
-      (t) => 0.042 - 0.012 * t,
+      (t) => 0.05 - 0.016 * t,
       0.025
     ),
   ]

@@ -200,7 +200,8 @@ test("The tRNA elbow turns across the cleft without piercing the large subunit",
     let count = 0
     for (let i = 0; i < pos.count; i++) {
       v.fromBufferAttribute(pos, i)
-      if (v.distanceTo(target) < 0.11) {
+      // Wider than the thickest arm radius (0.14 at the elbow), so surface vertices surround each axis point.
+      if (v.distanceTo(target) < 0.2) {
         center.add(v)
         count++
       }
