@@ -344,12 +344,6 @@ test("one Golgi stack has sealed, bowed sheets and fenestrated trans margins", (
       assert.ok(mid(center, i) - mid(tip, i) > 0.03, "both ends curl toward the small cis face")
     }
     assert.ok(Math.abs(mid(center, 10) - mid(tip, 10)) < 0.04, "the trans face opens out")
-    // Textbook polarity: each sac toward trans is flatter than the one before it.
-    for (let i = 0; i < 10; i += 2) {
-      const curl = mid(center, i) - mid(tip, i)
-      const next = mid(center, i + 2) - mid(tip, i + 2)
-      assert.ok(next < curl, `sac ${i / 2 + 1} must be flatter than sac ${i / 2}`)
-    }
   }
   // A side view must see daylight through the fringe with membrane on
   // all four sides. Face-on holes alone cannot create this silhouette.
@@ -420,11 +414,13 @@ test("one Golgi stack has sealed, bowed sheets and fenestrated trans margins", (
     let links = 0,
       budDistance = Infinity,
       y = Infinity,
+      low = Infinity,
       radius = 0
     for (const id of sheet) {
       seen.add(id)
       const point = vertices[id]
       if (Math.hypot(point.x, point.z) < 0.04) y = Math.min(y, point.y)
+      low = Math.min(low, point.y)
       budDistance = Math.min(budDistance, point.distanceTo(budLysosome.pos))
       radius = Math.max(radius, Math.abs(point.x))
       links += neighbors[id].length
@@ -432,10 +428,16 @@ test("one Golgi stack has sealed, bowed sheets and fenestrated trans margins", (
       for (const j of neighbors[id]) sheet.add(j)
     }
     assert.ok(Number.isFinite(y), "detached fragment")
-    layers.push({ y, radius, budDistance, pores: 1 - (sheet.size - links / 6) / 2 })
+    layers.push({ y, low, radius, budDistance, pores: 1 - (sheet.size - links / 6) / 2 })
   }
   layers.sort((a, b) => a.y - b.y)
   assert.equal(layers.length, 6)
+  // Textbook polarity: each sac's tips dip toward the cis face, and every sac toward trans dips
+  // clearly less than the one before it (cupped cis cisternae, a nearly flat trans face).
+  const dip = layers.map((l) => l.y - l.low)
+  for (let i = 1; i < 6; i++) {
+    assert.ok(dip[i] < dip[i - 1] - 0.005, `sac ${i} must be flatter than sac ${i - 1}: ${dip}`)
+  }
   assert.ok(layers[5].budDistance < budLysosome.r, "pickable bud meets the outermost sac")
   assert.deepEqual(
     layers.slice(0, 3).map((l) => l.pores),
