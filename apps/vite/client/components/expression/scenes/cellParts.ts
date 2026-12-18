@@ -427,135 +427,169 @@ export function poreScaffoldGeometry(H0: number, channelR: number) {
   ])
 }
 
-/** One closed stack. Local +Y faces the plasma membrane, so the middle
- * of every dish sits closer to the nucleus than its raised perimeter. */
-export const GOLGI_VOXEL = 0.018
-const GOLGI_ASPECT = 0.79
-const RIM = 0.054
-const BASE_RADIUS = 0.535
-const PITCH = 0.16
-const radii = [0.75, 0.89, 1, 1, 1.045, 1.08]
-const bow = (x: number, z: number) => 0.73 * x * x + 0.63 * z * z
-const layerY = (i: number) => -0.45 + PITCH * i
-
-// Two octaves of the scene's deterministic 3D noise. Use the layer as
-// the depth coordinate so both walls of a pore follow the same warp.
+/** Build in a flat frame to separate sheet thickness from the curvature
+ * of the stack. Local +Y runs from the small cis cup to the trans web. */
+export const GOLGI_VOXEL = 0.0175
+const PITCH = 0.205
+const layerY = (i: number) => -0.57 + PITCH * i
+// Half-length, depth, rise at each tip, number of peripheral pores.
+const profile = [
+  [0.365, 0.196, 0.19, 0],
+  [0.446, 0.226, 0.205, 0],
+  [0.526, 0.252, 0.207, 0],
+  [0.586, 0.269, 0.187, 3],
+  [0.603, 0.31, 0.165, 5],
+  [0.62, 0.294, 0.082, 8],
+]
+const trans = profile.length - 1
+const rim = 0.053
 function fbm(x: number, z: number, depth: number) {
   return noise3(x, depth, z) + 0.46 * noise3(2.1 * x, 2.1 * depth, 2.1 * z, 17)
 }
 
-function margin(x: number, z: number, i: number) {
-  const warp = (i < 4 ? 0.025 : 0.055) * fbm(3 * x, 3 * z, i)
-  return Math.hypot(x, z / GOLGI_ASPECT) - warp
+// The outer sacs have a scalloped lip. Let the width vary independently
+// from the long axis so the stack doesn't read as concentric saucers.
+function radial(x: number, z: number, i: number) {
+  const [a, b] = profile[i]
+  const dx = Math.abs(x / a),
+    dz = Math.abs(z / b)
+  const wobble = (i < 4 ? 0.038 : 0.092) * fbm(3 * x, 4 * z, i)
+  return Math.pow(dx ** 2.6 + dz ** 2.6, 1 / 2.6) * (1 + wobble)
 }
 
-// Each cell has an elongated tangential axis. Adjacent cells share a
-// smooth border in the warped domain, leaving a reticular fringe.
-function pores(i: number, r: number) {
-  const count = [0, 0, 0, 3, 5, 8][i]
-  return Array.from({ length: count }, (_, j) => {
-    const a = (TAU * (j + 0.21 * Math.sin(j * 4 + i))) / count + 0.6 * i
-    const d = r * (i === 3 ? 0.84 : 0.76 + 0.125 * Math.cos(j * 2.4 + i))
-    const c = Math.cos(a),
-      s = Math.sin(a)
-    return {
-      x: d * c,
-      z: d * s,
-      c,
-      s,
-      width: i === 3 ? 0.034 : 0.052 + 0.016 * Math.sin(j * 5),
-      length: 0.084 + 0.038 * Math.cos(j * 2),
-    }
-  })
-}
-
-// Angle, radius and stage of the bud. The first trans bud also carries
-// the independently selectable lysosome shell and enzyme core.
+// Local rim angle, bud radius and degree of pinch.
 const sites: [number, number, number][][] = [
-  [[1.7, 0.051, 0.32]],
-  [[-0.6, 0.053, 0.46]],
-  [[2.28, 0.047, 0.35]],
+  [[-1.47, 0.046, 0.45]],
+  [[2.31, 0.054, 0.73]],
+  [[0.69, 0.051, 0.69]],
   [
-    [0.38, 0.056, 0.52],
-    [-1.7, 0.048, 0.38],
+    [1.97, 0.055, 0.71],
+    [-1.4, 0.052, 0.55],
   ],
   [
-    [1.81, 0.055, 0.67],
-    [2.67, 0.048, 0.4],
-    [-0.84, 0.058, 0.45],
+    [2.68, 0.05, 0.7],
+    [0.54, 0.055, 0.42],
+    [-0.47, 0.046, 0.68],
   ],
   [
-    [1.09, 0.061, 0.54],
-    [0.13, 0.066, 0.8],
-    [0.61, 0.047, 0.52],
-    [1.49, 0.054, 0.8],
-    [2.18, 0.062, 0.6],
-    [-1.93, 0.053, 0.32],
-    [-0.47, 0.057, 0.78],
+    [0.53, 0.055, 0.78],
+    [-2.1, 0.056, 0.78],
+    [2.95, 0.053, 0.72],
   ],
 ]
 
 function cisterna(i: number) {
-  const r = BASE_RADIUS * radii[i]
+  const [a, b, , count] = profile[i]
   const y0 = layerY(i)
-  const holes = pores(i, r)
-  const buds = sites[i].map(([a, radius, stage]) => {
-    const c = Math.cos(a),
-      s = Math.sin(a)
-    // Project onto the same perturbed perimeter that the field uses.
-    let d = r
-    for (let j = 0; j < 6; j++) d += r - margin(d * c, d * s * GOLGI_ASPECT, i)
-    const x = d * c,
-      z = d * s * GOLGI_ASPECT
-    const normal = V(c, i === 5 ? 1.32 : 0.18, s / GOLGI_ASPECT).normalize()
-    const pos = V(x, y0 + bow(x, z), z).addScaledVector(normal, RIM + radius * stage)
-    return { pos, radius }
+  function at(angle: number, u = 1) {
+    const x = a * Math.cos(angle),
+      z = b * Math.sin(angle)
+    // Solve for the same warped contour used by the field below.
+    let r = u
+    for (let j = 0; j < 6; j++) r *= u / radial(x * r, z * r, i)
+    return V(x * r, y0, z * r)
+  }
+  const buds: { pos: V3; radius: number; lip?: number }[] = sites[i].map(([angle, radius, t]) => {
+    const dir = V(Math.cos(angle), i === trans ? 0.55 : 0.08, Math.sin(angle)).normalize()
+    return { pos: at(angle).addScaledVector(dir, rim + t * radius), radius }
   })
-
-  // Reuse the profile at all depths within this column.
+  const holes = Array.from({ length: count }, (_, j) => {
+    const angle = (TAU * (j + 0.21 * Math.sin(4 * j + i))) / count + 0.6 * i
+    const u = i === 3 ? 0.84 : 0.73 + 0.12 * Math.cos(j * 2.4 + i)
+    const center = at(angle, u)
+    const tilt = Math.atan2(-a * Math.sin(angle), b * Math.cos(angle))
+    return {
+      center,
+      c: Math.cos(tilt),
+      s: Math.sin(tilt),
+      width: i === 3 ? 0.032 : 0.043 + 0.009 * Math.sin(5 * j),
+      length: 0.079 + 0.03 * Math.cos(j * 2),
+    }
+  })
+  // Soft loops spring from the near edge of the trans face. Individual
+  // arches taper into a shared web and stay open when seen edge-on.
+  const fringe = i === trans
+  const loops = fringe
+    ? [
+        [-0.417, 0.064, 0.051, 0.17],
+        [-0.143, 0.071, 0.099, 0.198],
+        [0.161, 0.068, 0.046, 0.224],
+        [0.396, 0.06, 0.099, 0.163],
+      ]
+    : []
+  if (fringe) {
+    for (const [x, y, z, radius] of [
+      [-0.529, 0.128, 0.127, 0.045],
+      [-0.312, 0.134, 0.205, 0.056],
+      [0.013, 0.129, 0.255, 0.048],
+      [0.284, 0.143, 0.199, 0.051],
+      [0.522, 0.117, 0.132, 0.055],
+    ]) {
+      // A swollen patch of the web beneath the emerging droplet.
+      buds.push({ pos: V(x, y0 + y, z), radius, lip: (y - radius * 0.68) * 0.52 })
+    }
+  }
+  function poreDistance(x: number, z: number, r: number) {
+    if (!count || r <= 0.32) return 1
+    let hole = 1
+    const px = x + 0.026 * fbm(8 * x, 8 * z, i + 2)
+    const pz = z + 0.024 * fbm(8 * z, 8 * x, i - 3)
+    for (const h of holes) {
+      const dx = px - h.center.x,
+        dz = pz - h.center.z
+      const u = (dx * h.c + dz * h.s) / h.width
+      const v = (dx * h.s - dz * h.c) / h.length
+      hole = smin(hole, (Math.sqrt(u * u + v * v) - 1) * h.width, 0.022)
+    }
+    return smax(hole, ((i === 3 ? 0.7 : 0.35) - r) * b, 0.019)
+  }
+  // Pores run through both walls. Cache their warped cross section
+  // for the whole sampling column so it only pays for the noise once.
   let lastX = NaN,
     lastZ = NaN,
     edge = 0,
     half = 0,
-    hole = 0,
-    height = 0
-  const reach = r + 0.225
+    hole = 0
   const prim: Prim = {
-    min: [-reach, y0 - 0.13, -reach * GOLGI_ASPECT],
-    max: [reach, y0 + bow(r + 0.06, 0) + 0.15, reach * GOLGI_ASPECT],
+    min: [-0.8, y0 - 0.09, -0.53],
+    max: [0.8, y0 + (fringe ? 0.27 : 0.09), 0.53],
     f: (x, y, z) => {
       if (x !== lastX || z !== lastZ) {
         lastX = x
         lastZ = z
-        const radial = margin(x, z, i)
-        const u = THREE.MathUtils.clamp(radial / r, 0, 1)
-        height = y0 + bow(x, z)
-        edge = Math.max(0, radial - r)
-        half = Math.max(1.35 * GOLGI_VOXEL, 0.025 + (RIM - 0.025) * u ** 4)
-        hole = 1
-        if (holes.length && u > (i === 3 ? 0.65 : 0.3)) {
-          const px = x + 0.026 * fbm(8 * x, 8 * z, i + 2)
-          const pz = z / GOLGI_ASPECT + 0.028 * fbm(8 * z, 8 * x, i - 3)
-          for (const h of holes) {
-            const dx = px - h.x,
-              dz = pz - h.z
-            const a = (dx * h.c + dz * h.s) / h.width
-            const b = (dx * h.s - dz * h.c) / h.length
-            hole = smin(hole, (Math.sqrt(a * a + b * b) - 1) * h.width, 0.021)
-          }
-          hole = smax(hole, ((i === 3 ? 0.7 : 0.35) - u) * r, 0.018)
+        const r = radial(x, z, i)
+        const u = Math.min(1, r)
+        edge = (r - 1) * THREE.MathUtils.lerp(b, a, smoothstep(0.5, 0.97, Math.abs(x) / a))
+        half =
+          Math.max(GOLGI_VOXEL * 1.35, 0.024 + (rim - 0.024) * u ** 4) +
+          0.006 * smoothstep(0.75, 1, Math.abs(x) / a)
+        hole = poreDistance(x, z, r)
+      }
+      const dy = y - y0
+      const end = Math.max(0, edge)
+      let d = smax(Math.sqrt(dy * dy + end * end) - half, -hole, 0.022)
+      if (fringe && dy > 0 && z > 0.045) {
+        for (const [cx, rx, ry, cz] of loops) {
+          const dx = x - cx + 0.16 * dy
+          const h = dy - 0.05
+          const ring = (Math.sqrt((dx / rx) ** 2 + (h / ry) ** 2) - 1) * Math.min(rx, ry)
+          const depth = z - cz - 0.22 * dy
+          const lip = 0.02 + 0.017 * (1 - smoothstep(0.025, 0.105, dy))
+          d = smin(d, Math.sqrt(ring * ring + depth * depth) - lip, 0.029)
         }
       }
-      const dy = y - height
-      let field = smax(Math.sqrt(dy * dy + edge * edge) - half, -hole, 0.024)
-      for (const { pos, radius } of buds) {
+      for (const { pos, radius, lip } of buds) {
         const dx = x - pos.x,
           dz = z - pos.z
         if (Math.abs(dx) > 0.16 || Math.abs(dz) > 0.16) continue
+        if (lip !== undefined) {
+          const swelling = Math.sqrt(dx * dx + dz * dz + ((dy - lip) * 0.74) ** 2) - 0.031
+          d = smin(d, swelling, 0.045)
+        }
         const by = y - pos.y
-        field = smin(field, Math.sqrt(dx * dx + by * by + dz * dz) - radius, 0.65 * radius)
+        d = smin(d, Math.sqrt(dx * dx + by * by + dz * dz) - radius, 0.65 * radius)
       }
-      return field
+      return d
     },
   }
   return { prim, buds }
@@ -658,25 +692,56 @@ function smoothGolgi(geo: THREE.BufferGeometry) {
 }
 
 export function buildGolgi() {
-  const sacs = radii.map((_, i) => cisterna(i))
+  const sacs = profile.map((_, i) => cisterna(i))
   const budCenters = sacs.flatMap((s) => s.buds.map((b) => b.pos))
   const cCis = new THREE.Color("#804B88")
   const cTrans = new THREE.Color("#DB7194")
   const geo = golgiSurface(sacs.map((s) => s.prim))
-  smoothGolgi(geo)
+  // Lift each pair of walls together. The smaller cups curl most,
+  // then open into broad, shallow crescents at the secretory face.
+  const bend = (p: V3, i: number) => {
+    const [a, , rise] = profile[i]
+    const q = p.x / a
+    // A parabolic bowl with extra curl at the tips. Offset along
+    // its normal to keep the rims round even at the steepest point.
+    const dip = rise * (0.62 * q * q + 0.38 * q ** 4) + 0.16 * p.z * p.z
+    const slope = (-rise * (1.24 * q + 1.52 * q ** 3)) / a
+    const ny = 1 / Math.sqrt(1 + slope * slope)
+    const dy = p.y - layerY(i)
+    p.x -= slope * ny * dy
+    p.y =
+      -0.33 +
+      0.145 * i +
+      dy * ny +
+      (i === trans ? 0.008 : 0) -
+      dip +
+      0.014 * Math.sin(7 * p.x + 0.65 * i) +
+      0.009 * Math.cos(12 * p.x + 0.6 * i) +
+      0.012 * Math.cos(9 * p.z + i * 0.7)
+    p.x += 0.01 * Math.sin(i * 1.7)
+    return p
+  }
   const position = geo.getAttribute("position")
   const colors = new THREE.BufferAttribute(new Float32Array(position.count * 3), 3)
   const p = V(),
     out = new THREE.Color()
   for (let j = 0; j < position.count; j++) {
     p.fromBufferAttribute(position, j)
-    const y = p.y - bow(p.x, p.z)
-    const i = THREE.MathUtils.clamp(Math.round((y - layerY(0)) / PITCH), 0, radii.length - 1)
-    const edge = margin(p.x, p.z, i) / (BASE_RADIUS * radii[i])
-    out.copy(cCis).lerp(cTrans, smoothstep(-0.48, 0.45, y))
-    out.multiplyScalar(0.72 + 0.38 * smoothstep(0.56, 1, edge))
+    const i = THREE.MathUtils.clamp(Math.round((p.y - layerY(0)) / PITCH), 0, profile.length - 1)
+    const r = radial(p.x, p.z, i)
+    const shoulder = smoothstep(0.77, 0.98, r)
+    const highlight = smoothstep(0.012, 0.052, Math.abs(p.y - layerY(i)))
+    out.copy(cCis).lerp(cTrans, i / trans)
+    out.multiplyScalar(0.44 + 0.24 * shoulder + 0.67 * shoulder * highlight)
     colors.setXYZ(j, out.r, out.g, out.b)
+    bend(p, i)
+    position.setXYZ(j, p.x, p.y, p.z)
   }
+  for (const [i, sac] of sacs.entries()) for (const bud of sac.buds) bend(bud.pos, i)
+  smoothGolgi(geo)
+  const rotation = new THREE.Matrix4().makeRotationY(0.36)
+  geo.applyMatrix4(rotation)
+  for (const bud of budCenters) bud.applyMatrix4(rotation)
   geo.setAttribute("color", colors)
   bakeRelief(geo)
   applyTriplanarUVs(geo, 1.9)

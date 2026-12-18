@@ -331,19 +331,39 @@ test("one Golgi stack has sealed, bowed sheets and fenestrated trans margins", (
   assert.equal(crossings(1.02).length, 0, "stray lateral stack")
   const center = crossings(0.003)
   assert.equal(center.length, 12)
-  const inner = crossings(0.15)
-  assert.equal(inner.length, 12, "a clear inner disk on every sac")
+  const tips = [-0.255, 0.255].map(crossings)
+  for (const tip of tips) assert.equal(tip.length, 12, "a clear inner disk on every sac")
   const shoulder = crossings(0.32)
   assert.ok(shoulder.length >= 6)
+  const mid = (hits, i) => (hits[i] + hits[i + 1]) / 2
   for (let i = 0; i < 12; i += 2) {
     assert.ok(center[i + 1] - center[i] >= 2 * 1.35 * parts.GOLGI_VOXEL - 0.001, "collapsed center")
-    assert.ok(inner[i] > center[i] + 0.008, "the dish opens toward the trans face")
-    if (i < 6) assert.ok(shoulder[i] > center[i] + 0.025, "early layers bow toward the nucleus")
+  }
+  for (const tip of tips) {
+    for (let i = 0; i < 6; i += 2) {
+      assert.ok(mid(center, i) - mid(tip, i) > 0.03, "both ends curl toward the small cis face")
+    }
+    assert.ok(Math.abs(mid(center, 10) - mid(tip, 10)) < 0.04, "the trans face opens out")
+  }
+  // A side view must see daylight through the fringe with membrane on
+  // all four sides. Face-on holes alone cannot create this silhouette.
+  const side = (x, y) => {
+    const beam = new THREE.Raycaster(new THREE.Vector3(x, y, 1), new THREE.Vector3(0, 0, -1))
+    return beam.intersectObject(mesh, false).length > 0
+  }
+  assert.equal(side(-0.065, 0.5), false)
+  for (const [x, y] of [
+    [-0.125, 0.5],
+    [-0.005, 0.5],
+    [-0.065, 0.44],
+    [-0.065, 0.555],
+  ]) {
+    assert.ok(side(x, y), "open arch on the trans margin")
   }
   assert.ok(shoulder[1] - shoulder[0] > 1.25 * (center[1] - center[0]), "dilated margin")
   assert.ok(budCenters.length >= 10 && budCenters.length <= 16)
   assert.ok(budCenters.includes(budLysosome.pos))
-  assert.ok(budLysosome.pos.y > center[11])
+  assert.ok(budLysosome.pos.y > center[9], "bud sits beyond the penultimate sac")
   assert.equal(budLysosome.r, 0.095)
   assert.ok(Math.abs(geo.boundingSphere.radius - 1.12403541) < 1e-6)
 
@@ -392,22 +412,25 @@ test("one Golgi stack has sealed, bowed sheets and fenestrated trans margins", (
     if (seen.has(i)) continue
     const sheet = new Set([i])
     let links = 0,
+      budDistance = Infinity,
       y = Infinity,
       radius = 0
     for (const id of sheet) {
       seen.add(id)
       const point = vertices[id]
       if (Math.hypot(point.x, point.z) < 0.04) y = Math.min(y, point.y)
+      budDistance = Math.min(budDistance, point.distanceTo(budLysosome.pos))
       radius = Math.max(radius, Math.abs(point.x))
       links += neighbors[id].length
       assert.ok(geo.boundingSphere.containsPoint(point))
       for (const j of neighbors[id]) sheet.add(j)
     }
     assert.ok(Number.isFinite(y), "detached fragment")
-    layers.push({ y, radius, pores: 1 - (sheet.size - links / 6) / 2 })
+    layers.push({ y, radius, budDistance, pores: 1 - (sheet.size - links / 6) / 2 })
   }
   layers.sort((a, b) => a.y - b.y)
   assert.equal(layers.length, 6)
+  assert.ok(layers[5].budDistance < budLysosome.r, "pickable bud meets the outermost sac")
   assert.deepEqual(
     layers.slice(0, 3).map((l) => l.pores),
     [0, 0, 0]
