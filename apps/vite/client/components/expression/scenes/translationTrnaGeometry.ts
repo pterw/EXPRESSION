@@ -11,7 +11,6 @@ import { geoStats, isDev, logAudit } from "../three/geometryAudit"
 import { roleMat, blobGeometry, noise3, smoothstep } from "../three/helpers"
 import { getPalette } from "../three/visuals"
 import {
-  CODONS,
   TL,
   tlArrive,
   tlInitArrive,
@@ -27,12 +26,19 @@ import {
   tlTransfer,
 } from "../timeline"
 
+import { NT } from "../translationBaseCues"
+export {
+  NT,
+  NCODING,
+  BASE_HIGHLIGHT_COLORS,
+  codingBaseHighlightWeights,
+} from "../translationBaseCues"
+
 /** Position of the amino-acid attachment in tRNA local coordinates. Copy before transforming. */
 export const ACC = new THREE.Vector3(0.3, 1.52, -0.2)
 
 /** Codon spacing across E / P / A sites (A = +CW, P = 0, E = -CW). */
 export const CW = 0.66
-export const NT = CODONS.filter((c) => c.aa !== "Stop").length
 export const PEPTIDE_BEAD_RADIUS = 0.12
 export const PEPTIDE_BOND_RADIUS = 0.038
 export const RES_SP = 0.32
@@ -50,7 +56,6 @@ export const EXT = new THREE.Vector3(-0.3, 0.95, -0.1).normalize()
 
 export const U5 = 6
 export const NT_SP = 0.2
-export const NCODING = CODONS.length * 3
 export const CAP_GAP = 0.155
 export const UTR_BEAD_R = 0.072
 export const UTR_SP = 0.145
@@ -67,30 +72,6 @@ export const CAP_AT_LOAD = ntX(-U5) - ntX(LOAD_Q) + ntX(1) - CAP_GAP
 export const TL_RIBOSOME_ANCHOR = [1.55, 1.75, -0.25] as const
 export const TL_RIBOSOME_FOCUS_CENTER = [0.15, 0.8, -0.1] as const
 export const ERF1_PIVOT = [CW, 0, 0.18] as const
-export const BASE_HIGHLIGHT_COLORS = {
-  A: "#56B4E9",
-  U: "#D55E00",
-  C: "#009E73",
-  G: "#CC79A7",
-} as const
-
-/** A triplet moves with its tRNA. Fade the outgoing P pair as it moves to E.
- * Release factor recognition never lights a triplet. */
-export function codingBaseHighlightWeights(
-  p: number,
-  out: Float32Array = new Float32Array(NCODING)
-) {
-  out.fill(0)
-  const phase = tlPhase(p)
-  if (phase.pSite < 0) return out
-  for (let j = 0; j < NT; j++) {
-    const arrived = j === 0 ? tlInitArrive(p) : tlArrive(j, p)
-    const leaving = Math.max(tlMove(j + 1, p), tlTerminalExit(j, p))
-    out.fill(smoothstep(0.85, 1, arrived) * (1 - leaving), 3 * j, 3 * j + 3)
-  }
-  return out
-}
-
 export function codingMaterials(rna: string) {
   const finish = { roughness: 0.44, emissiveIntensity: 0.06 }
   return {
