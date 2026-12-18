@@ -344,6 +344,12 @@ test("one Golgi stack has sealed, bowed sheets and fenestrated trans margins", (
       assert.ok(mid(center, i) - mid(tip, i) > 0.03, "both ends curl toward the small cis face")
     }
     assert.ok(Math.abs(mid(center, 10) - mid(tip, 10)) < 0.04, "the trans face opens out")
+    // Textbook polarity: each sac toward trans is flatter than the one before it.
+    for (let i = 0; i < 10; i += 2) {
+      const curl = mid(center, i) - mid(tip, i)
+      const next = mid(center, i + 2) - mid(tip, i + 2)
+      assert.ok(next < curl, `sac ${i / 2 + 1} must be flatter than sac ${i / 2}`)
+    }
   }
   // A side view must see daylight through the fringe with membrane on
   // all four sides. Face-on holes alone cannot create this silhouette.
@@ -361,7 +367,7 @@ test("one Golgi stack has sealed, bowed sheets and fenestrated trans margins", (
     assert.ok(side(x, y), "open arch on the trans margin")
   }
   assert.ok(shoulder[1] - shoulder[0] > 1.25 * (center[1] - center[0]), "dilated margin")
-  assert.ok(budCenters.length >= 10 && budCenters.length <= 16)
+  assert.ok(budCenters.length >= 10 && budCenters.length <= 20)
   assert.ok(budCenters.includes(budLysosome.pos))
   assert.ok(budLysosome.pos.y > center[9], "bud sits beyond the penultimate sac")
   assert.equal(budLysosome.r, 0.095)

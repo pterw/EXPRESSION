@@ -432,14 +432,15 @@ export function poreScaffoldGeometry(H0: number, channelR: number) {
 export const GOLGI_VOXEL = 0.0175
 const PITCH = 0.205
 const layerY = (i: number) => -0.57 + PITCH * i
-// Half-length, depth, rise at each tip, number of peripheral pores.
+// Half-length, depth, rise at each tip, number of peripheral pores. Cis sacs are small, tightly
+// cupped toward the cis face; each sac toward trans is broader and flatter, as in textbook stacks.
 const profile = [
-  [0.365, 0.196, 0.19, 0],
-  [0.446, 0.226, 0.205, 0],
-  [0.526, 0.252, 0.207, 0],
-  [0.586, 0.269, 0.187, 3],
-  [0.603, 0.31, 0.165, 5],
-  [0.62, 0.294, 0.082, 8],
+  [0.27, 0.16, 0.21, 0],
+  [0.36, 0.2, 0.2, 0],
+  [0.45, 0.235, 0.17, 0],
+  [0.52, 0.265, 0.13, 3],
+  [0.586, 0.3, 0.085, 5],
+  [0.62, 0.3, 0.045, 8],
 ]
 const trans = profile.length - 1
 const rim = 0.053
@@ -524,6 +525,11 @@ function cisterna(i: number) {
       [0.013, 0.129, 0.255, 0.048],
       [0.284, 0.143, 0.199, 0.051],
       [0.522, 0.117, 0.132, 0.055],
+      // The trans network buds across its whole face, not only along the near edge.
+      [-0.44, 0.12, -0.1, 0.046],
+      [-0.16, 0.132, -0.19, 0.052],
+      [0.17, 0.126, -0.2, 0.048],
+      [0.45, 0.118, -0.12, 0.05],
     ]) {
       // A swollen patch of the web beneath the emerging droplet.
       buds.push({ pos: V(x, y0 + y, z), radius, lip: (y - radius * 0.68) * 0.52 })
