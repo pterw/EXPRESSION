@@ -1,6 +1,56 @@
 import * as THREE from "three"
 import { MESSAGE, PR, processingPhase, type PrPhase } from "../message"
+import { blobGeometry, noise3, smoothstep } from "../three/helpers"
+import { smax } from "../three/implicit"
 import { seg } from "../timeline"
+
+export const SPLICE_SOCKET = {
+  ux: 0.05,
+  uy: -0.52,
+  uz: 0.72,
+  usx: 0.43,
+  usy: 0.37,
+  usz: 0.39,
+} as const
+export const SPLICE_BODY = { sx: 1.06, sy: 0.84, sz: 0.46 } as const
+const axisZ = new THREE.Vector3(0, 0, 1)
+
+export function buildU2() {
+  return blobGeometry({
+    detail: 8,
+    scale: [0.34, 0.28, 0.3],
+    amp: 0.13,
+    freq: 2.4,
+    seed: 52,
+    shape: (n) =>
+      1 - 0.26 * smoothstep(0.2, 0.85, n.z) * (1 - smoothstep(0.2, 0.65, Math.abs(n.y))),
+  })
+}
+
+export function socketRadius(x: number, y: number, z: number) {
+  const { ux, uy, uz, usx, usy, usz } = SPLICE_SOCKET
+  return Math.hypot((x - ux) / usx, (y - uy) / usy, (z - uz) / usz)
+}
+
+/** Unscaled body-local field shared by surface extraction and clearance checks. */
+export function spliceosomeBodySdf(x: number, y: number, z: number) {
+  const { sx, sy, sz } = SPLICE_BODY
+  const ms = Math.min(sx, sy, sz)
+
+  const qx = x / sx
+  const qy = y / sy
+  const qz = z / sz
+  const L = Math.hypot(qx, qy, qz)
+  const nx = L > 1e-6 ? qx / L : 0
+  const ny = L > 1e-6 ? qy / L : 1
+  const nz = L > 1e-6 ? qz / L : 0
+  const r = 1 + 0.1 * noise3(nx * 2, ny * 2, nz * 2, 53)
+  const dBody = (L - r) * ms
+
+  const { usx, usy, usz } = SPLICE_SOCKET
+  const dSock = (socketRadius(x, y, z) - 1) * Math.min(usx, usy, usz)
+  return smax(dBody, -dSock, 0.12)
+}
 
 // The same logical pre-mRNA as in transcription (message.ts), sampled one bead per unit here.
 export const E1 = MESSAGE.regions[0].units
@@ -281,12 +331,21 @@ export function evaluateProcessingFrame(
   const branchBaseX = out.beads[BRANCH].x - AWAY.x * ph.depart
   const branchBaseZ = out.beads[BRANCH].z - AWAY.z * ph.depart
   const bx = THREE.MathUtils.lerp(branchBaseX - 0.05, out.Cc.x, ph.swing)
-  const bz = branchBaseZ - 1.04 + 0.06 * ph.swing
+  // Keep the growing body behind the branch until U2 turns into its socket.
+  const engage = seg(p, 0.24, 0.31)
+  const bz = branchBaseZ - 1.04 + 0.06 * ph.swing - 0.12 * (1 - engage)
   out.bodyPos
     .set(bx, out.Cc.y - 0.06 - Rl * 0.4 * (1 - ph.swing), bz)
     .addScaledVector(AWAY, ph.depart)
   out.bodyScale = Math.max(0.001, ph.body * (1 + 0.08 * ph.activate))
-  out.bodyRotZ = 0.12 * seg(p, 0.24, 0.31)
+  out.bodyRotZ = 0.12 * engage
+  const { ux, uy, uz } = SPLICE_SOCKET
+  const seat = _S
+    .set(ux, uy, uz)
+    .multiplyScalar(out.bodyScale)
+    .applyAxisAngle(axisZ, out.bodyRotZ)
+    .add(out.bodyPos)
+  out.u2Pos.lerp(seat, engage)
   out.bodyOpacity = ph.body * (1 - 0.85 * ph.depart)
 
   // Reaction flashes: cut 1, cut 2, and ligation.

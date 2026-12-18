@@ -1,3 +1,4 @@
+import { Vector3 } from "three"
 import assert from "node:assert/strict"
 import test, { after, before } from "node:test"
 import { fileURLToPath } from "node:url"
@@ -222,23 +223,6 @@ test("Ch2 processingModel gates exonLinks and intronLinks at CUT1, branchBond, C
 
   for (const row of boundaryCases) assertBondState(row)
 
-  // Verify spliceosome body stays locked to U2 / lariat branch during departure (AWAY applied once).
-  const preDepart = evaluateProcessingFrame(0.55, 0)
-  const baseDist = preDepart.bodyPos.distanceTo(preDepart.u2Pos)
-  const baseDelta = preDepart.u2Pos.clone().sub(preDepart.bodyPos)
-  for (const dp of [0.6, 0.63]) {
-    const f = evaluateProcessingFrame(dp, 0)
-    const delta = f.u2Pos.clone().sub(f.bodyPos)
-    assert.ok(
-      Math.abs(f.bodyPos.distanceTo(f.u2Pos) - baseDist) <= 1e-5,
-      `p=${dp}: bodyPos drifted away from U2 during lariat departure`
-    )
-    assert.ok(
-      delta.distanceTo(baseDelta) <= 1e-5,
-      `p=${dp}: bodyPos offset mismatch from U2 during lariat departure (${delta.toArray().join(",")})`
-    )
-  }
-
   // Backward seeks: 0.92 -> 0.50 -> 0.38 -> 0.15 and reaction boundaries using shared buffer
   const shared = createProcessingFrameState()
   for (const p of [0.92, 0.5, 0.38, 0.15, 0.4501, 0.4499, 0.3201, 0.3199]) {
@@ -253,4 +237,53 @@ test("Ch2 processingModel gates exonLinks and intronLinks at CUT1, branchBond, C
       `p=${p}: backward seek drifted on beads[0]`
     )
   }
+})
+
+/**
+ * Given the actual grooved U2 surface, when seeking through docking and departure
+ * in either direction, the socket must clear every vertex even at peak dilation.
+ */
+test("Ch2 U2 snRNP maintains >= 0.025 surface clearance inside spliceosome socket across activation, reaction, and departure", () => {
+  const { BRANCH, createProcessingFrameState, evaluateProcessingFrame } = processingModel
+  const { buildU2, spliceosomeBodySdf, SPLICE_SOCKET } = processingModel
+  const u2 = buildU2()
+  const vertices = u2.getAttribute("position")
+  const z = new Vector3(0, 0, 1)
+  const v = new Vector3()
+  const f = createProcessingFrameState()
+  function clearance(position, angle) {
+    let min = Infinity
+    for (let i = 0; i < vertices.count; i++) {
+      v.fromBufferAttribute(vertices, i)
+        .multiplyScalar(f.u2Scale)
+        .applyAxisAngle(z, angle)
+        .add(position)
+        .sub(f.bodyPos)
+        .applyAxisAngle(z, -f.bodyRotZ)
+        .divideScalar(f.bodyScale)
+      min = Math.min(min, spliceosomeBodySdf(v.x, v.y, v.z))
+    }
+    return min
+  }
+  evaluateProcessingFrame(0.35, 0, f)
+  const old = f.beads[BRANCH].clone().add(new Vector3(0.05, -0.04, -0.39))
+  assert.ok(clearance(old, 0) < 0, "unrotated branch pose should penetrate the wall")
+  const poses = [0.18, 0.22, 0.24, 0.25, 0.275, 0.31, 0.35, 0.38, 0.45, 0.55, 0.63, 0.68]
+  const failures = []
+  for (const p of [...poses, ...poses.toReversed()]) {
+    evaluateProcessingFrame(p, 0, f)
+    const gap = clearance(f.u2Pos, f.bodyRotZ)
+    if (!(gap >= 0.025)) failures.push({ p, gap })
+    if (p >= 0.31) {
+      const { ux, uy, uz } = SPLICE_SOCKET
+      const center = f.u2Pos
+        .clone()
+        .sub(f.bodyPos)
+        .applyAxisAngle(z, -f.bodyRotZ)
+        .divideScalar(f.bodyScale)
+      assert.ok(center.distanceTo(new Vector3(ux, uy, uz)) < 1e-6, `seat drift at ${p}`)
+    }
+  }
+  u2.dispose()
+  assert.deepEqual(failures, [])
 })
