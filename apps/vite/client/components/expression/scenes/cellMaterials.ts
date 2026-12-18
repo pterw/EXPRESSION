@@ -319,7 +319,6 @@ export interface CreateCellMaterialsParams {
   finish: CellMaterialFinish
   mitoCount: number
   mitoClip: THREE.Plane[][]
-  golgiClip: THREE.Plane[]
   lysosomeCount: number
   peroxisomeCount: number
   uViewMix: { value: number }
@@ -363,7 +362,6 @@ export function createCellMaterials({
   finish,
   mitoCount,
   mitoClip,
-  golgiClip,
   lysosomeCount,
   peroxisomeCount,
   uViewMix,
@@ -563,7 +561,6 @@ export function createCellMaterials({
               roughnessMap: golgiTex.roughnessMap,
               bumpMap: golgiTex.bumpMap,
               bumpScale: 0.009,
-              clippingPlanes: golgiClip,
             })
           ),
           finish.golgi,

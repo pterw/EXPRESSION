@@ -114,7 +114,6 @@ export function CellScene() {
         finish: FINISH_M,
         mitoCount: MITO.length,
         mitoClip,
-        golgiClip: g.golgiClip,
         lysosomeCount: g.lysosomes.length,
         peroxisomeCount: g.peroxisomes.length,
         uViewMix,
@@ -771,7 +770,6 @@ export function CellScene() {
       {/* Golgi apparatus: curved cis → trans stack, fenestrated trans network and budding vesicles; shown complete (no end slice) */}
       <group ref={golgiRef} position={G} rotation={G_ROT} scale={GOLGI_SCALE} {...h("cell.golgi")}>
         <mesh geometry={g.golgi} material={m.golgi} {...cellShadowProps("golgi")} />
-        <mesh geometry={bud.neckGeo} material={m.golgi} {...cellShadowProps("golgi")} />
         <group ref={budRef} position={bud.pos} scale={bud.r} {...h("cell.lysosome", "bud")}>
           {lysosome(m.lysoBud)}
         </group>

@@ -861,7 +861,9 @@ export function buildCell() {
     }
   }
   const gW = (l: V3) => l.clone().multiplyScalar(GOLGI_SCALE).applyQuaternion(G_QUAT).add(G)
-  const golgiBudsW = golgi.budCenters.map(gW)
+  // Keep the cis docking site clear even as the visible buds change.
+  // Accepting a vesicle here would shift every later seeded trajectory.
+  const golgiBudsW = [...golgi.budCenters.map(gW), gW(V(-0.16, -0.524, 0.105))]
   const clearOfGolgiBuds = (p: V3, s: number) =>
     golgiBudsW.every((b) => p.distanceTo(b) > s + 0.055 * GOLGI_SCALE + 0.07)
   for (const l of [...golgi.incoming, ...golgi.outgoing]) {
@@ -1305,9 +1307,6 @@ export function buildCell() {
     }).translate(0.05, -0.48, 0.04),
   ])
 
-  // The Golgi stack is shown complete (no end slice); the rough ER uses lumenMaterial.
-  const golgiClip: THREE.Plane[] = []
-
   // ---- diagnostics (dev only)
   if (isDev()) {
     const memMerged = mergeAndDispose([
@@ -1377,7 +1376,6 @@ export function buildCell() {
     serAnchor,
     golgi: golgi.geo,
     golgiBudLysosome: golgi.budLysosome,
-    golgiClip,
     pores,
     poreDirs,
     porePick,

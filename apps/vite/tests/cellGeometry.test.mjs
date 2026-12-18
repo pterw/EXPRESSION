@@ -54,7 +54,6 @@ function makeMaterials() {
     },
     mitoCount: 3,
     mitoClip: [[], [], []],
-    golgiClip: [],
     lysosomeCount: 2,
     peroxisomeCount: 2,
     uViewMix: { value: 0 },
@@ -306,41 +305,11 @@ test("the ER sheet tapers at the longitudinal tip and both side edges", () => {
 })
 
 /**
- * GIVEN the Golgi's six stacked cisternae,
- * WHEN its implicit surface is built,
- * THEN a central ray crosses all six sacs and color matures cis to trans.
+ * Given the final textured Golgi mesh, weld the split UVs before checking
+ * closed sacs. Each through-pore reduces the Euler characteristic by two.
  */
-test("Golgi ribbon links corresponding sacs and buds a trans lysosome", async (t) => {
-  const { geo, budLysosome } = parts.buildGolgi()
-  t.after(() => helpers.disposeResources(budLysosome))
-  const cis = parts.GOLGI_CIS
-  assert.ok(cis[0].cx > 0 && cis[5].cx < 0)
-  assert.ok(budLysosome.pos.y > cis[5].y)
-  assert.equal(budLysosome.r, 0.095)
-  const trans = parts.cisternaPrim(cis[5], 5, true)
-  const neck = budLysosome.neckGeo.attributes.position
-  const p = new THREE.Vector3()
-  let gap = Infinity,
-    base = Infinity
-  for (let i = 0; i < neck.count; i++) {
-    p.fromBufferAttribute(neck, i)
-    gap = Math.min(gap, p.distanceTo(budLysosome.pos))
-    base = Math.min(base, trans.f(p.x, p.y, p.z))
-  }
-  assert.ok(gap < budLysosome.r && base < 0)
-  const { meshImplicit } = await server.ssrLoadModule(`${expr}/three/implicit.ts`)
-  for (const [i, c] of cis.entries()) {
-    const prim = parts.cisternaPrim(c, i, i === 5)
-    const sac = meshImplicit([prim], { voxel: 0.024 })
-    t.after(() => sac.dispose())
-    sac.computeBoundingBox()
-    for (const [k, axis] of ["x", "y", "z"].entries()) {
-      assert.ok(
-        sac.boundingBox.min[axis] > prim.min[k] && sac.boundingBox.max[axis] < prim.max[k],
-        `clipped sac ${i} on ${axis}`
-      )
-    }
-  }
+test("one Golgi stack has sealed, bowed sheets and fenestrated trans margins", (t) => {
+  const { geo, budLysosome, budCenters } = parts.buildGolgi()
   const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })
   const mesh = new THREE.Mesh(geo, material)
   t.after(() => {
@@ -348,24 +317,49 @@ test("Golgi ribbon links corresponding sacs and buds a trans lysosome", async (t
     material.dispose()
   })
 
-  const ray = new THREE.Raycaster(new THREE.Vector3(0, -1.2, 0), new THREE.Vector3(0, 1, 0), 0, 3)
-  assert.equal(
-    ray.intersectObject(mesh, false).length,
-    12,
-    "six separate sacs expose twelve crossings"
+  // Stay off the voxel grid lines to avoid hitting two triangles at one crossing.
+  const ray = new THREE.Raycaster(
+    new THREE.Vector3(0, -1.2, 0.007),
+    new THREE.Vector3(0, 1, 0),
+    0,
+    3
   )
-
-  ray.ray.origin.set(1.02, -1.2, -0.16)
-  assert.equal(ray.intersectObject(mesh, false).length, 8, "four sacs in the adjoining stack")
+  const crossings = (x) => {
+    ray.ray.origin.x = x
+    return ray.intersectObject(mesh, false).map((hit) => hit.point.y)
+  }
+  assert.equal(crossings(1.02).length, 0, "stray lateral stack")
+  const center = crossings(0.003)
+  assert.equal(center.length, 12)
+  const inner = crossings(0.15)
+  assert.equal(inner.length, 12, "a clear inner disk on every sac")
+  const shoulder = crossings(0.32)
+  assert.ok(shoulder.length >= 6)
+  for (let i = 0; i < 12; i += 2) {
+    assert.ok(center[i + 1] - center[i] >= 2 * 1.35 * parts.GOLGI_VOXEL - 0.001, "collapsed center")
+    assert.ok(inner[i] > center[i] + 0.008, "the dish opens toward the trans face")
+    if (i < 6) assert.ok(shoulder[i] > center[i] + 0.025, "early layers bow toward the nucleus")
+  }
+  assert.ok(shoulder[1] - shoulder[0] > 1.25 * (center[1] - center[0]), "dilated margin")
+  assert.ok(budCenters.length >= 10 && budCenters.length <= 16)
+  assert.ok(budCenters.includes(budLysosome.pos))
+  assert.ok(budLysosome.pos.y > center[11])
+  assert.equal(budLysosome.r, 0.095)
+  assert.ok(Math.abs(geo.boundingSphere.radius - 1.12403541) < 1e-6)
 
   const position = geo.getAttribute("position")
   // Every edge of the welded surface, including the lips of the pores,
   // must have paired faces. A cut shell leaves single-sided boundary edges.
   const weld = new Map()
+  const vertices = []
   const ids = []
   for (let i = 0; i < position.count; i++) {
-    const key = p.fromBufferAttribute(position, i).toArray().join()
-    if (!weld.has(key)) weld.set(key, weld.size)
+    const point = new THREE.Vector3().fromBufferAttribute(position, i)
+    const key = point.toArray().join()
+    if (!weld.has(key)) {
+      weld.set(key, vertices.length)
+      vertices.push(point)
+    }
     ids.push(weld.get(key))
   }
   const edges = new Map()
@@ -375,11 +369,16 @@ test("Golgi ribbon links corresponding sacs and buds a trans lysosome", async (t
       const a = ids[index[i + j]],
         b = ids[index[i + ((j + 1) % 3)]]
       const edge = Math.min(a, b) * weld.size + Math.max(a, b)
-      edges.set(edge, (edges.get(edge) ?? 0) + 1)
+      const sign = Math.sign(a - b)
+      if (!edges.has(edge)) edges.set(edge, sign)
+      else {
+        assert.equal(edges.get(edge), -sign, "multiply shared edge or inconsistent winding")
+        edges.set(edge, 0)
+      }
     }
   }
-  for (const n of edges.values()) assert.ok(n >= 2 && n % 2 === 0, "open Golgi membrane")
-  // Count connected sheets crossing the gap, independent of tubule height.
+  for (const n of edges.values()) assert.equal(n, 0, "open Golgi membrane")
+  // Every connected component must span the axis of the same stack.
   const neighbors = Array.from({ length: weld.size }, () => [])
   for (const key of edges.keys()) {
     const u = Math.floor(key / weld.size),
@@ -387,30 +386,39 @@ test("Golgi ribbon links corresponding sacs and buds a trans lysosome", async (t
     neighbors[u].push(v)
     neighbors[v].push(u)
   }
-  const xs = new Float32Array(weld.size)
-  ids.forEach((id, i) => {
-    xs[id] = position.getX(i)
-  })
   const seen = new Set()
-  let layers = 0,
-    linked = 0
+  const layers = []
   for (let i = 0; i < weld.size; i++) {
     if (seen.has(i)) continue
     const sheet = new Set([i])
-    let left = false,
-      right = false
+    let links = 0,
+      y = Infinity,
+      radius = 0
     for (const id of sheet) {
       seen.add(id)
-      left ||= xs[id] < 0
-      right ||= xs[id] > 1
+      const point = vertices[id]
+      if (Math.hypot(point.x, point.z) < 0.04) y = Math.min(y, point.y)
+      radius = Math.max(radius, Math.abs(point.x))
+      links += neighbors[id].length
+      assert.ok(geo.boundingSphere.containsPoint(point))
       for (const j of neighbors[id]) sheet.add(j)
     }
-    assert.ok(left, "detached membrane fragment")
-    layers++
-    if (right) linked++
+    assert.ok(Number.isFinite(y), "detached fragment")
+    layers.push({ y, radius, pores: 1 - (sheet.size - links / 6) / 2 })
   }
-  assert.equal(layers, 6, "adjacent sacs remain separate")
-  assert.equal(linked, 4, "each lateral sac connects to the main stack")
+  layers.sort((a, b) => a.y - b.y)
+  assert.equal(layers.length, 6)
+  assert.deepEqual(
+    layers.slice(0, 3).map((l) => l.pores),
+    [0, 0, 0]
+  )
+  assert.ok(layers[3].pores > 0 && layers[4].pores > 0 && layers[5].pores >= 3)
+  assert.ok(layers[0].radius < 0.9 * layers[2].radius)
+  assert.ok(layers[5].radius > layers[2].radius)
+  for (const bud of budCenters) {
+    const distance = vertices.reduce((d, v) => Math.min(d, v.distanceTo(bud)), Infinity)
+    assert.ok(distance > 0.03 && distance < 0.105, "bud must sit inside a bulb on the same surface")
+  }
   const color = geo.getAttribute("color")
   const bands = {
     cis: { count: 0, red: 0 },
