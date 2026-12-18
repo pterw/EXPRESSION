@@ -17,6 +17,7 @@ This file tracks changes to EXPRESSION.
 - Cell Cutaway now shows raised mitochondrial folds, branching smooth ER and curled Golgi sacs with budding rims. Switching to Translucent keeps the organelle shells visible.
 - RNA aligns with its DNA template in Transcription. U2 stays seated as the spliceosome turns, and export carriers follow the message around the pore without twisting.
 - Translation shows L-shaped tRNAs, a peptide exit tunnel and a distinct release factor. Both views distinguish the 5′ untranslated region from AUG and highlight the three bases of each paired codon. The illustrated peptide moves clear of the large subunit on release.
+- The guided journey's cell preview closes in further and settles on the ribosome sooner.
 - The pore and filament labels in Nuclear export and the ribosome and chain labels in Translation can now appear together on small screens.
 - Rebuilt the illustrated fallback view (`?xp-fallback=1`) with high-contrast, phase-reactive SVG schematics across all five chapters, driven by shared progress and semantic palettes.
 - Grounded 3D scenes with selective `PCFShadowMap` shadows, biological material presets with Fresnel rim highlights, sculpted Pol II active-site and cutaway envelope geometry, unified Ch2 splicing kinematics, clean Ch4 60S Reveal interior shading, and legible copper-amber peptide bonds, while defaulting contact shading off outside review mode.
