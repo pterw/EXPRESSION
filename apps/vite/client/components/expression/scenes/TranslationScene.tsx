@@ -411,7 +411,6 @@ export function TranslationScene() {
   const codingRef = useRef<THREE.InstancedMesh>(null)
   const utrRef = useRef<THREE.InstancedMesh>(null)
   const trnaRefs = useRef<(THREE.Group | null)[]>([])
-  const trnaMeshRefs = useRef<(THREE.Mesh | null)[]>([])
   const resRefs = useRef<(THREE.Mesh | null)[]>([])
   const trnaAnchor = useRef<THREE.Object3D | null>(null)
   const pepAnchor = useRef<THREE.Object3D | null>(null)
@@ -586,8 +585,6 @@ export function TranslationScene() {
         const op = smoothstep(0, 0.45, arr) * (1 - smoothstep(0.45, 1, leave))
         const tm = m.trnas[j]
         setFadeOpacity(tm, op)
-        const tMesh = trnaMeshRefs.current[j]
-        if (tMesh) tMesh.castShadow = grp.visible && op >= 0.999
       }
       if (sc[j] > 0.6 && trnaSigma(j, p) < 2) newest = j
     }
@@ -807,14 +804,8 @@ export function TranslationScene() {
           visible={false}
           {...h("tl.trna")}
         >
-          <mesh
-            ref={(el) => {
-              trnaMeshRefs.current[j] = el
-            }}
-            geometry={g.trna}
-            material={m.trnas[j]}
-            receiveShadow
-          />
+          {/* No castShadow: the long tRNA stems streak the large subunit with bands. */}
+          <mesh geometry={g.trna} material={m.trnas[j]} receiveShadow />
         </group>
       ))}
 
