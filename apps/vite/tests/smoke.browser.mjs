@@ -25,6 +25,9 @@ const outDir = resolve(process.env.SMOKE_OUT ?? join(tmpdir(), "expression-smoke
 // Below this standard deviation of luminance (0-255) the canvas counts as blank.
 const MIN_STDDEV = 2
 const STEP_TIMEOUT_MS = 30000
+// Repeated desktop Cell frames can exhaust the SwiftShader time budget.
+// Keep layout in CSS pixels and the initial, mobile and SVG checks at full scale.
+const DESKTOP_WEBGL_DPR = 0.375
 
 const findings = []
 const failures = []
@@ -134,7 +137,7 @@ async function checkCanvas(page, name = "stage-canvas") {
   try {
     const png = await page.screenshot({ path: join(outDir, `${name}.png`), clip })
     const stddev = await canvasStdDev(page, png)
-    console.log(`canvas luminance stddev: ${stddev.toFixed(2)}`)
+    console.log(`${name} luminance stddev: ${stddev.toFixed(2)}`)
     check(stddev > MIN_STDDEV, `${name} is not blank (stddev ${stddev.toFixed(2)} > ${MIN_STDDEV})`)
   } catch (error) {
     check(false, `canvas screenshot failed: ${error.message}`)
@@ -258,7 +261,7 @@ async function checkHudAndLabels(browser, baseUrl, baseOrigin, opts) {
   const page = await ctx.newPage()
   watchErrors(page, `${opts.name}-hud`, baseOrigin)
   try {
-    await page.goto(`${baseUrl}?xp-capture=1&xp-still=1`, {
+    await page.goto(`${baseUrl}?xp-capture=1&xp-still=1&xp-ch=1`, {
       waitUntil: "load",
       timeout: STEP_TIMEOUT_MS,
     })
@@ -274,6 +277,15 @@ async function checkHudAndLabels(browser, baseUrl, baseOrigin, opts) {
     check(ready, `${opts.name}: stage canvas ready for HUD/label check`)
     if (!ready) return
 
+    const viewport = await page.evaluate(async () => ({
+      width: innerWidth,
+      height: innerHeight,
+      canvas: (await window.__xpCapture.getMetrics()).canvas,
+    }))
+    check(
+      viewport.width === opts.width && viewport.height === opts.height,
+      `${opts.name}: ${viewport.width}×${viewport.height} CSS pixels, buffer ${viewport.canvas?.drawingBuffer.join("×")}`
+    )
     const chain = ["Ribosome", "Polypeptide chain"]
     for (const pose of [
       { ch: 1, p: 0.42, view: "b", name: "Ch1 Reveal p=0.42" },
@@ -425,7 +437,10 @@ async function checkMobileFallback(browser, baseUrl, baseOrigin) {
 }
 
 async function checkKeyboardAndSlider(browser, baseUrl, baseOrigin) {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  const page = await browser.newPage({
+    viewport: { width: 1440, height: 900 },
+    deviceScaleFactor: DESKTOP_WEBGL_DPR,
+  })
   watchErrors(page, "keyboard-slider", baseOrigin)
   try {
     await page.goto(`${baseUrl}?xp-capture=1&xp-still=1`, {
@@ -1337,7 +1352,7 @@ async function main() {
       name: "desktop-1440",
       width: 1440,
       height: 900,
-      dpr: 1,
+      dpr: DESKTOP_WEBGL_DPR,
       mobile: false,
       checkCodons: true,
     })
