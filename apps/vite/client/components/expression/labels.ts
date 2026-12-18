@@ -88,7 +88,7 @@ export const FOCUS_SPECS: Readonly<Record<string, AnchorFocusSpec>> = {
   "ex.receptor": { radius: 0.44, offset: [0, -0.28, 0] },
   "ex.cap": { radius: 0.38, offset: [0, -0.26, 0] },
   // Chapter 05 — Translation
-  "tl.ribosome": { radius: 1.45, offset: [-0.15, -1.7, 0.3] },
+  "tl.ribosome": { radius: 1.45, offset: [-1.4, -0.95, 0.15] },
   "tl.trna": { radius: 0.62, offset: [0.1, -0.55, -0.4] },
   "tl.mrna": { radius: 1.1, offset: [-2.5, -0.1, -0.13] },
   "tl.peptide": { radius: 0.55, offset: [0, -0.27, 0] },

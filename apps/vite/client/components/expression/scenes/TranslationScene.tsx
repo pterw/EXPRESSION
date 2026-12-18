@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react"
 import { useFrame } from "@react-three/fiber"
 import * as THREE from "three"
 import { anchorRef } from "../labels"
@@ -10,7 +10,7 @@ import {
   tlFactorIn,
   tlFactorOut,
   tlInitArrive,
-  tlJoin,
+  CODONS,
   tlPhase,
   tlScan,
   tlShift,
@@ -22,7 +22,6 @@ import {
   beadGeometry,
   setFadeOpacity,
   setTransparency,
-  blobGeometry,
   capDomeGeometry,
   cylinderMatrix,
   disposeResources,
@@ -59,62 +58,75 @@ import {
   trnaGeometry,
   trnaPose,
   trnaSigma,
-  TUNNEL_DIR,
+  TL_RIBOSOME_ANCHOR,
+  ERF1_PIVOT,
+  largeOffset,
+  largeGeometry,
+  smallGeometry,
+  erf1Geometry,
+  U5,
+  NCODING,
+  UTR_BEAD_R,
+  NT_SP,
+  LOAD_Q,
+  SCAN_CODONS,
+  CAP_AT_LOAD,
+  CAP_GAP,
+  ntX,
+  BASE_HIGHLIGHT_COLORS,
+  codingBaseHighlightWeights,
+  codingMaterials,
 } from "./translationTrnaGeometry"
 
 export { trnaPose } from "./translationTrnaGeometry"
 
 const IDX = 4
+const factorLocal = new THREE.Vector3(...ERF1_PIVOT).negate()
+const baseColors = CODONS.flatMap(({ codon }) =>
+  Array.from(
+    codon,
+    (base) => new THREE.Color(BASE_HIGHLIGHT_COLORS[base as keyof typeof BASE_HIGHLIGHT_COLORS])
+  )
+)
+
+function updateBaseColors(
+  mesh: THREE.InstancedMesh,
+  p: number,
+  weights: Float32Array,
+  color: THREE.Color,
+  rna: THREE.Color
+) {
+  codingBaseHighlightWeights(p, weights)
+  for (let i = 0; i < NCODING; i++) {
+    const w = weights[i]
+    color
+      .copy(rna)
+      .lerp(baseColors[i], w)
+      .multiplyScalar(1 + 0.16 * w)
+    color.setRGB(Math.min(1, color.r), Math.min(1, color.g), Math.min(1, color.b))
+    mesh.setColorAt(i, color)
+  }
+  mesh.instanceColor!.needsUpdate = true
+}
+
 /**
  * The journey's mature message, bead for bead as in export: 5′ cap · 26 exon beads (exon 1 + exon 2
  * spliced together) · poly(A) tail. In this close-up one bead is one nucleotide: a 6-nt 5′ UTR, the
  * 18-nt coding region AUG GCU UUC GAA CUG UAA, then a 2-nt 3′ UTR before the tail.
  */
 const NBODY = MESSAGE.regions.reduce((s, r) => (r.kind === "exon" ? s + r.units : s), 0)
-const U5 = 6
-const NCODING = 18
 const ARRIVE_OFF = new THREE.Vector3(1.5, 2.3, 2.4)
 /** Departure of the deacylated tRNA left in the P site after release, and of the release factor. */
 const DEPART = new THREE.Vector3(-0.4, 1.8, 2.4)
-/** Spacing of the three nucleotides inside one codon (codons themselves are CW apart). */
-const NT_SP = 0.2
-/** Cap dome centre sits this far 5′ of the first nucleotide. */
-const CAP_GAP = 0.19
-/** Rest x of nucleotide q (0 = A of AUG) in the ribosome frame when AUG is in the P site. */
-const ntX = (q: number) => {
-  const c = Math.floor(q / 3)
-  return c * CW + (q - 3 * c - 1) * NT_SP
-}
-/**
- * Loading region: the cap-proximal triplet of the 5′ UTR (nucleotides −U5 … −U5+2). The pre-initiation
- * complex docks with its P site (initiator anticodon) centred over it, so the cap sits immediately 5′ of
- * the complex, then scans to AUG. The scan displacement is derived from that geometry, not authored:
- * with U5 = 6 it is exactly two codons (1.32 units), ending with AUG's centre base (q = 1) at x = 0.
- */
-const LOAD_Q = -U5 + 1
-const SCAN_CODONS = (ntX(1) - ntX(LOAD_Q)) / CW
-/** Cap position (ribosome frame) while the complex sits on the loading region. */
-const CAP_AT_LOAD = ntX(-U5) - ntX(LOAD_Q) + ntX(1) - CAP_GAP
-/** Large subunit pose offsets: waiting above / behind before it joins, and leaving after termination. */
-const LARGE_AWAY = new THREE.Vector3(0.3, 2.0, -1.0)
-const LARGE_SPLIT = new THREE.Vector3(0.45, 1.5, -1.5)
 const SMALL_SPLIT = new THREE.Vector3(-0.1, -0.85, -0.75)
 /** Poly(A) tail beads after the last codon (same tail colour as processing / export). */
 const TAIL_N = MESSAGE.tailUnits
 /** Amino-acid tints in chain order: Met (gold), Ala (peach), Phe (pale olive), Glu (rose), Leu (cream). */
 const AA_COLORS = ["#F0CF8E", "#F2B79A", "#D6D59A", "#E8A9B4", "#F3E3BE"]
-/** Smooth surface bump towards unit direction d (for lobes fused into a subunit surface). */
-const lobe = (n: THREE.Vector3, d: THREE.Vector3, amp: number, w: number) =>
-  amp * Math.exp(-(1 - n.dot(d)) / w)
-const LOBE_CP = new THREE.Vector3(0.28, 0.88, -0.41).normalize()
-const LOBE_L = new THREE.Vector3(-0.97, 0.22, -0.1).normalize()
-const LOBE_P = new THREE.Vector3(0.99, 0.16, 0.04).normalize()
-const LOBE_HEAD = new THREE.Vector3(-0.97, -0.03, 0.23).normalize()
-const LOBE_PLAT = new THREE.Vector3(0.89, -0.23, -0.39).normalize()
 /** Reveal fades the front of the large subunit back behind the polypeptide exit tunnel (z ∈ [-0.6, -0.3]). */
 const CUT_Z = -0.52
 /** Reveal: opacity of the front of the large subunit, and the soft band over which it fades. */
-const REVEAL_FRONT = 0.2
+const REVEAL_FRONT = 0.11
 /** Reveal: the interior wall fades smoothly out across the cut band (no hard clipping rim). */
 const INNER_PICK_Z = CUT_Z + 0.18
 
@@ -127,12 +139,18 @@ function revealMaterial(color: string, o: THREE.MeshPhysicalMaterialParameters =
   const u = { uFront: { value: 1 }, uCut: { value: CUT_Z } }
   extendMaterialShader(m, {
     id: "tlReveal",
-    key: "reveal-v2",
+    key: "reveal-v3",
     uniforms: u,
     slots: {
       vertexCommon: "varying float vRevZ;",
       vertexWorldPos: "vRevZ = (modelMatrix * vec4(transformed, 1.0)).z;",
       fragmentCommon: "uniform float uFront;\nuniform float uCut;\nvarying float vRevZ;",
+      fragmentLight: /* glsl */ `
+        float edge = 1.0 - abs(dot(normal, normalize(vViewPosition)));
+        float revealRim = (1.0 - uFront) * pow(clamp(edge, 0.0, 1.0), 3.0);
+        outgoingLight += vec3(0.26, 0.22, 0.37) * revealRim;
+        diffuseColor.a += (1.0 - diffuseColor.a) * 0.36 * revealRim;
+      `,
       fragmentAlpha:
         "diffuseColor.a *= mix(1.0, uFront, smoothstep(uCut - 0.24, uCut + 0.32, vRevZ));",
     },
@@ -274,64 +292,19 @@ if (isDev()) {
       `scan ${SCAN_CODONS.toFixed(3)} codons = ${(SCAN_CODONS * CW).toFixed(3)} units, cap at x = ${CAP_AT_LOAD.toFixed(3)} on loading ` +
       `(E site at ${(-CW).toFixed(2)}, anticodon 5′ base at ${(-NT_SP).toFixed(2)}).`
   )
-  if (U5 < 3 || Math.abs(SCAN_CODONS - Math.round(SCAN_CODONS)) > 1e-9)
-    console.warn("[EXPRESSION] initiation: loading region is not a whole triplet upstream of AUG")
+  if (U5 < 3 || SCAN_CODONS <= 0.8 || ntX(-1) > ntX(0) - 0.18)
+    console.warn("[EXPRESSION] initiation: loading region does not clear AUG")
 }
 
 export function TranslationScene() {
   const visible = useXState((s) => s.chapter === IDX)
 
   const g = useMemo(() => {
-    const largeShape = (n: THREE.Vector3) => {
-      // Front groove for tRNA sites + a sculpted exit-tunnel vestibule crater with a subtle raised collar.
-      const dTun = n.dot(TUNNEL_DIR)
-      const collar = 0.04 * Math.exp(-Math.pow((dTun - 0.88) / 0.045, 2))
-      let r = 1 - 0.15 * smoothstep(0.89, 0.992, dTun) + collar
-      // Central protuberance and the two stalks grow out of the same surface (no separate, intersecting lobes).
-      r *=
-        1 +
-        lobe(n, LOBE_CP, 0.3, 0.105) +
-        lobe(n, LOBE_L, 0.24, 0.075) +
-        lobe(n, LOBE_P, 0.18, 0.075)
-      if (n.z > 0.05 && n.y < 0.4) {
-        r *= 1 - 0.32 * smooth(clamp01((n.z - 0.05) / 0.6)) * smooth(clamp01((0.4 - n.y) / 0.8))
-      }
-      return r
-    }
-    const largeOpts = {
-      detail: 14,
-      scale: [1.75, 1.05, 1.45] as [number, number, number],
-      amp: 0.12,
-      freq: 1.9,
-      seed: 21,
-      shape: largeShape,
-      cavity: 1.8,
-    }
     return {
-      large: blobGeometry(largeOpts),
+      large: largeGeometry(),
       tunnelBore: tunnelBoreGeometry(),
-      factor: blobGeometry({
-        detail: 8,
-        scale: [0.24, 0.72, 0.24],
-        amp: 0.12,
-        freq: 2.2,
-        seed: 28,
-      }),
-      small: blobGeometry({
-        detail: 12,
-        scale: [1.45, 0.55, 1.15],
-        amp: 0.13,
-        freq: 2.1,
-        seed: 22,
-        cavity: 1.8,
-        // Head and platform are part of the same small-subunit surface.
-        shape: (n) =>
-          (1 -
-            0.12 *
-              smooth(clamp01((n.y - 0.5) / 0.3)) *
-              smooth(clamp01((0.35 - Math.abs(n.z)) / 0.2))) *
-          (1 + lobe(n, LOBE_HEAD, 0.16, 0.11) + lobe(n, LOBE_PLAT, 0.12, 0.09)),
-      }),
+      factor: erf1Geometry(),
+      small: smallGeometry(),
       bead: beadGeometry(),
       link: new THREE.CylinderGeometry(1, 1, 1, 10, 1),
       trna: auditTrna(trnaGeometry()),
@@ -399,9 +372,8 @@ export function TranslationScene() {
         emissive: "#9E5332",
         emissiveIntensity: 0.18,
       }),
-      coding: roleMat("nucleic", C.rna, { roughness: 0.44, emissiveIntensity: 0.06 }),
-      // Non-coding UTRs: slightly softer amber so the 18-nt coding window reads subtly distinct while preserving continuity.
-      utr: roleMat("nucleic", "#C99A58", { roughness: 0.5, emissiveIntensity: 0.03 }),
+      ...codingMaterials(C.rna),
+      utr: roleMat("nucleic", "#7C8594", { roughness: 0.5, emissiveIntensity: 0.03 }),
       // 5′ cap and poly(A) tail: identical colours to processing and export (one logical message).
       capM: roleMat("nucleic", MESSAGE.colors.cap, { roughness: 0.42 }),
       tail: roleMat("nucleic", MESSAGE.colors.tail, { roughness: 0.46, emissiveIntensity: 0.04 }),
@@ -435,7 +407,7 @@ export function TranslationScene() {
 
   useHighlight("tl.ribosome", [m.small, m.large, m.largeInner], 0.3)
   useHighlight("tl.trna", m.trnas, 0.45)
-  useHighlight("tl.mrna", [m.coding, m.utr, m.capM, m.tail], 0.5, 0.05)
+  useHighlight("tl.mrna", [m.coding, m.codingLink, m.utr, m.capM, m.tail], 0.5, 0.05)
 
   const codingRef = useRef<THREE.InstancedMesh>(null)
   const utrRef = useRef<THREE.InstancedMesh>(null)
@@ -495,11 +467,21 @@ export function TranslationScene() {
       dock: Array.from({ length: NT }, () => new THREE.Vector3()),
       accDock: Array.from({ length: NT }, () => new THREE.Vector3()),
       sc: new Array<number>(NT).fill(0),
+      weights: new Float32Array(NCODING),
+      color: new THREE.Color(),
       peptide: createPeptideFrameState(),
       Z: new THREE.Matrix4().makeScale(0, 0, 0),
     }),
     []
   )
+
+  // Allocate instanceColor before the first material compile.
+  useLayoutEffect(() => {
+    const mesh = codingRef.current
+    if (!mesh) return
+    updateBaseColors(mesh, store.getProgress(), t.weights, t.color, m.codingLink.color)
+    mesh.instanceColor!.setUsage(THREE.DynamicDrawUsage)
+  }, [m, t])
 
   // eslint-disable-next-line complexity -- per-frame translation animation; split each phase into a helper before adding one
   useFrame((_, dt) => {
@@ -516,6 +498,7 @@ export function TranslationScene() {
     const shift = tlShift(p) - SCAN_CODONS * (1 - tlScan(p))
 
     // mRNA slides 5′→3′ through the ribosome one codon per translocation.
+    updateBaseColors(cod, p, t.weights, t.color, m.codingLink.color)
     let ci = 0
     let ui = 0
     let li = 0
@@ -526,7 +509,7 @@ export function TranslationScene() {
         const x = ntX(q) - shift * CW
         P.set(x, mrnaY(x), 0.18 + mrnaY(x * 1.3) * 0.6)
         if (q >= 0 && q < NCODING) cod.setMatrixAt(ci++, sphereMatrix(P, 0.1, M))
-        else utr.setMatrixAt(ui++, sphereMatrix(P, 0.1, M))
+        else utr.setMatrixAt(ui++, sphereMatrix(P, q < 0 ? UTR_BEAD_R : 0.1, M))
         // Continuous backbone, as in the earlier chapters' strands.
         if (lk && i > 0) lk.setMatrixAt(li++, cylinderMatrix(B, P, 0.035, M))
         if (i === 0) {
@@ -565,14 +548,10 @@ export function TranslationScene() {
 
     // Subunits: the large one waits above / behind until the initiator tRNA is at AUG, then joins;
     // after termination both let go of the message.
-    const join = tlJoin(p)
     const split = tlSplit(p)
     const lg = largeRef.current
     if (lg) {
-      lg.position
-        .copy(LARGE_AWAY)
-        .multiplyScalar(1 - join)
-        .addScaledVector(LARGE_SPLIT, split)
+      largeOffset(p, lg.position)
       // Keep the soft Reveal cut plane anchored to the 60S subunit during initiation join and termination split.
       reveal.u.uCut.value = CUT_Z + lg.position.z
     }
@@ -647,7 +626,7 @@ export function TranslationScene() {
       const fout = tlFactorOut(p)
       rf.visible = fin > 0.001 && fout < 0.98
       rf.position
-        .set(CW, 0, 0.18)
+        .fromArray(ERF1_PIVOT)
         .addScaledVector(ARRIVE_OFF, 1 - fin)
         .addScaledVector(DEPART, fout)
       rf.scale.setScalar(Math.max(0.001, (0.45 + 0.55 * fin) * (1 - 0.85 * fout)))
@@ -673,7 +652,10 @@ export function TranslationScene() {
     const seeThrough = front.value < 0.999
     setTransparency(m.large, seeThrough)
     m.large.depthWrite = !seeThrough
-    if (shellRef.current) shellRef.current.castShadow = !seeThrough
+    if (shellRef.current) {
+      shellRef.current.castShadow = !seeThrough
+      shellRef.current.receiveShadow = !seeThrough
+    }
     if (innerRef.current) innerRef.current.visible = seeThrough
     if (tunnelRef.current) {
       const revK = clamp01((1 - front.value) / (1 - REVEAL_FRONT))
@@ -732,7 +714,6 @@ export function TranslationScene() {
             position={[0.25, 1.35, -0.4]}
             scale={0.985}
             renderOrder={1}
-            receiveShadow
             raycast={pick.inner}
           />
           <mesh
@@ -760,7 +741,7 @@ export function TranslationScene() {
             receiveShadow
             raycast={pick.shell}
           />
-          <object3D ref={anchorRef("tl.ribosome")} position={[0.3, 2.5, -0.4]} />
+          <object3D ref={anchorRef("tl.ribosome")} position={TL_RIBOSOME_ANCHOR} />
         </group>
       </group>
 
@@ -769,8 +750,7 @@ export function TranslationScene() {
           ref={factorMeshRef}
           geometry={g.factor}
           material={m.factor}
-          position={[0.05, 0.85, 0.05]}
-          rotation={[0, 0, -0.15]}
+          position={factorLocal}
           receiveShadow
           raycast={noRaycast}
         />
@@ -793,7 +773,7 @@ export function TranslationScene() {
         />
         <instancedMesh
           ref={linkRef}
-          args={[g.link, m.coding, NBODY - 1]}
+          args={[g.link, m.codingLink, NBODY - 1]}
           frustumCulled={false}
           castShadow
           receiveShadow
