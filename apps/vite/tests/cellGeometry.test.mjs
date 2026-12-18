@@ -8,6 +8,7 @@ const appRoot = fileURLToPath(new URL("..", import.meta.url))
 const expr = "/client/components/expression"
 
 let server
+let cell, parts, geometry
 let er
 let cellMaterials
 let helpers
@@ -19,26 +20,26 @@ before(async () => {
     server: { middlewareMode: true, hmr: false, watch: null, ws: false },
     optimizeDeps: { noDiscovery: true, include: [] },
   })
+  cell = await server.ssrLoadModule(`${expr}/scenes/cellBuild.ts`)
+  parts = await server.ssrLoadModule(`${expr}/scenes/cellParts.ts`)
   er = await server.ssrLoadModule(`${expr}/scenes/cellEr.ts`)
   cellMaterials = await server.ssrLoadModule(`${expr}/scenes/cellMaterials.ts`)
   helpers = await server.ssrLoadModule(`${expr}/three/helpers.ts`)
 })
 
-after(() => server?.close())
+after(() => {
+  if (geometry) helpers.disposeResources(geometry)
+  return server?.close()
+})
 
-/**
- * Given Ch0 cell materials constructed with live presets and Fresnel rims,
- * When comparing plasma membrane, cutaway rim, inner wall, nuclear envelope, chromatin, ER/SER, Golgi, mitochondria, and featured ribosome,
- * Then roughness profiles and shader cache keys differ clearly across biological roles.
- */
-test("Ch0 materials differentiate organelle roughness and shader extension keys", () => {
+function makeMaterials() {
   const sampleProfile = {
     frequency: 4.5,
     colourAmount: 0.08,
     roughnessAmount: 0.1,
     bumpHeight: 0.01,
   }
-  const mats = cellMaterials.createCellMaterials({
+  return cellMaterials.createCellMaterials({
     maxAnisotropy: 4,
     wedge: { gapStart: 0.02, gapLength: Math.PI / 2 - 0.04 },
     finish: {
@@ -59,7 +60,14 @@ test("Ch0 materials differentiate organelle roughness and shader extension keys"
     uViewMix: { value: 0 },
     uCytoGrow: { value: 1 },
   })
-
+}
+/**
+ * Given Ch0 cell materials constructed with live presets and Fresnel rims,
+ * When comparing plasma membrane, cutaway rim, inner wall, nuclear envelope, chromatin, ER/SER, Golgi, mitochondria, and featured ribosome,
+ * Then roughness profiles and shader cache keys differ clearly across biological roles.
+ */
+test("Ch0 materials differentiate organelle roughness and shader extension keys", () => {
+  const mats = makeMaterials()
   try {
     const classRoughness = [
       mats.memOuter.roughness,
@@ -119,52 +127,148 @@ test("Ch0 materials differentiate organelle roughness and shader extension keys"
   }
 })
 
-/**
- * Given CELL_SHADOW_RULES and cellShadowProps in scenes/cellMaterials.ts,
- * When querying cutaway shells, translucent shells, cytoskeleton, and hero organelles,
- * Then non-casting shells keep castShadow=false (memWhole receiveShadow=false) while hero organelles cast and receive.
- */
-test("CELL_SHADOW_RULES excludes membrane shells/translucent layers from casting while enabling hero organelles", () => {
-  const cases = [
-    ["memOuter", false, true],
-    ["memRim", false, true],
-    ["memInner", false, true],
-    ["memWhole", false, false],
-    ["vesicle", false, false],
-    ["peroxi", false, false],
-    ["microtubule", false, false],
-    ["microfilament", false, false],
-    ["microfilamentWedge", false, false],
-    ["pcm", false, false],
-    ["nucleus", true, true],
-    ["er", true, true],
-    ["ser", true, true],
-    ["golgi", true, true],
-    ["mitoOuter", true, true],
-    ["centrosome", true, true],
-    ["featured", true, true],
-    ["ribo", true, true],
-  ]
-
-  for (const [role, expectedCast, expectedReceive] of cases) {
-    const props = cellMaterials.cellShadowProps(role)
+test("Cell meshes neither cast nor receive projected shadows", () => {
+  const roles = Object.keys(cellMaterials.CELL_SHADOW_RULES)
+  for (const role of ["memRim", "memWhole", "nucleus", "mitoMatrix", "lyso", "lysoCore", "ribo"])
+    assert.ok(roles.includes(role), role)
+  for (const role of roles)
     assert.deepEqual(
-      props,
-      cellMaterials.CELL_SHADOW_RULES[role],
-      `cellShadowProps("${role}") diverged from CELL_SHADOW_RULES`
+      cellMaterials.cellShadowProps(role),
+      { castShadow: false, receiveShadow: false },
+      role
     )
-    assert.equal(
-      props.castShadow,
-      expectedCast,
-      `${role}.castShadow expected ${expectedCast}, got ${props.castShadow}`
-    )
-    assert.equal(
-      props.receiveShadow,
-      expectedReceive,
-      `${role}.receiveShadow expected ${expectedReceive}, got ${props.receiveShadow}`
-    )
+})
+
+test("applyCellViewFade clears depthWrite during Cutaway <-> Translucent transitions and restores it at t=0", (t) => {
+  const m = makeMaterials()
+  t.after(() => helpers.disposeResources(m))
+  cellMaterials.applyCellViewFade(m, 0)
+  for (const shell of [...m.lyso, m.lysoBud]) {
+    assert.equal(shell.transparent, true)
+    assert.equal(shell.depthWrite, false)
+    assert.equal(shell.opacity, 0.54)
   }
-  assert.ok(new THREE.Color().isColor)
+  assert.equal(m.lysoCore.transparent, false)
+  const steps = [0, 0.0049, 0.005, 0.0051, 0.25, 0.26, 0.33, 0.425, 0.5, 1]
+  for (const v of [...steps, ...steps.reverse()]) {
+    cellMaterials.applyCellViewFade(m, v)
+    for (const [material, midpoint] of [
+      [m.memInner, 0.26],
+      [m.memRim, 0.33],
+      [m.memOuter, 0.425],
+    ]) {
+      assert.equal(material.depthWrite, v <= 0.005)
+      if (v === 0 || v === 1) assert.equal(material.opacity, 1 - v)
+      if (v === midpoint) assert.ok(Math.abs(material.opacity - 0.5) < 1e-6)
+    }
+    assert.equal(m.memWhole.depthWrite, false)
+    assert.equal(m.memWhole.opacity, 0.34)
+  }
+})
+
+test("mitoInnerMembrane builds folded cristae baffles over a darker distinct matrix core", (t) => {
+  const m = makeMaterials()
+  t.after(() => helpers.disposeResources(m))
+  geometry ??= cell.buildCell()
+  let triangles = geometry.ser.index.count / 3
+  const luma = new THREE.Vector3(0.2126, 0.7152, 0.0722)
+  for (const [i, { inner, matrix, planes }] of geometry.mito.entries()) {
+    assert.ok(matrix?.attributes.position.count > 0 && inner.attributes.position.count > 0)
+    assert.equal(planes.length, 2)
+    assert.equal(m.mitoInner[i].emissiveIntensity, 0)
+    const options = cell.mitoOptions(i)
+    const scale = new THREE.Vector3(...options.scale)
+    const a = new THREE.Vector3(),
+      b = new THREE.Vector3()
+    for (const mesh of [inner, matrix]) {
+      triangles += mesh.index.count / 3
+      const pos = mesh.attributes.position
+      for (let j = 0; j < pos.count; j++) {
+        a.fromBufferAttribute(pos, j)
+        assert.ok(
+          planes.some((plane) => plane.distanceToPoint(a) >= 0),
+          "cut plane would open the folded surface"
+        )
+        a.divide(scale)
+        helpers.shellPoint(
+          options,
+          Math.atan2(a.z, a.x),
+          Math.acos(a.y / a.length()),
+          cell.MITO_OUTER_IN,
+          b
+        )
+        assert.ok(a.length() < b.divide(scale).length(), "inner tissue outside capsule")
+      }
+    }
+    const colors = inner.attributes.color
+    let sum = 0
+    for (let j = 0; j < colors.count; j++) sum += a.fromBufferAttribute(colors, j).dot(luma)
+    assert.ok(sum / colors.count > luma.dot(a.fromArray(m.mitoMatrix[i].color.toArray())))
+    // A longitudinal ray through the cavity should alternately enter and leave six folds.
+    const mat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })
+    t.after(() => mat.dispose())
+    const azimuth = options.gapStart + options.gapLength / 2
+    const ray = new THREE.Raycaster(
+      new THREE.Vector3(-0.05 * Math.cos(azimuth), -0.48, -0.05 * Math.sin(azimuth)),
+      new THREE.Vector3(0, 1, 0),
+      0,
+      0.96
+    )
+    assert.equal(ray.intersectObject(new THREE.Mesh(inner, mat)).length, 12)
+    assert.equal(ray.intersectObject(new THREE.Mesh(matrix, mat)).length, 0)
+  }
+  // Leave 300k triangles for the rest of the cell. The browser checks the full 650k ceiling.
+  assert.ok(triangles <= 350000)
+})
+
+test("rough ER terraces taper and smooth ER branches into distinct depth bands from the sheet", () => {
+  const layers = er.ER_LAYERS
+  assert.ok(layers.slice(1).every((l, i) => l.H < layers[i].H))
+  const thickness = [0.13, 0.88].map((u) => er.erProfile(u, 0.5))
+  assert.ok(Math.abs(thickness[0] - thickness[1]) > 0.08)
+  geometry ??= cell.buildCell()
+  const pts = geometry.ser.attributes.position
+  const root = new THREE.Vector3(),
+    point = new THREE.Vector3()
+  const reached = new Set()
+  // UV charts share positions but have separate indices at their borders.
+  const welded = new Map()
+  const ids = []
+  let near = 0,
+    far = 0,
+    dist = Infinity
+  for (let j = 0; j < pts.count; j++) {
+    point.fromBufferAttribute(pts, j)
+    const key = point.toArray().join()
+    if (!welded.has(key)) welded.set(key, j)
+    ids.push(welded.get(key))
+    const r = Math.hypot(point.x, point.z)
+    if (r > 2.38 && r < 2.53) near++
+    if (r > 2.74) far++
+    if (r < 2.32)
+      for (let k = 1; k < 20; k++) {
+        er.erMid(1 - 0.04 / er.ER_Q, k / 20, root)
+        dist = Math.min(dist, root.distanceTo(point))
+        if (root.distanceTo(point) <= 0.04) reached.add(ids[j])
+      }
+  }
+  // Start at the sheet margin and follow the actual triangle edges.
+  const edges = Array.from({ length: pts.count }, () => [])
+  const indices = geometry.ser.index.array.map((i) => ids[i])
+  for (let i = 0; i < indices.length; i += 3) {
+    const [a, b, c] = indices.subarray(i, i + 3)
+    edges[a].push(b, c)
+    edges[b].push(a, c)
+    edges[c].push(a, b)
+  }
+
+  for (const i of reached) for (const j of edges[i]) reached.add(j)
+  assert.ok(
+    indices.every((i) => reached.has(i)),
+    "detached smooth ER"
+  )
+  assert.ok(dist <= 0.04, `sheet gap ${dist}`)
+  assert.ok(near > 100 && far > 100, `depth samples ${near}, ${far}`)
 })
 
 test("the ER track clamps to distinct inner and outer cisternae", () => {
@@ -173,8 +277,8 @@ test("the ER track clamps to distinct inner and outer cisternae", () => {
   const cases = [
     { u: -0.2, radius: 1.56, angle: 1.75 },
     { u: 0, radius: 1.56, angle: 1.75 },
-    { u: 1, radius: 2.16, angle: 1.95 },
-    { u: 1.2, radius: 2.16, angle: 1.95 },
+    { u: 1, radius: 2.26, angle: 1.95 },
+    { u: 1.2, radius: 2.26, angle: 1.95 },
   ]
   const radii = []
   for (const { u, radius, angle } of cases) {
@@ -206,9 +310,37 @@ test("the ER sheet tapers at the longitudinal tip and both side edges", () => {
  * WHEN its implicit surface is built,
  * THEN a central ray crosses all six sacs and color matures cis to trans.
  */
-test("Golgi preserves cis-to-trans polarity and six separate cisternae", async (t) => {
-  const { buildGolgi } = await server.ssrLoadModule(`${expr}/scenes/cellParts.ts`)
-  const { geo } = buildGolgi()
+test("GOLGI_CIS reverses curvature across six separate sacs and buds a trans lysosome", async (t) => {
+  const { geo, budLysosome } = parts.buildGolgi()
+  t.after(() => helpers.disposeResources(budLysosome))
+  const cis = parts.GOLGI_CIS
+  assert.ok(cis[0].cx > 0 && cis[5].cx < 0)
+  assert.ok(budLysosome.pos.y > cis[5].y)
+  assert.equal(budLysosome.r, 0.095)
+  const trans = parts.cisternaPrim(cis[5], 5, true)
+  const neck = budLysosome.neckGeo.attributes.position
+  const p = new THREE.Vector3()
+  let gap = Infinity,
+    base = Infinity
+  for (let i = 0; i < neck.count; i++) {
+    p.fromBufferAttribute(neck, i)
+    gap = Math.min(gap, p.distanceTo(budLysosome.pos))
+    base = Math.min(base, trans.f(p.x, p.y, p.z))
+  }
+  assert.ok(gap < budLysosome.r && base < 0)
+  const { meshImplicit } = await server.ssrLoadModule(`${expr}/three/implicit.ts`)
+  for (const [i, c] of cis.entries()) {
+    const prim = parts.cisternaPrim(c, i, i === 5)
+    const sac = meshImplicit([prim], { voxel: 0.024 })
+    t.after(() => sac.dispose())
+    sac.computeBoundingBox()
+    for (const [k, axis] of ["x", "y", "z"].entries()) {
+      assert.ok(
+        sac.boundingBox.min[axis] > prim.min[k] && sac.boundingBox.max[axis] < prim.max[k],
+        `clipped sac ${i} on ${axis}`
+      )
+    }
+  }
   const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })
   const mesh = new THREE.Mesh(geo, material)
   t.after(() => {

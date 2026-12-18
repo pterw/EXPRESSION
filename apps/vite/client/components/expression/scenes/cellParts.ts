@@ -6,6 +6,7 @@ import {
   noise3,
   shellPoint,
   shellRimGeometry,
+  sweep,
   smoothstep,
   type ShellOptions,
 } from "../three/helpers"
@@ -452,8 +453,8 @@ export const GOLGI_CIS: Cis[] = [
     a: 0.44,
     b: 0.34,
     ox: 0.03,
-    cx: 0.52,
-    cz: 0.21,
+    cx: 0.44,
+    cz: 0.2,
     tb: 0.023,
     rr: 0.045,
     holes: 2,
@@ -464,8 +465,8 @@ export const GOLGI_CIS: Cis[] = [
     a: 0.53,
     b: 0.39,
     ox: 0.0,
-    cx: 0.55,
-    cz: 0.21,
+    cx: 0.24,
+    cz: 0.16,
     tb: 0.023,
     rr: 0.046,
     holes: 2,
@@ -476,8 +477,8 @@ export const GOLGI_CIS: Cis[] = [
     a: 0.6,
     b: 0.42,
     ox: -0.02,
-    cx: 0.58,
-    cz: 0.22,
+    cx: 0.06,
+    cz: 0.1,
     tb: 0.024,
     rr: 0.047,
     holes: 2,
@@ -488,8 +489,8 @@ export const GOLGI_CIS: Cis[] = [
     a: 0.6,
     b: 0.41,
     ox: 0.0,
-    cx: 0.62,
-    cz: 0.22,
+    cx: -0.06,
+    cz: 0.04,
     tb: 0.024,
     rr: 0.048,
     holes: 3,
@@ -500,8 +501,8 @@ export const GOLGI_CIS: Cis[] = [
     a: 0.54,
     b: 0.37,
     ox: 0.03,
-    cx: 0.66,
-    cz: 0.23,
+    cx: -0.28,
+    cz: -0.06,
     tb: 0.025,
     rr: 0.05,
     holes: 4,
@@ -512,8 +513,8 @@ export const GOLGI_CIS: Cis[] = [
     a: 0.46,
     b: 0.32,
     ox: 0.06,
-    cx: 0.7,
-    cz: 0.24,
+    cx: -0.48,
+    cz: -0.14,
     tb: 0.026,
     rr: 0.052,
     holes: 5,
@@ -573,7 +574,7 @@ function rimPoint(c: Cis, psi: number, inset = 0.9) {
   return { p, out: out.normalize() }
 }
 
-function cisternaPrim(c: Cis, k: number, tgn: boolean): Prim {
+export function cisternaPrim(c: Cis, k: number, tgn: boolean): Prim {
   const r = rng(c.seed * 37 + 5)
   const holes: { x: number; z: number; r: number; distance: number }[] = []
   for (let tries = 0; tries < 400 && holes.length < c.holes; tries++) {
@@ -598,11 +599,17 @@ function cisternaPrim(c: Cis, k: number, tgn: boolean): Prim {
   let d2 = 0
   let rrLocal = 0
   const zMax = c.b * 1.3 + c.rr * 1.25
+  const xMax = c.a + 0.12
+  const pad = c.rr * 1.3 + 0.08
   return {
-    min: [c.ox - c.a - c.rr * 1.3 - 0.03, c.y - c.rr * 1.3 - 0.08, -zMax],
+    min: [
+      c.ox - c.a - c.rr * 1.3 - 0.03,
+      c.y + Math.min(0, c.cx) * xMax ** 2 + Math.min(0, c.cz) * zMax ** 2 - pad,
+      -zMax,
+    ],
     max: [
       c.ox + c.a + c.rr * 1.3 + 0.03,
-      c.y + c.cx * (c.a + 0.12) ** 2 + c.cz * zMax * zMax + c.rr * 1.3 + 0.08,
+      c.y + Math.max(0, c.cx) * xMax ** 2 + Math.max(0, c.cz) * zMax ** 2 + pad,
       zMax,
     ],
     f: (x, y, z) => {
@@ -724,13 +731,13 @@ export function buildGolgi() {
 
   // Subtle cis → trans biochemical maturation gradient (cooler ER-facing plum-mauve → warm secretory rose)
   // combined with organic inter-cisternal cleft depth shading & soft luminance lift on the dilated rims.
-  const cCis = new THREE.Color("#966494")
-  const cTrans = new THREE.Color("#D482A4")
+  const cCis = new THREE.Color("#804B88")
+  const cTrans = new THREE.Color("#DB7194")
   const geo = meshImplicit(groups.flat(), {
     voxel: 0.024,
     k: 0.021,
     color: (p, out) => {
-      out.copy(cCis).lerp(cTrans, smoothstep(-0.45, 0.52, p.y))
+      out.copy(cCis).lerp(cTrans, smoothstep(-0.48, 0.54, p.y))
       // Locate nearest cisterna planform distance to lift dilated outer margins and deepen tucked clefts.
       let bestDy = Infinity
       let bestIndex = 0
@@ -743,7 +750,7 @@ export function buildGolgi() {
       }
       const bestD2 = planform(GOLGI_CIS[bestIndex], p.x, p.z, bestIndex === GOLGI_CIS.length - 1)
       const rimGlow = smoothstep(-0.2, -0.02, bestD2)
-      const shade = THREE.MathUtils.lerp(0.87, 1.07, rimGlow)
+      const shade = THREE.MathUtils.lerp(0.74, 1.08, rimGlow)
       out.multiplyScalar(shade)
     },
   })
@@ -753,7 +760,21 @@ export function buildGolgi() {
   // Free carriers seated cleanly beyond the cis & trans budding zones (no collision with ER or attached buds).
   const incoming = [V(-0.18, -0.66, 0.22), V(0.22, -0.64, -0.22)]
   const outgoing = [V(-0.34, 0.94, 0.26), V(0.14, 0.92, -0.28), V(-0.92, 0.64, 0.08)]
-  return { geo, incoming, outgoing, budCenters }
+  // A pinched neck connects the translucent bud to the camera-facing trans shoulder.
+  const { p } = rimPoint(GOLGI_CIS[5], 0.84, 0.84)
+  const pos = p.clone().add(V(0.035, 0.19, 0.055))
+  const neckGeo = sweep(
+    new THREE.LineCurve3(p, pos),
+    (t) => 0.022 + 0.026 * (2 * t - 1) ** 2,
+    12,
+    12,
+    true,
+    (_, out) => out.copy(cTrans)
+  )
+  applyTriplanarUVs(neckGeo, 1.9)
+  const budLysosome = { pos, neckGeo, r: 0.095 }
+  budCenters.push(pos)
+  return { geo, incoming, outgoing, budCenters, budLysosome }
 }
 
 /* =====================================================================================
@@ -834,7 +855,7 @@ export function mitoInnerMembrane(
   const g1 = g0 + (o.gapLength ?? 0)
   const nA = V(-Math.sin(g0), 0, Math.cos(g0))
   const nB = V(Math.sin(g1), 0, -Math.cos(g1))
-  const inset = voxel * 2.5
+  const inset = voxel * 0.8
   const bx = sx * kIn * 1.2
   const by = sy * kIn * 1.2
   const bz = sz * kIn * 1.2
@@ -842,10 +863,14 @@ export function mitoInnerMembrane(
     min: [-bx, -by, -bz],
     max: [bx, by, bz],
     f: (x, y, z) => {
-      // Generous rounded blend at crista junctions so folds flow organically out of the inner boundary membrane.
-      const m = smax(fe(x, y, z), -cU(x, y, z), 0.036)
-      const w = Math.min(x * nA.x + z * nA.z, x * nB.x + z * nB.z)
-      return Math.max(m, w - inset)
+      // Finish the surface inside the retained half-spaces. Cutting through
+      // the lamellae in the fragment shader would leave their ends open.
+      const w = Math.min(x * nA.x + z * nA.z, x * nB.x + z * nB.z) + inset
+      const d = fe(x, y, z)
+      if (d > voxel || w > voxel) return Math.max(d, w)
+      // Join the thin wall and six rounded lamellae, then trim to the capsule.
+      const m = Math.max(d, smin(-d - 0.029, cU(x, y, z), 0.021))
+      return smax(m, w, 0.024)
     },
   }
   const wall = new THREE.Color(colors.wall)
@@ -856,13 +881,33 @@ export function mitoInnerMembrane(
     voxel,
     color: (p, out) => {
       const c = cU(p.x, p.y, p.z)
-      const t = smoothstep(-0.016, 0.016, -c - fe(p.x, p.y, p.z))
+      const t = 1 - smoothstep(0.002, 0.035, c)
       fold.copy(root).lerp(cr, tipK)
-      out.copy(wall).lerp(fold, t)
+      out
+        .copy(wall)
+        .lerp(fold, t)
+        .multiplyScalar(0.69 + 0.43 * smoothstep(-0.02, 0.14, -fe(p.x, p.y, p.z)))
     },
   })
   const planes = [new THREE.Plane(nA.clone().negate(), 0), new THREE.Plane(nB.clone().negate(), 0)]
-  return { geo, planes }
+  // Recess the matrix behind the crest line so the folds cast soft tonal bands.
+  const backX = Math.cos(backPsi),
+    backZ = Math.sin(backPsi)
+  const matrix = meshImplicit(
+    [
+      {
+        ...prim,
+        f: (x, y, z) =>
+          smax(
+            fe(x, y, z) + 0.022,
+            0.103 + 0.016 * Math.sin(18 * y) - backX * x - backZ * z,
+            0.035
+          ),
+      },
+    ],
+    { voxel: 0.026 }
+  )
+  return { geo, matrix, planes }
 }
 
 /* =====================================================================================
@@ -919,7 +964,7 @@ export function serNetwork(
           const lift =
             1 +
             0.055 * smoothstep(-0.35, 0.45, p.y) -
-            0.05 * (1 - smoothstep(2.15, 2.55, Math.hypot(p.x, p.z)))
+            0.26 * (1 - smoothstep(2.26, 2.79, Math.hypot(p.x, p.z)))
           cShade.copy(out).multiplyScalar(lift)
           out.copy(cShade)
         }

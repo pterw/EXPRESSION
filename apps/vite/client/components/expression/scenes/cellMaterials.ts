@@ -1,5 +1,5 @@
 import * as THREE from "three"
-import { lumenMaterial, mat, roleMat, roleParams } from "../three/helpers"
+import { smoothstep, lumenMaterial, mat, roleMat, roleParams } from "../three/helpers"
 import { extendMaterialShader } from "../three/shaderExtension"
 import { applyFresnelRim, applySoftScatter, SCATTER } from "../three/softScatter"
 import {
@@ -17,38 +17,41 @@ export interface ShadowProps {
   readonly receiveShadow: boolean
 }
 
-/** Selective Ch0 shadow rules: hero organelles cast onto cutaway interior; shells/small translucent meshes stay non-casting. */
+// Even the isolated shadow probe must not enlist an organelle as a caster.
+const diffuse = { castShadow: false, receiveShadow: false } as const
 export const CELL_SHADOW_RULES = {
-  memOuter: { castShadow: false, receiveShadow: true },
-  memRim: { castShadow: false, receiveShadow: true },
-  memInner: { castShadow: false, receiveShadow: true },
-  memWhole: { castShadow: false, receiveShadow: false },
-  nucleus: { castShadow: true, receiveShadow: true },
-  nucleolus: { castShadow: false, receiveShadow: true },
-  chromatin: { castShadow: false, receiveShadow: true },
-  pore: { castShadow: false, receiveShadow: true },
-  er: { castShadow: true, receiveShadow: true },
-  ser: { castShadow: true, receiveShadow: true },
-  golgi: { castShadow: true, receiveShadow: true },
-  mitoOuter: { castShadow: true, receiveShadow: true },
-  mitoOuterIn: { castShadow: false, receiveShadow: true },
-  mitoRim: { castShadow: false, receiveShadow: true },
-  mitoInner: { castShadow: false, receiveShadow: true },
-  centrosome: { castShadow: true, receiveShadow: true },
-  featured: { castShadow: true, receiveShadow: true },
-  ribo: { castShadow: true, receiveShadow: true },
-  lyso: { castShadow: false, receiveShadow: true },
-  cargo: { castShadow: false, receiveShadow: true },
-  peroxiCore: { castShadow: false, receiveShadow: true },
-  peroxi: { castShadow: false, receiveShadow: false },
-  vesicle: { castShadow: false, receiveShadow: false },
-  microtubule: { castShadow: false, receiveShadow: false },
-  microfilament: { castShadow: false, receiveShadow: false },
-  microfilamentWedge: { castShadow: false, receiveShadow: false },
-  pcm: { castShadow: false, receiveShadow: false },
-  rna: { castShadow: false, receiveShadow: true },
-  sel: { castShadow: false, receiveShadow: false },
-  hit: { castShadow: false, receiveShadow: false },
+  memOuter: diffuse,
+  memRim: diffuse,
+  memInner: diffuse,
+  memWhole: diffuse,
+  nucleus: diffuse,
+  nucleolus: diffuse,
+  chromatin: diffuse,
+  pore: diffuse,
+  er: diffuse,
+  ser: diffuse,
+  golgi: diffuse,
+  mitoOuter: diffuse,
+  mitoOuterIn: diffuse,
+  mitoRim: diffuse,
+  mitoInner: diffuse,
+  centrosome: diffuse,
+  featured: diffuse,
+  ribo: diffuse,
+  lyso: diffuse,
+  lysoCore: diffuse,
+  mitoMatrix: diffuse,
+  cargo: diffuse,
+  peroxiCore: diffuse,
+  peroxi: diffuse,
+  vesicle: diffuse,
+  microtubule: diffuse,
+  microfilament: diffuse,
+  microfilamentWedge: diffuse,
+  pcm: diffuse,
+  rna: diffuse,
+  sel: diffuse,
+  hit: diffuse,
 } as const satisfies Record<string, ShadowProps>
 
 export type CellShadowRole = keyof typeof CELL_SHADOW_RULES
@@ -323,6 +326,36 @@ export interface CreateCellMaterialsParams {
   uCytoGrow: { value: number }
 }
 
+function lysosomeShell() {
+  return applyFresnelRim(
+    roleMat("membrane", "#A03F6C", {
+      roughness: 0.4,
+      clearcoat: 0.26,
+      clearcoatRoughness: 0.26,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.54,
+      depthWrite: false,
+    }),
+    { color: "#E097B8", power: 2.8, strength: 0.16 }
+  )
+}
+
+export type CellMaterials = ReturnType<typeof createCellMaterials>
+
+/** The dissolving cutaway must release depth before the inner vesicles draw. */
+export function applyCellViewFade(
+  m: Pick<CellMaterials, "memInner" | "memRim" | "memOuter" | "memWhole">,
+  t: number
+) {
+  m.memInner.opacity = 1 - smoothstep(0, 0.52, t)
+  m.memRim.opacity = 1 - smoothstep(0.04, 0.62, t)
+  m.memOuter.opacity = 1 - smoothstep(0, 0.85, t)
+  m.memInner.depthWrite = m.memRim.depthWrite = m.memOuter.depthWrite = t <= 0.005
+  m.memWhole.opacity = WHOLE_OPACITY
+  m.memWhole.depthWrite = false
+}
+
 /** Builds all CellScene materials; reads live palette records at call time so palette swaps remount cleanly. */
 export function createCellMaterials({
   maxAnisotropy,
@@ -350,7 +383,10 @@ export function createCellMaterials({
               clearcoat: 0.2,
               clearcoatRoughness: 0.32,
               vertexColors: true,
-            })
+            }),
+            0.75,
+            1.9,
+            0.62
           ),
           finish.cellShell,
           { name: "cell-shell" }
@@ -359,20 +395,26 @@ export function createCellMaterials({
       ),
       SCATTER
     ),
-    memRim: applyFresnelRim(
-      applySurfaceFinish(
-        nearFade(
-          roleMat("membrane", "#C4E2D5", {
-            roughness: 0.34,
-            clearcoat: 0.24,
-            clearcoatRoughness: 0.24,
-            side: THREE.DoubleSide,
-          })
+    memRim: applySoftScatter(
+      applyFresnelRim(
+        applySurfaceFinish(
+          nearFade(
+            roleMat("membrane", "#88B9AA", {
+              roughness: 0.34,
+              clearcoat: 0.24,
+              clearcoatRoughness: 0.24,
+              side: THREE.FrontSide,
+            }),
+            0.75,
+            1.9,
+            0.62
+          ),
+          finish.cellShell,
+          { name: "cell-rim" }
         ),
-        finish.cellShell,
-        { name: "cell-rim" }
+        { color: "#E2F6EE", power: 2.4, strength: 0.26 }
       ),
-      { color: "#E2F6EE", power: 2.4, strength: 0.26 }
+      SCATTER
     ),
     memInner: applySurfaceFinish(
       nearFade(
@@ -382,17 +424,9 @@ export function createCellMaterials({
       { name: "cell-inner" }
     ),
     memWhole: translucentShellMaterial(C.membrane, uViewMix, wedge),
-    lyso: Array.from({ length: lysosomeCount }, () =>
-      applyFresnelRim(
-        roleMat("membrane", "#A03F6C", {
-          roughness: 0.4,
-          clearcoat: 0.26,
-          clearcoatRoughness: 0.26,
-          vertexColors: true,
-        }),
-        { color: "#E097B8", power: 2.8, strength: 0.16 }
-      )
-    ),
+    lyso: Array.from({ length: lysosomeCount }, lysosomeShell),
+    lysoBud: lysosomeShell(),
+    lysoCore: roleMat("protein", "#7A2D4F", { roughness: 0.58 }),
     peroxi: Array.from({ length: peroxisomeCount }, () => translucentPeroxiMaterial("#8EA96A")),
     peroxiCore: roleMat("protein", "#D2DF9E", { roughness: 0.55 }),
     centriole: roleMat("fibre", "#D2AE58", { roughness: 0.6 }),
@@ -569,6 +603,9 @@ export function createCellMaterials({
     ),
     mitoOuterIn: mat("#B5856E", { roughness: 0.72, clearcoat: 0, sheen: 0 }),
     mitoRim: mat("#D2A78F", { roughness: 0.58, clearcoat: 0, sheen: 0, side: THREE.DoubleSide }),
+    mitoMatrix: mitoClip.map((clippingPlanes) =>
+      mat("#6F4230", { roughness: 0.84, clippingPlanes, clipIntersection: true })
+    ),
     mitoInner: Array.from({ length: mitoCount }, (_, i) =>
       applySoftScatter(
         applySurfaceFinish(
@@ -581,7 +618,7 @@ export function createCellMaterials({
             side: THREE.DoubleSide,
             vertexColors: true,
             emissive: "#B86B45",
-            emissiveIntensity: 0.12,
+            emissiveIntensity: 0,
             clippingPlanes: mitoClip[i],
             clipIntersection: true,
           }),
