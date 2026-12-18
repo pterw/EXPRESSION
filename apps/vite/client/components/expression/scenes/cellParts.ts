@@ -799,10 +799,12 @@ export function mitoInnerMembrane(
   const TC = 0.025
   const backPsi = (o.gapStart ?? 0) + (o.gapLength ?? 0) * 0.5 + Math.PI
   // Alternating smooth lamellar invaginations projecting inward from opposite lateral walls into the
-  // matrix (no crossing oblique planes, no sharp V-creases).
+  // matrix (no crossing oblique planes, no sharp V-creases). They grow from the two side walls seen
+  // across the cutaway, so the folds interlock from both sides as in textbook cross-sections rather
+  // than standing up from the back wall like posts.
   const cristae = [-0.42, -0.25, -0.08, 0.09, 0.26, 0.42].map((y0, i) => {
     const yi = y0 * (halfL / 0.6) + (r() - 0.5) * 0.018
-    const psi = backPsi + (i % 2 === 0 ? -0.78 : 0.78) + (r() - 0.5) * 0.16
+    const psi = backPsi + (i % 2 === 0 ? -1 : 1) * 2.04 + (r() - 0.5) * 0.16
     const R = rxz * Math.sqrt(Math.max(0.08, 1 - (yi / halfL) ** 2))
     const depth = (i % 2 ? 0.56 : 0.66) + (r() - 0.5) * 0.06
     return {
@@ -827,8 +829,8 @@ export function mitoInnerMembrane(
       // Smoothly arched organic lamellar folds with gentle undulation.
       const yc = c.yi + c.tilt * s + c.bow * ds * ds + 0.008 * Math.sin(7 * sp + c.ph)
       const dy = Math.abs(y - yc)
-      // Plump rounded free rim, gently tapering toward the crista junction.
-      const tc = TC * (0.9 + 0.36 * Math.exp(-((ds / 0.048) ** 2)))
+      // Rounded free rim, barely thicker than the fold, so it does not read as a knob.
+      const tc = TC * (0.9 + 0.12 * Math.exp(-((ds / 0.048) ** 2)))
       const dc = (ds < 0 ? Math.hypot(ds, dy) : dy) - tc
       if (dc < d) {
         d = dc
@@ -859,8 +861,10 @@ export function mitoInnerMembrane(
       return smax(m, w, 0.024)
     },
   }
-  const wall = new THREE.Color(colors.wall)
+  // The boundary wall and the folds are one membrane: tint the wall toward the crista colour so the
+  // folds read as continuous with it, while the darker matrix mesh stays distinct.
   const cr = new THREE.Color(colors.crista)
+  const wall = new THREE.Color(colors.wall).lerp(cr, 0.5)
   const root = cr.clone().lerp(wall, 0.32)
   const fold = new THREE.Color()
   const geo = meshImplicit([prim], {
