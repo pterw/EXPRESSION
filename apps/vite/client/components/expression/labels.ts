@@ -62,7 +62,7 @@ interface AnchorFocusSpec {
  * Per-structure focus framing specs for anchor-based targets in Chapters 02–05.
  * Separates true geometry centre & tight focus radius from lifted label-pin placement.
  */
-const FOCUS_SPECS: Record<string, AnchorFocusSpec> = {
+export const FOCUS_SPECS: Readonly<Record<string, AnchorFocusSpec>> = {
   // Chapter 02 — Transcription
   "tx.pol": { radius: 1.35, offset: [-0.3, -1.7, 0.6] },
   "tx.dna": { radius: 1.15, offset: [0, -0.65, -0.1] },
@@ -81,7 +81,7 @@ const FOCUS_SPECS: Record<string, AnchorFocusSpec> = {
   "pr.adaptor": { radius: 0.4, offset: [0, -0.17, 0] },
   "pr.receptor": { radius: 0.46, offset: [0, -0.22, 0] },
   // Chapter 04 — Nuclear export
-  "ex.pore": { radius: 1.45, offset: [0.8, -0.8, 0.75] },
+  "ex.pore": { radius: 1.45, offset: [-1.196, -0.4, 0.242] },
   "ex.envelope": { radius: 1.9 },
   "ex.mrna": { radius: 1.1, offset: [0, -0.24, 0] },
   "ex.adaptor": { radius: 0.38, offset: [0, -0.24, 0] },

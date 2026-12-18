@@ -1,6 +1,7 @@
 import * as THREE from "three"
-import { lerp } from "../timeline"
-import { mergeAndDispose } from "../three/helpers"
+import { clamp01, lerp } from "../timeline"
+import { meshImplicit, smax, type Prim } from "../three/implicit"
+import { blobGeometry, noise3, smoothstep, mergeAndDispose } from "../three/helpers"
 
 export const RC = 16 // envelope curvature radius (nucleus lies below)
 export const MEM_Y = 0.3 // half-distance between the two membranes (perinuclear space)
@@ -15,9 +16,16 @@ export const PHI_START = Math.PI / 2 - CUT_START - CUT_LEN
 export const PHI_LEN = CUT_LEN
 export const ENV_SEGS = 96
 
-export const FADE_R0 = 3.6
-export const FADE_R1 = R_MAX * 0.95 - 0.05
+export const FADE_R0 = 4.6
+export const FADE_R1 = R_MAX * 0.96
 export const FADE_SHADER_R0 = FADE_R0 + BIL + 0.01
+
+export function exportRadialFade(r: number) {
+  return 1 - smoothstep(FADE_SHADER_R0, FADE_R1, r)
+}
+
+export const EX_CYTO_ANCHOR = [-1.626, 2.25, 1.005] as const
+export const EX_PORE_ANCHOR = [1.196, 0.4, -0.242] as const
 
 /** Smooth rounded edge-bevel radius & profile steps unifying Lathe membranes and cutaway caps. */
 export const CUT_BEVEL_RADIUS = 0.028
@@ -467,4 +475,110 @@ export function lipidMatrices(mid: THREE.Vector2[], angles: number[]) {
     }
   }
   return { heads, tails }
+}
+
+export function createExportMrnaPath() {
+  // Long enough on the nuclear side that the whole capped message (body + tail) exists at p = 0,
+  // while sweeping cleanly through the nucleoplasm (y >= -3.8) so emerging strands clear EventCaption
+  // on desktop and mobile while preserving all pore/basket crossings along the vertical channel.
+  const curve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-9.5, -3.85, 2.6),
+    new THREE.Vector3(-7.5, -3.68, 2.0),
+    new THREE.Vector3(-5.6, -3.48, 1.45),
+    new THREE.Vector3(-3.8, -3.28, 0.95),
+    new THREE.Vector3(-2.1, -3.12, 0.5),
+    new THREE.Vector3(-0.75, -2.9, 0.16),
+    new THREE.Vector3(0, -2.58, 0),
+    new THREE.Vector3(0, -2.15, 0),
+    new THREE.Vector3(0, -1.6, 0),
+    new THREE.Vector3(0, -0.85, 0),
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0, 1.15, 0),
+    // Rise cleanly above the cytoplasmic filament crown (y = 2.25) before sweeping out so mRNA never clips a filament.
+    new THREE.Vector3(0.38, 2.08, 0.06),
+    new THREE.Vector3(1.65, 2.65, 0.14),
+    new THREE.Vector3(3.25, 2.9, 0.12),
+    new THREE.Vector3(4.8, 3.05, 0.25),
+    new THREE.Vector3(6.6, 3.18, 0.65),
+    new THREE.Vector3(8.4, 3.22, 1.15),
+  ])
+  const L = curve.getLength()
+  let best = 0
+  let bestD = Infinity
+  for (let i = 0; i <= 400; i++) {
+    const d = curve.getPointAt(i / 400).length()
+    if (d < bestD) {
+      bestD = d
+      best = i / 400
+    }
+  }
+  const sPore = best * L
+
+  return { curve, L, sPore }
+}
+
+/** Bead pose on the path; a gentle lateral wobble away from the channel (a = ambient time, 0 = rest). */
+export function boundPoseOn(
+  g: ReturnType<typeof createExportMrnaPath>,
+  i: number,
+  sArc: number,
+  a: number,
+  out: THREE.Vector3
+) {
+  g.curve.getPointAt(clamp01(sArc / g.L), out)
+  const away = clamp01((Math.abs(sArc - g.sPore) - 1) / 1.5)
+  out.x += Math.sin(i * 0.8 + a * 1.2) * 0.06 * away
+  out.z += Math.cos(i * 0.6 + a) * 0.06 * away
+  return out
+}
+
+const radialHint = new THREE.Vector3(0.86, 0, 0.51).normalize()
+
+/** The fixed hint stays transverse along this path, so seeks need no previous pose. */
+export function exportCurveFrame(
+  curve: THREE.Curve<THREE.Vector3>,
+  u: number,
+  out = { normal: new THREE.Vector3(), binormal: new THREE.Vector3(), tangent: new THREE.Vector3() }
+) {
+  const { normal, binormal, tangent } = out
+  curve.getTangentAt(u, tangent)
+  normal.copy(radialHint).addScaledVector(tangent, -radialHint.dot(tangent)).normalize()
+  binormal.crossVectors(tangent, normal)
+  return out
+}
+
+export const ADAPTOR_OFFSET = 0.21
+export const RECEPTOR_OFFSET = 0.48
+
+export function buildExportReceptor() {
+  return blobGeometry({ detail: 8, scale: [0.19, 0.2, 0.2], amp: 0.11, freq: 2.5, seed: 41 })
+}
+
+/**
+ * Sculpted SDF export adaptor (local +X points radially away from mRNA): concave -X cradle hugs
+ * the r = 0.10 mRNA bead with +0.018 clearance; concave +X socket seats the rose export receptor
+ * flush at +0.27 along +X with zero interpenetration.
+ */
+export function buildExportAdaptor() {
+  const sx = 0.155
+  const sy = 0.175
+  const sz = 0.175
+  const ms = Math.min(sx, sy, sz)
+  const prim: Prim = {
+    min: [-sx * 1.25, -sy * 1.25, -sz * 1.25],
+    max: [sx * 1.25, sy * 1.25, sz * 1.25],
+    f: (x, y, z) => {
+      const L = Math.hypot(x / sx, y / sy, z / sz)
+      const n =
+        L > 1e-6 ? noise3((x / sx / L) * 2.4, (y / sy / L) * 2.4, (z / sz / L) * 2.4, 47) : 0
+      let d = (L - (1 + 0.08 * n)) * ms
+      const dRna = Math.hypot(x + ADAPTOR_OFFSET, y, z) - 0.118
+      d = smax(d, -dRna, 0.035)
+      const dRec =
+        (Math.hypot((x - (RECEPTOR_OFFSET - ADAPTOR_OFFSET)) / 0.208, y / 0.215, z / 0.215) - 1) *
+        0.208
+      return smax(d, -dRec, 0.045)
+    },
+  }
+  return meshImplicit([prim], { voxel: 0.015 })
 }

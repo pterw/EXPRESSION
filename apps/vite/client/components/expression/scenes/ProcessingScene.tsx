@@ -154,7 +154,7 @@ export function ProcessingScene() {
     () => ({
       bead: beadGeometry(),
       link: new THREE.CylinderGeometry(1, 1, 1, 10, 1),
-      // 5â€² cap: a smooth dome at the front of the message.
+      // 5′ cap: a smooth dome at the front of the message.
       capDome: capDomeGeometry(),
       receptor: blobGeometry({
         detail: 7,

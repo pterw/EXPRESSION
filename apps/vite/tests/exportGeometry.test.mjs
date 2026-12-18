@@ -222,3 +222,113 @@ test("Ch3 exportGeometry maintains paired cutaway seam continuity, outward windi
     helpers.disposeResources(bundle)
   }
 })
+
+// Given both membrane walls, the opaque indices must bridge the old seam
+// and carry the full message before either skirt starts losing opacity.
+test("Ch3 keeps the transit span inside a continuous opaque envelope", async () => {
+  const { FADE_R0, FADE_SHADER_R0, FADE_R1, exportRadialFade, createExportMrnaPath, boundPoseOn } =
+    exportGeometry
+  assert.equal(FADE_R0, 4.6)
+  assert.equal(FADE_SHADER_R0, 4.675)
+  assert.equal(FADE_R1, 6.528)
+  for (const r of [4.6, 4.64, 4.675]) assert.equal(exportRadialFade(r), 1)
+  assert.ok(Math.abs(exportRadialFade(5.6015) - 0.5) < 1e-6)
+  assert.equal(exportRadialFade(6.528), 0)
+  const bundle = exportGeometry.buildExportCutawayGeometry()
+  try {
+    const { envCore, envUpper, envLower } = bundle
+    const pos = envCore.getAttribute("position")
+    const radius = (i) => Math.hypot(pos.getX(i), pos.getZ(i))
+    const core = new Set(envCore.index.array)
+    for (const band of [envUpper, envLower]) {
+      let joins = 0
+      for (const i of new Set(band.index.array)) {
+        assert.ok(radius(i) >= 4.6 - 0.065)
+        if (core.has(i)) {
+          assert.equal(exportRadialFade(radius(i)), 1)
+          joins++
+        }
+      }
+      assert.ok(joins > 0)
+    }
+    // No missing profile segment anywhere between the pore and the new split.
+    const face = (index, i) => [index.getX(i), index.getX(i + 1), index.getX(i + 2)].join(",")
+    const indices = new Set()
+    for (let i = 0; i < envCore.index.count; i += 3) indices.add(face(envCore.index, i))
+    for (let i = 0; i < bundle.envelope.index.count; i += 3) {
+      const a = bundle.envelope.index.getX(i)
+      if (radius(a) < 4.53) assert.ok(indices.has(face(bundle.envelope.index, i)))
+    }
+  } finally {
+    helpers.disposeResources(bundle)
+  }
+  const { EXPORT, exportHead } = await server.ssrLoadModule(`${expr}/message.ts`)
+  const path = createExportMrnaPath()
+  const head = path.sPore + exportHead(0.52)
+  const cap = path.curve.getPointAt((head + EXPORT.CAP_LEAD) / path.L)
+  assert.ok(Math.hypot(cap.x, cap.z) <= FADE_R0, `cap radius ${Math.hypot(cap.x, cap.z)}`)
+  for (let i = 0; i < EXPORT.NB; i++) {
+    const bead = boundPoseOn(path, i, head - i * EXPORT.BSP, 0, new THREE.Vector3())
+    assert.ok(Math.hypot(bead.x, bead.z) <= FADE_R0, `bead ${i}`)
+  }
+})
+
+// Given a curved path, the frame must follow the tangent without rolling
+// and the actual carrier surfaces must clear the bead in that basis.
+test("Ch3 bound adaptors and receptors clear RNA through both pore bends", () => {
+  const {
+    createExportMrnaPath,
+    exportCurveFrame,
+    buildExportAdaptor,
+    buildExportReceptor,
+    ADAPTOR_OFFSET,
+    RECEPTOR_OFFSET,
+  } = exportGeometry
+  const { curve } = createExportMrnaPath()
+  const parts = [
+    [buildExportAdaptor(), ADAPTOR_OFFSET],
+    [buildExportReceptor(), RECEPTOR_OFFSET],
+  ]
+  const point = new THREE.Vector3()
+  let prev
+  // Subdivide the original 31 intervals to resolve the turn into the pore.
+  const steps = 31 * 8
+  for (let i = 0; i <= steps; i++) {
+    const u = i / steps
+    const { normal, tangent, binormal } = exportCurveFrame(curve, u)
+    assert.ok(tangent.distanceTo(curve.getTangentAt(u)) < 1e-6)
+    assert.ok(Math.abs(normal.length() - 1) < 1e-6 && Math.abs(tangent.dot(normal)) < 1e-6)
+    assert.ok(binormal.distanceTo(tangent.clone().cross(normal)) < 1e-6)
+    if (prev) assert.ok(prev.dot(normal) > 0.9, `twist at ${u}`)
+    prev = normal.clone()
+    const basis = new THREE.Matrix4().makeBasis(normal, binormal, tangent)
+    for (const [geo, offset] of parts) {
+      const vertices = geo.getAttribute("position")
+      let min = Infinity
+      for (let j = 0; j < vertices.count; j++) {
+        point.fromBufferAttribute(vertices, j).applyMatrix4(basis).addScaledVector(normal, offset)
+        min = Math.min(min, point.length() - 0.1)
+      }
+      assert.ok(min >= 0.015, `clearance ${min} at ${u}`)
+    }
+  }
+  for (const [geo] of parts) geo.dispose()
+})
+
+// Given the third rotated filament and the front shoulder, focus stays on the pore axis.
+test("Ch3 labels touch the filament and pore shoulder without moving focus", async () => {
+  const { EX_CYTO_ANCHOR, EX_PORE_ANCHOR } = exportGeometry
+  const { FOCUS_SPECS } = await server.ssrLoadModule(`${expr}/labels.ts`)
+  const tip = new THREE.Vector3(1.91, 2.25, 0.06).applyAxisAngle(
+    new THREE.Vector3(0, 1, 0),
+    (-3 * Math.PI) / 4 - 0.2
+  )
+  assert.ok(tip.distanceTo(new THREE.Vector3(...EX_CYTO_ANCHOR)) < 0.02)
+  const shoulder = new THREE.Vector3(1.22, 0.4, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.2)
+  assert.ok(shoulder.distanceTo(new THREE.Vector3(...EX_PORE_ANCHOR)) < 0.002)
+  assert.ok(
+    new THREE.Vector3(...EX_PORE_ANCHOR)
+      .add(new THREE.Vector3(...FOCUS_SPECS["ex.pore"].offset))
+      .length() < 1e-6
+  )
+})
