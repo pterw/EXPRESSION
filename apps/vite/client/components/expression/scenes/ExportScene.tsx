@@ -8,13 +8,11 @@ import { EXPORT, exportHead, exportRelease, MESSAGE, setExportFinal } from "../m
 import { PRESETS } from "../SceneDirector"
 import {
   beadGeometry,
-  blobGeometry,
   capDomeGeometry,
   cylinderMatrix,
   disposeResources,
   hotspotHandlers,
   mergeAndDispose,
-  noise3,
   rng,
   roleMat,
   smoothstep,
@@ -22,14 +20,7 @@ import {
   tube,
   useHighlight,
 } from "../three/helpers"
-import {
-  capsulePrim,
-  curvePrims,
-  meshImplicit,
-  smax,
-  spherePrim,
-  type Prim,
-} from "../three/implicit"
+import { capsulePrim, curvePrims, meshImplicit, spherePrim, type Prim } from "../three/implicit"
 import { getPalette } from "../three/visuals"
 import {
   applyBiologicalPreset,
@@ -41,7 +32,24 @@ import { applyFresnelRim, applySoftScatter, SCATTER } from "../three/softScatter
 import { extendMaterialShader } from "../three/shaderExtension"
 import { isCaptureStill } from "../three/capture"
 import { publishInstanceMatrices } from "../three/instanceMatrices"
-import { buildExportCutawayGeometry, curv, FADE_R1, FADE_SHADER_R0 } from "./exportGeometry"
+import {
+  ADAPTOR_OFFSET,
+  RECEPTOR_OFFSET,
+  buildExportAdaptor,
+  buildExportReceptor,
+  EX_CYTO_ANCHOR,
+  EX_PORE_ANCHOR,
+  createExportMrnaPath,
+  exportCurveFrame,
+  boundPoseOn,
+  exportRadialFade,
+  FADE_R0,
+  BIL,
+  buildExportCutawayGeometry,
+  curv,
+  FADE_R1,
+  FADE_SHADER_R0,
+} from "./exportGeometry"
 
 export { lipidMatrices } from "./exportGeometry"
 
@@ -54,29 +62,29 @@ const TAIL = MESSAGE.tailUnits
 const CARRIERS = EXPORT.CARRIERS
 const RELEASE_AFTER = EXPORT.RELEASE_AFTER // arc length past the pore centre where receptors let go
 
-type Path = { curve: THREE.CatmullRomCurve3; L: number }
-/** Bead pose on the path; a gentle lateral wobble away from the channel (a = ambient time, 0 = rest). */
-function boundPoseOn(
-  g: Path & { sPore: number },
-  i: number,
-  sArc: number,
-  a: number,
-  out: THREE.Vector3
-) {
-  g.curve.getPointAt(clamp01(sArc / g.L), out)
-  const away = clamp01((Math.abs(sArc - g.sPore) - 1) / 1.5)
-  out.x += Math.sin(i * 0.8 + a * 1.2) * 0.06 * away
-  out.z += Math.cos(i * 0.6 + a) * 0.06 * away
-  return out
+type Path = ReturnType<typeof createExportMrnaPath>
+const frame = {
+  normal: new THREE.Vector3(),
+  binormal: new THREE.Vector3(),
+  tangent: new THREE.Vector3(),
 }
-const _radHint = new THREE.Vector3(0.86, 0.0, 0.51).normalize()
-const _tan = new THREE.Vector3()
-/** Unit radial direction perpendicular to the mRNA curve at arc position `sArc` (faces viewer-right). */
-function radialDirAt(g: Path, sArc: number, out: THREE.Vector3) {
-  g.curve.getTangentAt(clamp01(sArc / g.L), _tan)
-  out.copy(_radHint).addScaledVector(_tan, -_radHint.dot(_tan))
-  if (out.lengthSq() < 1e-4) out.set(1, 0, 0)
-  return out.normalize()
+const basis = new THREE.Matrix4()
+
+function placeCarrier(
+  g: Path,
+  k: number,
+  head: number,
+  release: number,
+  time: number,
+  offset: number,
+  out: THREE.Vector3,
+  rotation?: THREE.Quaternion
+) {
+  const i = CARRIERS[k]
+  const arc = THREE.MathUtils.lerp(head - i * BSP, g.sPore + RELEASE_AFTER + 0.15 * k, release)
+  const { normal, binormal, tangent } = exportCurveFrame(g.curve, clamp01(arc / g.L), frame)
+  boundPoseOn(g, i, arc, time, out).addScaledVector(normal, offset)
+  rotation?.setFromRotationMatrix(basis.makeBasis(normal, binormal, tangent))
 }
 
 /** Distinct cytoplasmic dispersal vectors per released receptor/adaptor so none clump or clip filaments. */
@@ -97,20 +105,16 @@ const AD_DISP: [number, number, number][] = [
  * after the receptor on the cytoplasmic side along a distinct dispersal arc (zero clumping).
  */
 function adaptorPoseOn(
-  g: Path & { sPore: number },
+  g: Path,
   k: number,
   head: number,
   dRec: number,
   a: number,
   outPos: THREE.Vector3,
-  outRad: THREE.Vector3
+  rotation: THREE.Quaternion
 ) {
-  const bi = CARRIERS[k]
   const dAd = clamp01((dRec - 0.16) / 0.84)
-  const sArc = dAd <= 0 ? head - bi * BSP : g.sPore + RELEASE_AFTER + 0.15 * k
-  boundPoseOn(g, bi, sArc, a, outPos)
-  radialDirAt(g, sArc, outRad)
-  outPos.addScaledVector(outRad, 0.21)
+  placeCarrier(g, k, head, dAd, a, ADAPTOR_OFFSET, outPos, rotation)
   const disp = AD_DISP[k]
   outPos.x += dAd * disp[0]
   outPos.y += dAd * disp[1]
@@ -124,57 +128,26 @@ function adaptorPoseOn(
  * ring and r = 0.755 NPC inner channel). Fans cleanly into open cytoplasm above filaments when d > 0.
  */
 function carrierPoseOn(
-  g: Path & { sPore: number },
+  g: Path,
   k: number,
   head: number,
   d: number,
   a: number,
   out: THREE.Vector3,
-  outRad?: THREE.Vector3
+  rotation?: THREE.Quaternion
 ) {
-  const bi = CARRIERS[k]
-  const sArc = d <= 0 ? head - bi * BSP : g.sPore + RELEASE_AFTER + 0.15 * k
-  boundPoseOn(g, bi, sArc, a, out)
-  const rad = outRad ?? _radTmp
-  radialDirAt(g, sArc, rad)
-  out.addScaledVector(rad, 0.48)
+  placeCarrier(g, k, head, d, a, RECEPTOR_OFFSET, out, rotation)
   const disp = REC_DISP[k]
   out.x += d * disp[0]
   out.y += d * disp[1]
   out.z += d * disp[2]
   return out
 }
-const _radTmp = new THREE.Vector3()
-const _posX = new THREE.Vector3(1, 0, 0)
 const carrierScale = (d: number) => 1 - 0.22 * d
 
-/**
- * Sculpted SDF export adaptor (local +X points radially away from mRNA): concave -X cradle hugs
- * the r = 0.10 mRNA bead with +0.018 clearance; concave +X socket seats the rose export receptor
- * flush at +0.27 along +X with zero interpenetration.
- */
-function buildExportAdaptor() {
-  const sx = 0.155
-  const sy = 0.175
-  const sz = 0.175
-  const ms = Math.min(sx, sy, sz)
-  const prim: Prim = {
-    min: [-sx * 1.25, -sy * 1.25, -sz * 1.25],
-    max: [sx * 1.25, sy * 1.25, sz * 1.25],
-    f: (x, y, z) => {
-      const L = Math.hypot(x / sx, y / sy, z / sz)
-      const n =
-        L > 1e-6 ? noise3((x / sx / L) * 2.4, (y / sy / L) * 2.4, (z / sz / L) * 2.4, 47) : 0
-      let d = (L - (1 + 0.08 * n)) * ms
-      const dRna = Math.hypot(x + 0.21, y, z) - 0.118
-      d = smax(d, -dRna, 0.035)
-      const dRec = (Math.hypot((x - 0.27) / 0.208, y / 0.215, z / 0.215) - 1) * 0.208
-      return smax(d, -dRec, 0.045)
-    },
-  }
-  return meshImplicit([prim], { voxel: 0.015 })
-}
 function radialFade<T extends THREE.Material>(material: T, mode: "lathe" | "cap"): T {
+  // Even the outermost bilayer edge must meet the opaque core at full alpha.
+  if (exportRadialFade(FADE_R0 + BIL) !== 1) throw new Error("Envelope fade crosses the core seam")
   material.transparent = true
   material.depthWrite = false
   return extendMaterialShader(material, {
@@ -306,41 +279,8 @@ export function ExportScene() {
   const visible = useXState((s) => s.chapter === IDX)
 
   const g = useMemo(() => {
-    // Long enough on the nuclear side that the whole capped message (body + tail) exists at p = 0,
-    // while sweeping cleanly through the nucleoplasm (y >= -3.8) so emerging strands clear EventCaption
-    // on desktop and mobile while preserving all pore/basket crossings along the vertical channel.
-    const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-9.5, -3.85, 2.6),
-      new THREE.Vector3(-7.5, -3.68, 2.0),
-      new THREE.Vector3(-5.6, -3.48, 1.45),
-      new THREE.Vector3(-3.8, -3.28, 0.95),
-      new THREE.Vector3(-2.1, -3.12, 0.5),
-      new THREE.Vector3(-0.75, -2.9, 0.16),
-      new THREE.Vector3(0, -2.58, 0),
-      new THREE.Vector3(0, -2.15, 0),
-      new THREE.Vector3(0, -1.6, 0),
-      new THREE.Vector3(0, -0.85, 0),
-      new THREE.Vector3(0, 0, 0),
-      new THREE.Vector3(0, 1.15, 0),
-      // Rise cleanly above the cytoplasmic filament crown (y = 2.25) before sweeping out so mRNA never clips a filament.
-      new THREE.Vector3(0.38, 2.08, 0.06),
-      new THREE.Vector3(1.65, 2.65, 0.14),
-      new THREE.Vector3(3.25, 2.9, 0.12),
-      new THREE.Vector3(4.8, 3.05, 0.25),
-      new THREE.Vector3(6.6, 3.18, 0.65),
-      new THREE.Vector3(8.4, 3.22, 1.15),
-    ])
-    const L = curve.getLength()
-    let best = 0
-    let bestD = Infinity
-    for (let i = 0; i <= 400; i++) {
-      const d = curve.getPointAt(i / 400).length()
-      if (d < bestD) {
-        bestD = d
-        best = i / 400
-      }
-    }
-    const sPore = best * L
+    const path = createExportMrnaPath()
+    const { curve, L, sPore } = path
 
     // Concluding shot measured from the final (p = 1, rest) pose of cap, beads and released receptors,
     // projected onto the export preset's view axes, so the whole free message stays inside the frame.
@@ -348,7 +288,6 @@ export function ExportScene() {
     const fwd = new THREE.Vector3(...pre.dir).normalize()
     const right = new THREE.Vector3(fwd.z, 0, -fwd.x).normalize()
     const up = new THREE.Vector3().crossVectors(fwd, right).normalize()
-    const path = { curve, L, sPore }
     const headF = sPore + exportHead(1)
     const pts: { v: THREE.Vector3; r: number }[] = []
     for (let i = 0; i < NB; i++)
@@ -441,7 +380,7 @@ export function ExportScene() {
       bead: beadGeometry(),
       link: new THREE.CylinderGeometry(1, 1, 1, 10, 1),
       adaptor: buildExportAdaptor(),
-      carrier: blobGeometry({ detail: 8, scale: [0.19, 0.2, 0.2], amp: 0.11, freq: 2.5, seed: 41 }),
+      carrier: buildExportReceptor(),
     }
   }, [])
 
@@ -596,8 +535,8 @@ export function ExportScene() {
     if (eu && el) {
       const cam = eu.worldToLocal(t.Q.copy(state.camera.position))
       const above = cam.y > curv(Math.hypot(cam.x, cam.z))
-      eu.renderOrder = above ? 1 : 0
-      el.renderOrder = above ? 0 : 1
+      eu.renderOrder = above ? 2 : 1
+      el.renderOrder = above ? 1 : 2
     }
     const rn = rnaRef.current
     const tl = tailRef.current
@@ -674,17 +613,15 @@ export function ExportScene() {
       const d = exportRelease(p, k)
       const ad = adaptorRefs.current[k]
       if (ad) {
-        const dAd = adaptorPoseOn(g, k, head, d, amb, ad.position, Q)
+        const dAd = adaptorPoseOn(g, k, head, d, amb, ad.position, ad.quaternion)
         ad.visible = dAd > 0 || positions[bi].y > -40
         ad.scale.setScalar(carrierScale(dAd))
-        ad.quaternion.setFromUnitVectors(_posX, Q)
       }
       const c = carrierRefs.current[k]
       if (c) {
-        carrierPoseOn(g, k, head, d, amb, c.position, Q)
+        carrierPoseOn(g, k, head, d, amb, c.position, c.quaternion)
         c.visible = d > 0 || positions[bi].y > -40
         c.scale.setScalar(carrierScale(d))
-        c.quaternion.setFromUnitVectors(_posX, Q)
         if (d > 0) c.rotateY(d * 1.1)
       }
     })
@@ -732,46 +669,83 @@ export function ExportScene() {
 
       {/* Nuclear envelope: two bilayers joined in one continuous lip around the pore; cut faces show the cross-section */}
       <group {...h("ex.envelope")}>
-        <mesh geometry={g.envCore} material={m.membraneCore} castShadow receiveShadow />
-        <mesh ref={envLowerRef} geometry={g.envLower} material={m.membrane} receiveShadow />
+        <mesh
+          geometry={g.envCore}
+          castShadow={false}
+          receiveShadow={false}
+          renderOrder={0}
+          material={m.membraneCore}
+        />
+        <mesh
+          ref={envLowerRef}
+          geometry={g.envLower}
+          castShadow={false}
+          receiveShadow={false}
+          renderOrder={1}
+          material={m.membrane}
+        />
         <mesh
           ref={envUpperRef}
           geometry={g.envUpper}
+          castShadow={false}
+          receiveShadow={false}
+          renderOrder={2}
           material={m.membrane}
-          receiveShadow
-          renderOrder={1}
         />
         <mesh
           geometry={g.capCore}
+          castShadow={false}
+          receiveShadow={false}
+          renderOrder={0}
           material={m.cutCore}
           rotation={[0, capAngle0, 0]}
-          castShadow
-          receiveShadow
         />
         <mesh
           geometry={g.capCoreBack}
+          castShadow={false}
+          receiveShadow={false}
+          renderOrder={0}
           material={m.cutCore}
           rotation={[0, capAngle1, 0]}
-          castShadow
-          receiveShadow
         />
-        <mesh geometry={g.capBand} material={m.cut} rotation={[0, capAngle0, 0]} renderOrder={2} />
+        <mesh
+          geometry={g.capBand}
+          castShadow={false}
+          receiveShadow={false}
+          renderOrder={3}
+          material={m.cut}
+          rotation={[0, capAngle0, 0]}
+        />
         <mesh
           geometry={g.capBandBack}
+          castShadow={false}
+          receiveShadow={false}
+          renderOrder={3}
           material={m.cut}
           rotation={[0, capAngle1, 0]}
-          renderOrder={2}
         />
       </group>
 
       {/* Nuclear pore complex: one unified SDF-melded eightfold scaffold, filaments, basket, distal ring + FG mesh */}
       <group {...h("ex.pore")}>
-        <mesh geometry={g.npcScaffold} material={m.ring} castShadow receiveShadow />
-        <mesh geometry={g.fg} material={m.fg} renderOrder={3} />
+        <mesh
+          geometry={g.npcScaffold}
+          castShadow={false}
+          receiveShadow={false}
+          renderOrder={0}
+          material={m.ring}
+        />
+        <mesh
+          geometry={g.fg}
+          castShadow={false}
+          receiveShadow={false}
+          renderOrder={4}
+          material={m.fg}
+        />
       </group>
       {/* Side labels sit on the geometry, so they stay truthful from any orbit angle. */}
       <object3D ref={anchorRef("ex.nuc")} position={[0.45, -2.1, 0.3]} />
-      <object3D ref={anchorRef("ex.cyto")} position={[-1.2, 2.2, 0.6]} />
+      <object3D ref={anchorRef("ex.cyto")} position={EX_CYTO_ANCHOR} />
 
       <group {...h("ex.mrna")}>
         <instancedMesh
@@ -844,7 +818,7 @@ export function ExportScene() {
       </group>
 
       <object3D ref={anchorRef("ex.envelope")} position={[-2.6, 0.05, -1.45]} />
-      <object3D ref={anchorRef("ex.pore")} position={[-0.8, 0.8, -0.75]} />
+      <object3D ref={anchorRef("ex.pore")} position={EX_PORE_ANCHOR} />
       <object3D
         ref={(o: THREE.Object3D | null) => {
           rnaAnchor.current = o

@@ -25,6 +25,9 @@ const outDir = resolve(process.env.SMOKE_OUT ?? join(tmpdir(), "expression-smoke
 // Below this standard deviation of luminance (0-255) the canvas counts as blank.
 const MIN_STDDEV = 2
 const STEP_TIMEOUT_MS = 30000
+// Repeated desktop Cell frames can exhaust the SwiftShader time budget.
+// Keep layout in CSS pixels and the initial, mobile and SVG checks at full scale.
+const DESKTOP_WEBGL_DPR = 0.375
 
 const findings = []
 const failures = []
@@ -123,8 +126,7 @@ async function readResponseText(response) {
   }
 }
 
-async function checkCanvas(page) {
-  await page.addStyleTag({ content: CANVAS_ONLY_CSS })
+async function checkCanvas(page, name = "stage-canvas") {
   // The stage animates, so the element never counts as "stable" for
   // locator.screenshot; clip a page screenshot to its box instead.
   const clip = await page.locator(".xp-canvas canvas").first().boundingBox()
@@ -133,10 +135,10 @@ async function checkCanvas(page) {
     return
   }
   try {
-    const png = await page.screenshot({ path: join(outDir, "stage-canvas.png"), clip })
+    const png = await page.screenshot({ path: join(outDir, `${name}.png`), clip })
     const stddev = await canvasStdDev(page, png)
-    console.log(`canvas luminance stddev: ${stddev.toFixed(2)}`)
-    check(stddev > MIN_STDDEV, `canvas is not blank (stddev ${stddev.toFixed(2)} > ${MIN_STDDEV})`)
+    console.log(`${name} luminance stddev: ${stddev.toFixed(2)}`)
+    check(stddev > MIN_STDDEV, `${name} is not blank (stddev ${stddev.toFixed(2)} > ${MIN_STDDEV})`)
   } catch (error) {
     check(false, `canvas screenshot failed: ${error.message}`)
   }
@@ -159,10 +161,97 @@ async function waitCanvasReady(page) {
   return true
 }
 
+// Visit the preset before close-ups. Clearing a camera override restores
+// orbit limits but the current pose lasts until reset or chapter change.
+async function checkRepairedViews(page) {
+  const capture = async (name, state) => {
+    const m = await page.evaluate(async (pose) => {
+      await window.__xpCapture.setState(pose)
+      return window.__xpCapture.getMetrics()
+    }, state)
+    check(
+      m.live3d &&
+        m.still &&
+        m.chapter === state.chapter &&
+        m.view === state.view &&
+        m.progress === state.progress &&
+        m.glInfo?.calls > 0 &&
+        m.glInfo.triangles > 0,
+      `${name}: rendered requested frame`
+    )
+    if (state.camera) {
+      check(
+        ["position", "target"].every((key) => {
+          const expected = key === "position" ? state.camera : state.target
+          return expected.every((n, i) => Math.abs(m.camera?.[key][i] - n) < 1e-5)
+        }),
+        `${name}: camera and target match the close-up`
+      )
+    }
+    if (state.chapter === 0 && state.view === "a") {
+      check(m.glInfo?.calls <= 75 && m.glInfo.triangles <= 650000, `${name}: Cell within budget`)
+    }
+    await checkCanvas(page, name)
+  }
+  const cell = { chapter: 0, progress: 0.25, view: "a", camera: null, target: null }
+  await page.evaluate((pose) => window.__xpCapture.setState(pose), cell)
+  for (const [name, view] of [
+    ["Translucent", "b"],
+    ["Cutaway", "a"],
+  ]) {
+    const button = page.getByRole("button", { name, exact: true })
+    await button.click()
+    await page.evaluate(() => window.__xpCapture.waitSettled(4))
+    const active = await page.evaluate(async () => (await window.__xpCapture.getMetrics()).view)
+    check(
+      (await button.getAttribute("aria-pressed")) === "true" && active === view,
+      `Cell switched to ${name}`
+    )
+    const style = await page.addStyleTag({ content: CANVAS_ONLY_CSS })
+    await checkCanvas(page, `toggle-${view}`)
+    await style.evaluate((el) => el.remove())
+  }
+  await page.addStyleTag({ content: CANVAS_ONLY_CSS })
+  for (const [chapter, progress, view, camera = null, target = null, detail = ""] of [
+    [0, 0.25, "a"],
+    [0, 0.5, "b"],
+    [0, 0.25, "a", [2.82, 1.37, -0.37], [1.12, 0.32, -1.87], "-golgi"],
+    [0, 0.25, "a", [3.66, 0.94, 0.95], [2.3, 0.1, -0.25], "-mito"],
+    [0, 0.25, "a", [2.7, 1.35, 2.25], [0.65, 0.1, 0.45], "-nucleus"],
+    [0, 0.25, "b", [-1.9, 6.6, -0.1], [-1.3, 0, -0.5], "-er"],
+    [1, 0.58, "a"],
+    [1, 0.58, "b"],
+    [2, 0.35, "a"],
+    [2, 0.58, "a"],
+    [3, 0.52, "a"],
+    [3, 0.8, "a"],
+    [3, 0.52, "a", [3, 0.22, 7], [-2.35, -0.45, 1.8], "-edge"],
+    [4, 0.48, "a"],
+    [4, 0.48, "b"],
+    [4, 0.61, "a"],
+    [4, 0.69, "b"],
+  ]) {
+    await capture(`ch${chapter}-${progress}-${view}${detail}`, {
+      chapter,
+      progress,
+      view,
+      camera,
+      target,
+    })
+  }
+}
+
+function rectIntersectionArea(a, b) {
+  return (
+    Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) *
+    Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top))
+  )
+}
+
 /**
  * Measure settled, visible 3D DOM before CANVAS_ONLY_CSS hides chrome/labels:
  * verifies HUD top chrome height (<= 35% stage height) and transformed painted-child
- * (.xp-label[data-on="true"] > div) bounds & counts at Ch1 Reveal p=0.42 and Ch4 Reveal p=0.48.
+ * (.xp-label[data-on="true"] > div) bounds & counts and the two pairs that must fit even on narrow stages.
  */
 async function checkHudAndLabels(browser, baseUrl, baseOrigin, opts) {
   const ctx = await browser.newContext({
@@ -172,7 +261,7 @@ async function checkHudAndLabels(browser, baseUrl, baseOrigin, opts) {
   const page = await ctx.newPage()
   watchErrors(page, `${opts.name}-hud`, baseOrigin)
   try {
-    await page.goto(`${baseUrl}?xp-capture=1&xp-still=1`, {
+    await page.goto(`${baseUrl}?xp-capture=1&xp-still=1&xp-ch=1`, {
       waitUntil: "load",
       timeout: STEP_TIMEOUT_MS,
     })
@@ -188,9 +277,27 @@ async function checkHudAndLabels(browser, baseUrl, baseOrigin, opts) {
     check(ready, `${opts.name}: stage canvas ready for HUD/label check`)
     if (!ready) return
 
+    const viewport = await page.evaluate(async () => ({
+      width: innerWidth,
+      height: innerHeight,
+      canvas: (await window.__xpCapture.getMetrics()).canvas,
+    }))
+    check(
+      viewport.width === opts.width && viewport.height === opts.height,
+      `${opts.name}: ${viewport.width}×${viewport.height} CSS pixels, buffer ${viewport.canvas?.drawingBuffer.join("×")}`
+    )
+    const chain = ["Ribosome", "Polypeptide chain"]
     for (const pose of [
       { ch: 1, p: 0.42, view: "b", name: "Ch1 Reveal p=0.42" },
-      { ch: 4, p: 0.48, view: "b", name: "Ch4 Reveal p=0.48" },
+      {
+        ch: 3,
+        p: 0.52,
+        view: "a",
+        name: "Ch3 p=0.52",
+        pair: ["Nuclear pore", "Cytoplasm · filaments"],
+      },
+      { ch: 4, p: 0.48, view: "b", name: "Ch4 Reveal p=0.48", pair: chain },
+      { ch: 4, p: 0.48, view: "a", name: "Ch4 Overview p=0.48", pair: chain },
     ]) {
       await page.evaluate(
         ({ ch, p, view }) => window.__xpCapture.setState({ chapter: ch, progress: p, view }),
@@ -208,6 +315,10 @@ async function checkHudAndLabels(browser, baseUrl, baseOrigin, opts) {
         const painted = [...stage.querySelectorAll('.xp-label[data-on="true"] > div')].map((el) => {
           const r = el.getBoundingClientRect()
           return {
+            visible:
+              r.width > 0 &&
+              r.height > 0 &&
+              el.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
             text: el.textContent?.trim() ?? "",
             left: r.left,
             top: r.top,
@@ -229,9 +340,15 @@ async function checkHudAndLabels(browser, baseUrl, baseOrigin, opts) {
         res.topBottom <= res.topBudgetMax,
         `${opts.name} ${pose.name}: top HUD stays within 35% of stage height (${(res.topBottom - res.stage.top).toFixed(1)} <= ${(res.stage.h * 0.35).toFixed(1)})`
       )
-      if (opts.mobile) {
+      if (pose.pair) {
+        const [a, b] = pose.pair.map((name) => res.painted.find((lbl) => lbl.text === name))
         check(
-          res.painted.length >= 1 && res.painted.length <= 1,
+          a?.visible && b?.visible && rectIntersectionArea(a, b) === 0,
+          `${opts.name} ${pose.name}: visible, separated ${pose.pair.join(" and ")} (saw ${res.painted.map((l) => l.text).join(", ")})`
+        )
+      } else if (opts.mobile) {
+        check(
+          res.painted.length === 1,
           `${opts.name} ${pose.name}: mobile shows 1 painted label (got ${res.painted.length})`
         )
       } else {
@@ -290,6 +407,7 @@ async function checkHudAndLabels(browser, baseUrl, baseOrigin, opts) {
     }
 
     await page.screenshot({ path: join(outDir, `${opts.name}-stage.png`) })
+    if (!opts.mobile) await checkRepairedViews(page)
   } catch (error) {
     throw new Error(`${opts.name}-hud: ${error.message}`, { cause: error })
   } finally {
@@ -319,7 +437,10 @@ async function checkMobileFallback(browser, baseUrl, baseOrigin) {
 }
 
 async function checkKeyboardAndSlider(browser, baseUrl, baseOrigin) {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  const page = await browser.newPage({
+    viewport: { width: 1440, height: 900 },
+    deviceScaleFactor: DESKTOP_WEBGL_DPR,
+  })
   watchErrors(page, "keyboard-slider", baseOrigin)
   try {
     await page.goto(`${baseUrl}?xp-capture=1&xp-still=1`, {
@@ -498,7 +619,10 @@ async function checkStage(browser, baseUrl, baseOrigin) {
     )
     // Saved on every path, so a failed or skipped check still leaves a picture.
     await page.screenshot({ path: join(outDir, "stage-page.png") })
-    if (ready) await checkCanvas(page)
+    if (ready) {
+      await page.addStyleTag({ content: CANVAS_ONLY_CSS })
+      await checkCanvas(page)
+    }
   } catch (error) {
     throw new Error(`stage: ${error.message}`, { cause: error })
   } finally {
@@ -764,6 +888,44 @@ async function readFallbackTopology(page) {
         }
         return maxD
       })(),
+      ch4Leader: (() => {
+        const leader = svg.querySelector('line[data-role="utr5"]')
+        const coding = svg.querySelector('line[data-role="mrna"]')
+        const text = qAll("text")
+        const label = text.find((el) => el.textContent === "5′ UTR")
+        const cap = text.find((el) => el.textContent === "5′ cap")
+        const start = text.find((el) => el.textContent === "AUG")
+        return (
+          !!leader &&
+          !!coding &&
+          !!label &&
+          !!cap &&
+          !!start &&
+          label.getBoundingClientRect().width > 0 &&
+          cap.getBoundingClientRect().right < label.getBoundingClientRect().left &&
+          label.getBoundingClientRect().right < start.getBoundingClientRect().left &&
+          leader.getAttribute("x2") === coding.getAttribute("x1") &&
+          leader.getTotalLength() > 0 &&
+          getComputedStyle(leader).stroke !== getComputedStyle(coding).stroke
+        )
+      })(),
+      ch4Bases: qAll('[data-role="codon-base"]').map((el) => ({
+        base: el.dataset.base,
+        weight: parseFloat(el.dataset.weight),
+        fill: getComputedStyle(el).fill,
+      })),
+      ch4ChainClear: (() => {
+        const chain = svg.querySelector('[data-role="peptide-chain"]')?.getBoundingClientRect()
+        const large = svg
+          .querySelector('[data-role="ribosome-large"] ellipse')
+          ?.getBoundingClientRect()
+        return (
+          chain?.width > 0 &&
+          large?.width > 0 &&
+          chain.right < large.left &&
+          chain.left >= svg.getBoundingClientRect().left
+        )
+      })(),
       ch4Small: qAll('[data-role="ribosome-small"]').length,
       ch4SmallSeparated: qAll('[data-role="ribosome-small"][data-separated="true"]').length,
       ch4Large: qAll('[data-role="ribosome-large"]').length,
@@ -810,6 +972,25 @@ async function readFallbackTopology(page) {
         svg.querySelector('[data-role="peptide-chain"]')?.getAttribute("data-released") ?? null,
     }
   })
+}
+
+// At 48% UUC and GAA are paired. The stop triplet never takes a tRNA.
+function hasPairedBases(bases) {
+  const colors = {
+    A: "rgb(86, 180, 233)",
+    U: "rgb(213, 94, 0)",
+    C: "rgb(0, 158, 115)",
+    G: "rgb(204, 121, 167)",
+  }
+  return (
+    bases.length === 18 &&
+    bases.map((b) => b.base).join("") === "AUGGCUUUCGAACUGUAA" &&
+    bases.every(({ base, weight, fill }, i) =>
+      i >= 6 && i < 12
+        ? weight === 1 && fill === colors[base]
+        : weight === 0 && fill === bases[0].fill
+    )
+  )
 }
 
 function isCh4FreeValid(topo) {
@@ -1005,6 +1186,8 @@ async function checkFallbackParity(browser, baseUrl, baseOrigin) {
       )
       await scrubFallbackProgress(page, 0.48)
       const ch4Mid = await readFallbackTopology(page)
+      check(ch4Mid.ch4Leader, `${cfg.name}: distinct 5′ UTR joins AUG`)
+      check(hasPairedBases(ch4Mid.ch4Bases), `${cfg.name}: only UUC and GAA show paired bases`)
       const ch4MidMeasured = await measureFallbackSvg(page)
       strokeByPalette[cfg.palette] = ch4MidMeasured.state?.mrnaStroke ?? null
       check(
@@ -1021,15 +1204,31 @@ async function checkFallbackParity(browser, baseUrl, baseOrigin) {
       if (cfg.name === "desktop-still" || cfg.name === "mobile-normal-prev") {
         await page.screenshot({ path: join(outDir, `fallback-${cfg.name}-ch4.png`) })
       }
+      await scrubFallbackProgress(page, 0.82)
+      check(
+        (await readFallbackTopology(page)).ch4ChainClear,
+        `${cfg.name}: presented peptide clears 60S before splitting`
+      )
       await scrubFallbackProgress(page, 0.92)
       const ch4Done = await readFallbackTopology(page)
       check(
+        ch4Done.ch4Bases.length === 18 &&
+          ch4Done.ch4Bases.every((b) => b.weight === 0 && b.fill === ch4Mid.ch4Bases[0]?.fill),
+        `${cfg.name}: release clears all base cues`
+      )
+      check(
         ch4Done.ch4Residues.join(",") === "Met,Ala,Phe,Glu,Leu" &&
           ch4Done.ch4Bonds === 4 &&
+          ch4Done.ch4ChainClear &&
           ch4Done.ch4ChainReleased === "true" &&
           ch4Done.ch4SmallSeparated === 1 &&
           ch4Done.ch4LargeSeparated === 1,
         `fallback-parity-${cfg.name} Ch4 p=0.92: 5 released residues (Met-Ala-Phe-Glu-Leu) & separated subunits`
+      )
+      await scrubFallbackProgress(page, 0.48)
+      check(
+        hasPairedBases((await readFallbackTopology(page)).ch4Bases),
+        `${cfg.name}: backward seek restores base cues`
       )
       await scrubFallbackProgress(page, 0.02)
       const ch4Back = await readFallbackTopology(page)
@@ -1104,8 +1303,16 @@ async function checkFallbackNegativeControls(browser, baseUrl, baseOrigin) {
     )
     await page.evaluate(() => document.getElementById("xp-neg-ribosome")?.remove())
 
-    // Neg 3: Strip semantic fill/stroke from SVG shapes -> measureFallbackSvg contrast check MUST fail.
+    // A frozen marker can keep its weight while losing the visible change.
     await scrubFallbackProgress(page, 0.48)
+    const paired = (await readFallbackTopology(page)).ch4Bases
+    check(
+      hasPairedBases(paired) &&
+        !hasPairedBases(paired.map((b) => ({ ...b, fill: paired[0].fill }))),
+      "frozen base colours fail the pairing check"
+    )
+
+    // Neg 3: Strip semantic fill/stroke from SVG shapes -> measureFallbackSvg contrast check MUST fail.
     await page.evaluate(() => {
       const svg = document.querySelector("svg.xp-illustrated-svg")
       svg?.querySelectorAll("path, line, circle, ellipse, rect, text").forEach((el) => {
@@ -1145,7 +1352,7 @@ async function main() {
       name: "desktop-1440",
       width: 1440,
       height: 900,
-      dpr: 1,
+      dpr: DESKTOP_WEBGL_DPR,
       mobile: false,
       checkCodons: true,
     })

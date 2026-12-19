@@ -9,6 +9,7 @@ import {
   processingPhase,
   txPhase,
 } from "./message"
+import { BASE_HIGHLIGHT_COLORS, codingBaseHighlightWeights } from "./translationBaseCues"
 import { useProgress } from "./store"
 import { useLookSettings } from "./three/lookSettings"
 import { getPalette, swatchVars, type PaletteBundle } from "./three/visuals"
@@ -752,6 +753,7 @@ function ExportSchematic({ D, M, p }: PaletteProps) {
 
 function TranslationSchematic({ D, p }: PaletteProps) {
   const tl = tlPhase(p)
+  const weights = codingBaseHighlightWeights(p)
   const initArr = tlInitArrive(p)
   const scan = tlScan(p)
   const join = tlJoin(p)
@@ -791,12 +793,35 @@ function TranslationSchematic({ D, p }: PaletteProps) {
       : codonStart + (holderCodon >= 0 ? holderCodon : CODONS.length - 2) * codonStep
   const chainYShift = scan < 1 ? (1 - initArr) * 16 : 0
 
+  const travel = Math.max(release * 0.35, present)
+  function residuePoint(r: number) {
+    const dist = tl.residues - 1 - r
+    // Present the released chain in the open space left of the large subunit.
+    return {
+      x: lerp(chainOriginX + 18 - dist * 18, 96 + r * 28, travel),
+      y: lerp(104 - chainYShift - dist * 16, 74 + (r % 2 === 0 ? -9 : 9), travel),
+    }
+  }
+
   return (
     <g data-role="translation" data-phase={tl.id}>
       {/* Cytoplasmic mRNA and 6 explicit codon steps */}
       <line
+        data-role="utr5"
+        x1={56}
+        y1={mY}
+        x2={codonStart - 10}
+        y2={mY}
+        stroke="#7C8594"
+        strokeWidth="4.2"
+        strokeLinecap="round"
+      />
+      <SvgLabel x={86} y={mY + 15}>
+        5′ UTR
+      </SvgLabel>
+      <line
         data-role="mrna"
-        x1="56"
+        x1={codonStart - 10}
         y1={mY}
         x2="432"
         y2={mY}
@@ -805,41 +830,9 @@ function TranslationSchematic({ D, p }: PaletteProps) {
         strokeLinecap="round"
       />
       <CapGlyph cx={48} cy={mY} fill={D.peptide} r={6} />
-      <SvgLabel x={48} y={mY + 19} fill="var(--foreground)" size={9.5}>
+      <SvgLabel x={48} y={mY + 15} size={9.5}>
         5′ cap
       </SvgLabel>
-
-      {CODONS.map((c, idx) => {
-        const cx = codonStart + idx * codonStep
-        const isP = tl.pSite === idx
-        const isA = tl.aSite === idx
-        return (
-          <g key={c.codon} data-role="codon-slot" data-codon={c.codon} data-x={cx}>
-            <line
-              x1={cx}
-              y1={mY - 9}
-              x2={cx}
-              y2={mY}
-              stroke={isP || isA ? D.peptide : D.rna}
-              strokeWidth={isP || isA ? 3.5 : 2.5}
-            />
-            <SvgLabel
-              x={cx}
-              y={mY + 14}
-              fill={
-                c.codon === STOP_CODON
-                  ? D.factor
-                  : isP || isA
-                    ? D.peptide
-                    : "var(--muted-foreground)"
-              }
-              size={8.8}
-            >
-              {c.codon}
-            </SvgLabel>
-          </g>
-        )
-      })}
 
       {/* Bound machinery stays strictly unmounted at p=0.02 ("free") */}
       {!isFreeStart && initArr > 0.01 && (
@@ -957,20 +950,8 @@ function TranslationSchematic({ D, p }: PaletteProps) {
       {!isFreeStart && tl.residues > 0 && (
         <g data-role="peptide-chain" data-released={released ? "true" : "false"}>
           {PEPTIDE_NAMES.slice(0, tl.residues).map((name, r) => {
-            const dist = tl.residues - 1 - r
-            const prevDist = dist + 1
-            const boundX = chainOriginX + 18 - dist * 18
-            const boundY = 104 - chainYShift - dist * 16
-            const relX = 338 + r * 28
-            const relY = 74 + (r % 2 === 0 ? -9 : 9)
-            const rx = lerp(boundX, relX, Math.max(release * 0.35, present))
-            const ry = lerp(boundY, relY, Math.max(release * 0.35, present))
-            const prevBoundX = chainOriginX + 18 - prevDist * 18
-            const prevBoundY = 104 - chainYShift - prevDist * 16
-            const prevRelX = 338 + (r - 1) * 28
-            const prevRelY = 74 + ((r - 1) % 2 === 0 ? -9 : 9)
-            const px = lerp(prevBoundX, prevRelX, Math.max(release * 0.35, present))
-            const py = lerp(prevBoundY, prevRelY, Math.max(release * 0.35, present))
+            const { x: rx, y: ry } = residuePoint(r)
+            const { x: px, y: py } = residuePoint(r - 1)
             return (
               <g key={name}>
                 {r > 0 && (
@@ -1002,6 +983,53 @@ function TranslationSchematic({ D, p }: PaletteProps) {
           })}
         </g>
       )}
+      {/* Paint the contact points over the tRNA stems, including the middle base. */}
+      {CODONS.map((c, idx) => {
+        const cx = codonStart + idx * codonStep
+        const isP = tl.pSite === idx
+        const isA = tl.aSite === idx
+        return (
+          <g key={c.codon} data-role="codon-slot" data-codon={c.codon} data-x={cx}>
+            {[...c.codon].map((base, b) => {
+              const w = weights[idx * 3 + b]
+              const color = BASE_HIGHLIGHT_COLORS[base as keyof typeof BASE_HIGHLIGHT_COLORS]
+              return (
+                <circle
+                  key={b}
+                  data-role="codon-base"
+                  data-base={base}
+                  data-weight={w.toFixed(3)}
+                  cx={cx + (b - 1) * 10}
+                  cy={mY - 5}
+                  r={3.2 + w}
+                  fill={
+                    w === 0
+                      ? D.rna
+                      : w === 1
+                        ? color
+                        : `color-mix(in srgb, ${color} ${w * 100}%, ${D.rna})`
+                  }
+                  stroke="var(--background)"
+                  strokeWidth={w}
+                />
+              )
+            })}
+            <SvgLabel
+              x={cx}
+              y={mY + 15}
+              fill={
+                c.codon === STOP_CODON
+                  ? D.factor
+                  : isP || isA
+                    ? D.peptide
+                    : "var(--muted-foreground)"
+              }
+            >
+              {c.codon}
+            </SvgLabel>
+          </g>
+        )
+      })}
     </g>
   )
 }

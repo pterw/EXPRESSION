@@ -455,7 +455,7 @@ export const CHAPTERS: Chapter[] = [
       },
     ],
     extraLabels: [
-      { id: "tl.peptide", text: "Polypeptide chain", priority: 1.5 },
+      { id: "tl.peptide", text: "Polypeptide chain", priority: 0.5 },
       { id: "tl.factor", text: "Release factor", priority: 1.6 },
       { id: "tl.cap", text: "5′ cap", priority: 1.7 },
     ],

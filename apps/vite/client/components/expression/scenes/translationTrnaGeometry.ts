@@ -1,27 +1,44 @@
 import * as THREE from "three"
-import { capsulePrim, curvePrims, meshImplicit, spherePrim, type Prim } from "../three/implicit"
+import {
+  capsulePrim,
+  curvePrims,
+  meshImplicit,
+  smax,
+  spherePrim,
+  type Prim,
+} from "../three/implicit"
 import { geoStats, isDev, logAudit } from "../three/geometryAudit"
-import { smoothstep } from "../three/helpers"
+import { roleMat, blobGeometry, noise3, smoothstep } from "../three/helpers"
 import { getPalette } from "../three/visuals"
 import {
-  CODONS,
   TL,
   tlArrive,
   tlInitArrive,
   tlMove,
-  tlPhase as _tlPhase,
+  tlPhase,
+  tlJoin,
+  tlSplit,
+  smooth,
+  clamp01,
   tlPresent,
   tlRelease,
   tlTerminalExit,
   tlTransfer,
 } from "../timeline"
 
+import { NT } from "../translationBaseCues"
+export {
+  NT,
+  NCODING,
+  BASE_HIGHLIGHT_COLORS,
+  codingBaseHighlightWeights,
+} from "../translationBaseCues"
+
 /** Position of the amino-acid attachment in tRNA local coordinates. Copy before transforming. */
 export const ACC = new THREE.Vector3(0.3, 1.52, -0.2)
 
 /** Codon spacing across E / P / A sites (A = +CW, P = 0, E = -CW). */
 export const CW = 0.66
-export const NT = CODONS.filter((c) => c.aa !== "Stop").length
 export const PEPTIDE_BEAD_RADIUS = 0.12
 export const PEPTIDE_BOND_RADIUS = 0.038
 export const RES_SP = 0.32
@@ -36,6 +53,134 @@ export const TUNNEL = [
   new THREE.Vector3(0.05, 2.95, -0.6),
 ] as const
 export const EXT = new THREE.Vector3(-0.3, 0.95, -0.1).normalize()
+
+export const U5 = 6
+export const NT_SP = 0.2
+export const CAP_GAP = 0.155
+export const UTR_BEAD_R = 0.072
+export const UTR_SP = 0.145
+
+/** q=0 is the A of AUG. Only the upstream untranslated beads are compressed. */
+export function ntX(q: number) {
+  if (q < 0) return -NT_SP - 0.18 + (q + 1) * UTR_SP
+  const c = Math.floor(q / 3)
+  return c * CW + (q - 3 * c - 1) * NT_SP
+}
+export const LOAD_Q = -U5 + 1
+export const SCAN_CODONS = (ntX(1) - ntX(LOAD_Q)) / CW
+export const CAP_AT_LOAD = ntX(-U5) - ntX(LOAD_Q) + ntX(1) - CAP_GAP
+export const TL_RIBOSOME_ANCHOR = [1.55, 1.75, -0.25] as const
+export const TL_RIBOSOME_FOCUS_CENTER = [0.15, 0.8, -0.1] as const
+export const ERF1_PIVOT = [CW, 0, 0.18] as const
+export function codingMaterials(rna: string) {
+  const finish = { roughness: 0.44, emissiveIntensity: 0.06 }
+  return {
+    coding: roleMat("nucleic", "#ffffff", { ...finish, emissive: rna, sheen: 0 }),
+    codingLink: roleMat("nucleic", rna, finish),
+  }
+}
+
+const LARGE_AWAY = new THREE.Vector3(0.3, 2, -1)
+const LARGE_SPLIT = new THREE.Vector3(0.45, 1.5, -1.5)
+export function largeOffset(p: number, out: THREE.Vector3) {
+  return out
+    .copy(LARGE_AWAY)
+    .multiplyScalar(1 - tlJoin(p))
+    .addScaledVector(LARGE_SPLIT, tlSplit(p))
+}
+
+/** Smooth surface bump towards unit direction d (for lobes fused into a subunit surface). */
+const lobe = (n: THREE.Vector3, d: THREE.Vector3, amp: number, w: number) =>
+  amp * Math.exp(-(1 - n.dot(d)) / w)
+const LOBE_CP = new THREE.Vector3(0.28, 0.88, -0.41).normalize()
+const LOBE_L = new THREE.Vector3(-0.97, 0.22, -0.1).normalize()
+const LOBE_P = new THREE.Vector3(0.99, 0.16, 0.04).normalize()
+const LOBE_HEAD = new THREE.Vector3(-0.97, -0.03, 0.23).normalize()
+const LOBE_PLAT = new THREE.Vector3(0.89, -0.23, -0.39).normalize()
+
+export function smallGeometry() {
+  return blobGeometry({
+    detail: 12,
+    scale: [1.45, 0.55, 1.15],
+    amp: 0.13,
+    freq: 2.1,
+    seed: 22,
+    cavity: 1.8,
+    // Head and platform are part of the same small-subunit surface.
+    shape: (n) =>
+      (1 -
+        0.12 * smooth(clamp01((n.y - 0.5) / 0.3)) * smooth(clamp01((0.35 - Math.abs(n.z)) / 0.2))) *
+      (1 + lobe(n, LOBE_HEAD, 0.16, 0.11) + lobe(n, LOBE_PLAT, 0.12, 0.09)),
+  })
+}
+
+const dir = new THREE.Vector3()
+function largeShape(n: THREE.Vector3) {
+  const dTun = n.dot(TUNNEL_DIR)
+  const collar = 0.06 * Math.exp(-Math.pow((dTun - 0.84) / 0.045, 2))
+  const crater = 1 - 0.42 * smoothstep(0.84, 0.994, dTun) + collar
+  return (
+    crater *
+    (1 + lobe(n, LOBE_CP, 0.3, 0.105) + lobe(n, LOBE_L, 0.24, 0.075) + lobe(n, LOBE_P, 0.18, 0.075))
+  )
+}
+
+const throat = capsulePrim(new THREE.Vector3(0.41, 1.38, -0.26), TUNNEL[1], 0.33, 0.29)
+/** In assembled coordinates, cut a continuous passage from the transfer pocket
+ * to the dorsal crater. A radial dent alone still seals the tunnel floor. */
+export function largeField(x: number, y: number, z: number) {
+  const length = dir.set((x - 0.25) / 1.75, (y - 1.35) / 1.05, (z + 0.4) / 1.45).length()
+  dir.divideScalar(length || 1)
+  const skin =
+    length - largeShape(dir) * (1 + 0.12 * noise3(dir.x * 1.9, dir.y * 1.9, dir.z * 1.9, 21))
+  // A flared underside leaves room for the displaced CCA ends during exit.
+  const side = Math.abs(x - 0.12)
+  const front = z + 0.355 - 0.1 * side * side - 0.5 * smoothstep(1.04, 1.65, side)
+  // A shallow notch in the near rim keeps the dark mouth visible at eye level.
+  const lip =
+    0.27 *
+    smoothstep(-0.5, 0.06, z) *
+    Math.exp(-((x - 0.46) ** 2) / 0.18) *
+    smoothstep(1.72, 2.17, y)
+  const cleft = (front - 1.92 * smax(y - 1.55, 0, 0.22)) * 0.45
+  return smax(smax(skin + lip, cleft, 0.16), -throat.f(x, y, z), 0.09)
+}
+
+export function largeGeometry() {
+  const floor = new THREE.Color("#2B243D")
+  const shell: Prim = { min: [-2.3, -0.1, -2.25], max: [2.75, 3.1, 1.45], f: largeField }
+  return meshImplicit([shell], {
+    voxel: 0.061,
+    color: (v, out) => {
+      const r = Math.hypot(v.x - 0.3, v.z + 0.5)
+      const wall = 1 - smoothstep(0.35, 0.78, r)
+      const recess = smoothstep(1.45, 1.75, v.y) * wall
+      out.setScalar(0.87 + 0.13 * smoothstep(-0.4, 0.4, v.z)).lerp(floor, recess)
+    },
+  }).translate(-0.25, -1.35, 0.4)
+}
+
+/** Model in assembled A-site coordinates. The arrival group scales about ERF1_PIVOT. */
+export function erf1Geometry() {
+  const tip = new THREE.Vector3(CW, 0.195, 0.16)
+  const read = new THREE.Vector3(CW - 0.035, 0.39, 0.2)
+  const hinge = new THREE.Vector3(CW + 0.025, 0.83, 0.22)
+  const shoulder = new THREE.Vector3(CW + 0.3, 0.86, 0.28)
+  const arm = new THREE.Vector3(0.57, 1.26, 0.016)
+  const ggq = new THREE.Vector3(0.4, 1.46, -0.155)
+  return meshImplicit(
+    [
+      capsulePrim(tip, read, 0.042, 0.14),
+      capsulePrim(read, hinge, 0.16, 0.092),
+      spherePrim(new THREE.Vector3(0.72, 0.51, 0.15), 0.122),
+      capsulePrim(hinge, shoulder, 0.12, 0.145),
+      capsulePrim(shoulder, new THREE.Vector3(0.89, 1.045, 0.24), 0.125, 0.09),
+      capsulePrim(hinge, arm, 0.113, 0.088),
+      capsulePrim(arm, ggq, 0.09, 0.061),
+    ],
+    { voxel: 0.024, k: 0.056 }
+  )
+}
 
 const ARRIVE_OFF = new THREE.Vector3(1.5, 2.3, 2.4)
 const EXIT_OFF = new THREE.Vector3(-1.4, 1.5, 1.9)
@@ -146,7 +291,7 @@ export interface PeptideFrameState {
   tau: number
   rel: number
   present: number
-  anchorH: number
+  labelPosition: THREE.Vector3
   residues: PeptideResidueState[]
   bonds: PeptideBondState[]
   _acc: THREE.Vector3[]
@@ -163,7 +308,7 @@ export function createPeptideFrameState(): PeptideFrameState {
     tau: 1,
     rel: 0,
     present: 0,
-    anchorH: 0,
+    labelPosition: new THREE.Vector3(),
     residues: Array.from({ length: NT }, () => ({
       position: new THREE.Vector3(),
       radius: PEPTIDE_BEAD_RADIUS,
@@ -192,8 +337,7 @@ export function computePeptideFrame(
   rig?: { acc: THREE.Vector3[]; accDock: THREE.Vector3[]; sc: number[] },
   out: PeptideFrameState = createPeptideFrameState()
 ): PeptideFrameState {
-  // Lazy import-free call via top-level tlPhase import below.
-  const phase = _tlPhase(p)
+  const phase = tlPhase(p)
   let acc: THREE.Vector3[]
   let accDock: THREE.Vector3[]
   let sc: number[]
@@ -287,7 +431,9 @@ export function computePeptideFrame(
   out.tau = tau
   out.rel = rel
   out.present = pres
-  out.anchorH = h
+  // Track the tip during transfer, then the middle of the displayed chain.
+  out.labelPosition.copy(out.residues[pres > 0.5 ? 2 : 0].position)
+  out.labelPosition.y += 0.27
   return out
 }
 
@@ -333,7 +479,7 @@ function helixArm(a: THREE.Vector3, b: THREE.Vector3, r0: number, r1: number, ph
     f: (x, y, z) => {
       const h = ridge(x, y, z)
       const tc = Math.min(L, Math.max(0, h.s))
-      const rr = (r0 + ((r1 - r0) * tc) / L) * (0.82 + 0.18 * h.ridge)
+      const rr = (r0 + ((r1 - r0) * tc) / L) * (0.75 + 0.25 * h.ridge)
       return Math.sqrt(h.rho * h.rho + (h.s - tc) ** 2) - rr
     },
   }
@@ -346,31 +492,30 @@ function helixArm(a: THREE.Vector3, b: THREE.Vector3, r0: number, r1: number, ph
 
 /**
  * tRNA as a sculpted folded-RNA surface (after the L-shaped tertiary fold, e.g. PDB 4TNA).
- * Built to the existing rig: anticodon bases over the codon at x = −0.2, 0, 0.2; CCA end at ACC.
+ * Built to the existing rig: anticodon bases directly over the codon bead centres (x = −0.2, 0, 0.2,
+ * z = 0, the bead axis), CCA end at ACC.
  */
 export function trnaGeometry() {
   const P = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
-  const antiArm = helixArm(P(0, 0.34, 0.09), P(-0.08, 0.75, 0.33), 0.1, 0.105, 0)
-  const accArm = helixArm(P(-0.04, 0.96, 0.34), P(0.22, 1.33, -0.04), 0.105, 0.095, 1.1)
-  const dArm = helixArm(P(-0.1, 0.6, 0.3), P(-0.28, 0.72, 0.45), 0.072, 0.07, 2.0)
-  const accEnd = ACC.clone().addScaledVector(
-    ACC.clone()
-      .sub(P(0.22, 1.33, -0.04))
-      .normalize(),
-    -0.08
-  )
+  const elbow = P(-0.18, 1.22, 0.43)
+  const wrist = P(0.2, 1.46, -0.08)
+  // Two stacked double helices about four times as long as they are wide (anticodon + D stems, and
+  // acceptor + T stems), meeting at a bulky corner where the D and T loops pack together.
+  const antiArm = helixArm(P(0, 0.33, 0), elbow, 0.1, 0.112, 0)
+  const accArm = helixArm(elbow, wrist, 0.112, 0.104, 1.1)
+  const dArm = helixArm(P(-0.1, 0.92, 0.3), P(-0.3, 1.04, 0.38), 0.07, 0.062, 2)
+  const accEnd = ACC.clone().lerp(wrist, 0.33)
   const prims: Prim[] = [
     antiArm.prim,
     accArm.prim,
     dArm.prim,
-    capsulePrim(P(-0.19, 0.24, 0.08), P(0.19, 0.24, 0.08), 0.072),
-    ...[-0.2, 0, 0.2].map((x) => capsulePrim(P(x, 0.22, 0.09), P(x, 0.145, 0.1), 0.038, 0.034)),
-    spherePrim(P(-0.33, 0.76, 0.5), 0.088),
-    spherePrim(P(-0.12, 0.9, 0.42), 0.135),
-    spherePrim(P(-0.02, 0.97, 0.31), 0.118),
+    // Anticodon loop: a rounded bulb whose three bases splay out to the codon.
+    capsulePrim(P(-0.1, 0.29, 0), P(0.1, 0.29, 0), 0.085),
+    ...[-0.2, 0, 0.2].map((x) => capsulePrim(P(x * 0.55, 0.25, 0), P(x, 0.145, 0), 0.044, 0.036)),
+    spherePrim(elbow, 0.118),
     ...curvePrims(
-      new THREE.CatmullRomCurve3([P(0.22, 1.33, -0.04), P(0.27, 1.41, -0.11), accEnd]),
-      (t) => 0.04 - 0.01 * t,
+      new THREE.CatmullRomCurve3([wrist, P(0.24, 1.49, -0.12), accEnd]),
+      (t) => 0.05 - 0.016 * t,
       0.025
     ),
   ]
@@ -390,7 +535,7 @@ export function trnaGeometry() {
           best = a
         }
       }
-      const shade = bd < 0.14 ? 0.8 + 0.2 * best.ridge(p) : 0.94
+      const shade = bd < 0.14 ? 0.64 + 0.36 * best.ridge(p) : 0.94
       out
         .copy(TRNA_BODY)
         .lerp(TRNA_ANTICODON, 1 - smoothstep(0.24, 0.38, p.y))

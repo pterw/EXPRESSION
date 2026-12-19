@@ -35,7 +35,7 @@ import {
   TSEG,
 } from "./cellBuild"
 import { NUC_SHELL } from "./cellEr"
-import { cellShadowProps, createCellMaterials, WHOLE_OPACITY } from "./cellMaterials"
+import { applyCellViewFade, cellShadowProps, createCellMaterials } from "./cellMaterials"
 
 const IDX = 0
 const bell = (p: number, a: number, b: number) => Math.sin(Math.PI * seg(p, a, b))
@@ -114,7 +114,6 @@ export function CellScene() {
         finish: FINISH_M,
         mitoCount: MITO.length,
         mitoClip,
-        golgiClip: g.golgiClip,
         lysosomeCount: g.lysosomes.length,
         peroxisomeCount: g.peroxisomes.length,
         uViewMix,
@@ -138,7 +137,8 @@ export function CellScene() {
   const mitoRefs = useRef<(THREE.Group | null)[]>([])
   const vesicleRefs = useRef<(THREE.Object3D | null)[]>([])
   const serAnchorRef = useRef<THREE.Object3D>(null)
-  const lysoRefs = useRef<(THREE.Mesh | null)[]>([])
+  const budRef = useRef<THREE.Group>(null)
+  const lysoRefs = useRef<(THREE.Group | null)[]>([])
   const peroxiRefs = useRef<(THREE.Group | null)[]>([])
   const centRef = useRef<THREE.Group>(null)
   const cytoGroupRef = useRef<THREE.Group>(null)
@@ -274,6 +274,8 @@ export function CellScene() {
         "cell.lysosome",
         (k) => {
           const i = Number(k ?? 0)
+          if (k === "bud")
+            return cached("lyso:bud", () => objectTarget(() => budRef.current, 0.22, 0.18))
           if (!(i >= 0 && i < g.lysosomes.length)) return undefined
           return cached(`lyso:${i}`, () => objectTarget(() => lysoRefs.current[i], 0.22, 0.18))
         },
@@ -346,17 +348,11 @@ export function CellScene() {
       uViewMix.value = t
       if (cutRef.current) cutRef.current.visible = t < 0.999
       if (wholeRef.current) wholeRef.current.visible = t > 0.001
-      m.memInner.opacity = 1 - smoothstep(0.0, 0.52, t)
-      m.memRim.opacity = 1 - smoothstep(0.04, 0.62, t)
-      m.memOuter.opacity = 1 - smoothstep(0.0, 0.85, t)
-      // Fixed back-to-front renderOrder (memInner=1, memOuter/Rim=2, interior translucent vesicles/peroxisomes=4,
-      // memWhole=5 at scale 1.003) ensures vesicles and peroxisomes NEVER lose their translucent outer shells
-      // during Cutaway ↔ Translucent transitions and eliminates z-fighting with zero sorting pops.
+      applyCellViewFade(m, t)
       cutRef.current?.children.forEach((o) => {
         o.userData.aoMaskWeight = 1 - t * t
       })
       if (wholeRef.current) wholeRef.current.userData.aoMaskWeight = 1 - (1 - t) * (1 - t)
-      m.memWhole.opacity = WHOLE_OPACITY
     }
     // Cytoskeleton progressive emergence from centrosome (PCM bloom → microtubule polymerization →
     // cortical actin weaving), reversing smoothly back into the centrosome on toggle-off.
@@ -472,6 +468,7 @@ export function CellScene() {
     lift([m.er], 0.4 * on("cell.er"))
     lift([m.ser], 0.4 * on("cell.ser"))
     lift([m.centriole], 0.5 * on("cell.centrosome"))
+    lift([m.lysoBud], 0.45 * on("cell.lysosome", "bud"))
     m.lyso.forEach((mm, i) => lift([mm], 0.45 * on("cell.lysosome", String(i))))
     m.peroxi.forEach((mm, i) => lift([mm], 0.45 * on("cell.peroxisome", String(i))))
     lift([m.golgi], 0.4 * on("cell.golgi"))
@@ -479,7 +476,7 @@ export function CellScene() {
     MITO.forEach((_, i) => {
       const hi = on("cell.mitochondria", String(i))
       lift([m.mitoOuter[i]], 0.4 * hi)
-      lift([m.mitoInner[i]], 0.12 + 0.4 * hi)
+      lift([m.mitoInner[i]], 0.4 * hi)
     })
 
     // One selection halo for instanced / small repeated structures (no shared-material bleed).
@@ -518,6 +515,18 @@ export function CellScene() {
 
   const h = (id: string, inst?: string | null | ((e: PickEvent) => string | null)) =>
     visible ? hotspotHandlers(id, inst) : {}
+  const bud = g.golgiBudLysosome
+  const lysosome = (shell: THREE.Material) => (
+    <>
+      <mesh
+        geometry={g.lysoGeo}
+        material={m.lysoCore}
+        scale={0.53}
+        {...cellShadowProps("lysoCore")}
+      />
+      <mesh geometry={g.lysoGeo} material={shell} renderOrder={4} {...cellShadowProps("lyso")} />
+    </>
+  )
   const riboKey = (e: PickEvent) => {
     const i = e.instanceId
     if (i === undefined) return null
@@ -675,18 +684,17 @@ export function CellScene() {
 
       {/* Lysosomes: small digestive vesicles */}
       {g.lysosomes.map((l, i) => (
-        <mesh
+        <group
           key={i}
           ref={(el) => {
             lysoRefs.current[i] = el
           }}
-          geometry={g.lysoGeo}
-          material={m.lyso[i]}
           position={l.p}
           scale={l.s}
-          {...cellShadowProps("lyso")}
           {...h("cell.lysosome", String(i))}
-        />
+        >
+          {lysosome(m.lyso[i])}
+        </group>
       ))}
 
       {/* Peroxisomes: oxidative sacs with a translucent olive membrane revealing a crystalline core */}
@@ -762,6 +770,9 @@ export function CellScene() {
       {/* Golgi apparatus: curved cis → trans stack, fenestrated trans network and budding vesicles; shown complete (no end slice) */}
       <group ref={golgiRef} position={G} rotation={G_ROT} scale={GOLGI_SCALE} {...h("cell.golgi")}>
         <mesh geometry={g.golgi} material={m.golgi} {...cellShadowProps("golgi")} />
+        <group ref={budRef} position={bud.pos} scale={bud.r} {...h("cell.lysosome", "bud")}>
+          {lysosome(m.lysoBud)}
+        </group>
       </group>
       {g.vesicles.map((v, i) => (
         <group
@@ -810,6 +821,11 @@ export function CellScene() {
             geometry={g.mito[i].outerIn}
             material={m.mitoOuterIn}
             {...cellShadowProps("mitoOuterIn")}
+          />
+          <mesh
+            geometry={g.mito[i].matrix}
+            material={m.mitoMatrix[i]}
+            {...cellShadowProps("mitoMatrix")}
           />
           <mesh geometry={g.mito[i].rim} material={m.mitoRim} {...cellShadowProps("mitoRim")} />
           <mesh

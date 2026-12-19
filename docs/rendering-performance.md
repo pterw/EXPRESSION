@@ -372,3 +372,43 @@ Side-by-side inspection confirmed shadows inside the cell cutaway, sculpted Pol 
 ### Live interaction sequence & retained limitations
 
 Running `Start journey` → canvas drag orbit (`Follow` disengaged, `aria-pressed="false"`) → select `Nucleus` → `Focus structure` (`camera: [-4.157, 1.458, 12.851]`) → `#xp-progress` scrub (`350`) → `ArrowRight` (`351`) → `Escape` (selection cleared) → `]` (Ch2) → `[` (Ch1) → `/lesson/missing/chapter/` entry + reload (`HTTP 200`, `Page not found` visible) completed with **0 console errors** and **0 page errors**. React Three Fiber `9.8.2` continues to emit the upstream `THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.` console warning once per WebGL mount, and narrow mobile emulation remains workstation-based rather than physical handset hardware.
+
+## Overhaul benchmark · 2026-12-18
+
+All seven poses met the 58 fps and 16.8 ms p95 targets on the RTX 3070.
+Cell Cutaway stayed below 75 calls and 650,000 triangles at both widths.
+The earlier December 17 table records the comparison cohort for the version
+on main at `f361d7c`.
+
+| Scene                | Progress |  FPS | p95 ms | Calls | Triangles | Geometries / textures / programs |
+| -------------------- | -------: | ---: | -----: | ----: | --------: | -------------------------------: |
+| Cell Cutaway         |     0.50 | 60.0 |   16.7 |    66 |   470,473 |                      40 / 9 / 25 |
+| Transcription Reveal |     0.58 | 60.0 |   16.7 |    24 |   137,040 |                       9 / 5 / 11 |
+| RNA processing       |     0.35 | 60.0 |   16.7 |    24 |    50,776 |                       6 / 5 / 11 |
+| Nuclear export       |     0.52 | 60.0 |   16.7 |    21 |   108,004 |                      15 / 3 / 11 |
+| Translation Overview |     0.48 | 60.0 |   16.7 |    34 |   119,240 |                       7 / 5 / 15 |
+| Translation Reveal   |     0.48 | 60.0 |   16.7 |    36 |   140,900 |                       8 / 5 / 18 |
+| Mobile Cell Cutaway  |     0.50 | 60.0 |   16.7 |    66 |   470,473 |                      40 / 9 / 25 |
+
+With key-light shadows off in Cell and Nuclear export, the desktop samples
+used 5 and 16 fewer calls respectively than the earlier default cohorts.
+These totals include the geometry changes. Translation Reveal submitted
+22,680 more triangles for the revised anatomy at the same 36 calls.
+The comparison uses the playheads listed here. Differences across poses
+cannot isolate the cost of a single effect.
+
+To reproduce, serve the production build with Vite preview. Use a fresh
+foreground page for each row in headless Chromium 159.0.8154.6 on Windows,
+with ANGLE Direct3D 11 on the NVIDIA GeForce RTX 3070. Desktop used
+1440 × 900 at DPR 1 (1046 × 640 buffer). Mobile used an emulated
+390 × 844 at device scale 3, capped to DPR 1.5 (534 × 781 buffer).
+Open `/?xp-capture=1&xp-ao=off&xp-labels=1&xp-cyto=0` with `xp-ch`,
+`xp-p` and `xp-view` set to the row (`b` for Reveal, `a` otherwise).
+
+Leave playback paused with ambient motion enabled. After canvas readiness
+and a three-second warmup, sample foreground animation callbacks for three
+seconds (180–181 intervals), using the percentile calculation above.
+Read `window.__xpCapture.getMetrics()` and confirm live 3D, inactive AO,
+the requested pose and shadow flags. Each row is a single sample.
+Callback intervals do not measure GPU execution time or physical phone
+performance. The SwiftShader smoke run checks rendering separately.

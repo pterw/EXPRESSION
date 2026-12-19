@@ -21,10 +21,10 @@ export const NUC_SHELL: ShellOptions = {
  */
 export const ER_LAYERS = [
   // The back folds wrap further round the nucleus; the outer pair stops sooner than the inner pair.
-  { R: 1.56, H: 0.92, a0: 1.75, a1: 5.15 },
-  { R: 1.76, H: 0.86, a0: 5.15, a1: 1.85 },
-  { R: 1.96, H: 0.8, a0: 1.85, a1: 4.8 },
-  { R: 2.16, H: 0.72, a0: 4.8, a1: 1.95 },
+  { R: 1.56, H: 0.96, a0: 1.75, a1: 5.15 },
+  { R: 1.78, H: 0.84, a0: 5.15, a1: 1.85 },
+  { R: 2.02, H: 0.72, a0: 1.85, a1: 4.8 },
+  { R: 2.26, H: 0.58, a0: 4.8, a1: 1.95 },
 ]
 export const ER_T = 0.028
 export const ER_ATTACH = 0.9
@@ -150,9 +150,14 @@ function erCore(u: number, v: number, out: THREE.Vector3) {
   const a = e.a
   // Gentle height taper at the root; arched margin tuck below handles the curved sphere intersection.
   const rootNeck = e.s < ER_ATTACH ? 0.88 + 0.12 * smoothstep(0, ER_ATTACH, e.s) : 1
-  // Height varies gently with angle (same for every layer, so the stack stays parallel).
+  // Phase the scallops by distance along the sheet. Each connecting turn
+  // carries the sheet up or down a short helical ramp to its next terrace.
+  const terrace = (e.R - ER_LAYERS[0].R) / (ER_LAYERS[3].R - ER_LAYERS[0].R)
+  const crest = 0.12 * Math.sin(5 * a + 7 * terrace) + 0.055 * Math.cos(9 * a - 4 * terrace)
   const y =
-    (v - 0.5) * e.H * rootNeck * (1 + 0.08 * Math.sin(a * 1.6 + 0.7)) + 0.06 * Math.sin(a * 2.2)
+    (v - 0.5) * e.H * rootNeck * (1 + crest) +
+    0.06 * Math.sin(a * 2.2 + terrace * 3) +
+    0.105 * Math.sin(terrace * Math.PI * 3.5)
   let R = e.R
   let wav = 1
   if (e.s < ER_ATTACH + 0.22) {
@@ -165,7 +170,10 @@ function erCore(u: number, v: number, out: THREE.Vector3) {
     R = THREE.MathUtils.lerp(rn, R, s)
     wav = s
   }
-  const rad = R + 0.03 * Math.sin(a * 4 + v * 2) * wav
+  const rad =
+    R +
+    (0.036 * Math.sin(a * 4 + v * 2 + terrace * 3) + 0.026 * Math.cos(a * 7 - terrace * 4 + v)) *
+      wav
   return out.set(rad * Math.cos(a), y, rad * Math.sin(a))
 }
 
@@ -210,8 +218,7 @@ export function erMid(u: number, v: number, out: THREE.Vector3) {
 /** Ribosome-free stretch at the free margin, where the sheet gives way to the smooth ER. */
 export const ER_TAPER = 0.16
 /**
- * Flat body, rounded (slightly dilated) margins — the cross-section of an ER cisterna. Band widths and
- * margins are the same everywhere; the free margin is sheathed by the smooth ER's rim tube (buildCell).
+ * Flat body, rounded (slightly dilated) margins — the cross-section of an ER cisterna. The lumen narrows toward the free end; the free margin is sheathed by the smooth ER's rim tube (buildCell).
  * The attached end has no rounded lip: it is buried, thinned, between the two nuclear leaflets (the ER
  * lumen is continuous with the perinuclear space), following the envelope's real bumps so it never
  * shows through. Where it emerges, the INNER face is carried down onto the outer membrane by a
@@ -231,7 +238,10 @@ function erBaseProfile(u: number, v: number) {
   const dv = (Math.min(v, 1 - v) * e.H) / w
   const q = Math.min(1, Math.hypot(Math.max(0, 1 - du), Math.max(0, 1 - dv)))
   const edge = Math.sqrt(Math.max(0, 1 - q * q))
-  let prof = edge * (1 + 0.3 * (1 - smoothstep(1, 3.5, Math.min(du, dv))))
+  let prof =
+    (1.14 - 0.31 * u + 0.085 * Math.sin(3 * e.a + v * 4)) *
+    edge *
+    (1 + 0.3 * (1 - smoothstep(1, 3.5, Math.min(du, dv))))
   if (s < ER_ATTACH + 0.25) {
     // Match erCore's marginLag so buried top/bottom margins stay thin until they emerge past the outer membrane.
     const sEff = Math.max(0, s - erMarginLag(v))

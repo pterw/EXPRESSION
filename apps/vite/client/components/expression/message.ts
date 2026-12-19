@@ -346,7 +346,7 @@ export function guidedShot(
       cellFollow(cellTravel(p), _follow)
       const follow: Shot = {
         target: [_follow[0], _follow[1], _follow[2]],
-        k: lerp(0.95, 0.34, ease(seg(p, 0.1, 0.74))),
+        k: lerp(0.95, 0.272, ease(seg(p, 0.1, 0.63))),
       }
       return mix(base, follow, ease(seg(p, 0.02, 0.2)))
     }

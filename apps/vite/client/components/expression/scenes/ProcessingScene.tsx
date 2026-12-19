@@ -34,6 +34,10 @@ import { applyFresnelRim, applySoftScatter, SCATTER, updateFresnelRim } from "..
 import { isCaptureStill } from "../three/capture"
 import { publishInstanceMatrices } from "../three/instanceMatrices"
 import {
+  buildU2,
+  SPLICE_BODY,
+  socketRadius,
+  spliceosomeBodySdf,
   createProcessingFrameState,
   E1,
   E2,
@@ -96,40 +100,16 @@ function catalyticGlowMaterial() {
  * sized to seat U2 snRNP cleanly without interpenetration or floating gap.
  */
 function buildSpliceosomeBody() {
-  const sx = 1.06
-  const sy = 0.84
-  const sz = 0.46
-  const ms = Math.min(sx, sy, sz)
-  const ux = 0.05
-  const uy = -0.52
-  const uz = 0.65
-  const usx = 0.39
-  const usy = 0.33
-  const usz = 0.35
-  const ums = Math.min(usx, usy, usz)
+  const { sx, sy, sz } = SPLICE_BODY
   const prim: Prim = {
     min: [-sx * 1.2, -sy * 1.2, -sz * 1.2],
     max: [sx * 1.2, sy * 1.2, sz * 1.2],
-    f: (x, y, z) => {
-      const qx = x / sx
-      const qy = y / sy
-      const qz = z / sz
-      const L = Math.hypot(qx, qy, qz)
-      const nx = L > 1e-6 ? qx / L : 0
-      const ny = L > 1e-6 ? qy / L : 1
-      const nz = L > 1e-6 ? qz / L : 0
-      const r = 1 + 0.1 * noise3(nx * 2, ny * 2, nz * 2, 53)
-      const dBody = (L - r) * ms
-      // Concave front socket cradling U2 snRNP cleanly.
-      const dk = Math.hypot((x - ux) / usx, (y - uy) / usy, (z - uz) / usz)
-      const dSock = (dk - 1) * ums
-      return smax(dBody, -dSock, 0.12)
-    },
+    f: spliceosomeBodySdf,
   }
   return meshImplicit([prim], {
     voxel: 0.045,
     color: (p, out) => {
-      const dk = Math.hypot((p.x - ux) / usx, (p.y - uy) / usy, (p.z - uz) / usz)
+      const dk = socketRadius(p.x, p.y, p.z)
       const pocketShade = 1 - 0.3 * (1 - smoothstep(0.95, 1.45, dk))
       const cav = cavityShade(0.11 * noise3(p.x * 2, p.y * 2, p.z * 2, 53), 1.6) * pocketShade
       out.setRGB(cav, cav, cav)
@@ -204,15 +184,7 @@ export function ProcessingScene() {
         shape: (n) =>
           1 - 0.26 * smoothstep(0.2, 0.85, n.z) * (1 - smoothstep(0.2, 0.65, Math.abs(n.y))),
       }),
-      u2: blobGeometry({
-        detail: 8,
-        scale: [0.34, 0.28, 0.3],
-        amp: 0.13,
-        freq: 2.4,
-        seed: 52,
-        shape: (n) =>
-          1 - 0.26 * smoothstep(0.2, 0.85, n.z) * (1 - smoothstep(0.2, 0.65, Math.abs(n.y))),
-      }),
+      u2: buildU2(),
       body: buildSpliceosomeBody(),
     }),
     []
@@ -463,8 +435,10 @@ export function ProcessingScene() {
     const u2 = u2Ref.current
     if (u2) {
       u2.position.copy(f.u2Pos)
+      u2.rotation.set(0, 0, f.bodyRotZ)
       u2.scale.setScalar(f.u2Scale)
       setFadeOpacity(m.u2, f.u2Opacity)
+      m.u2.depthWrite = !m.u2.transparent
       u2.visible = ph.u2 > 0.01 && !gone
       u2.castShadow = u2.visible && f.u2Opacity >= 0.999 && ph.depart <= 0.001
     }
@@ -474,6 +448,7 @@ export function ProcessingScene() {
       body.scale.setScalar(f.bodyScale)
       body.rotation.set(0, 0, f.bodyRotZ)
       setFadeOpacity(m.splBody, f.bodyOpacity)
+      m.splBody.depthWrite = !m.splBody.transparent
       body.visible = ph.body > 0.01 && !gone
       body.castShadow = body.visible && f.bodyOpacity >= 0.999 && ph.depart <= 0.001
     }
@@ -697,6 +672,7 @@ export function ProcessingScene() {
       />
       <mesh
         ref={u2Ref}
+        renderOrder={2}
         geometry={g.u2}
         material={m.u2}
         visible={false}

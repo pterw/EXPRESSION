@@ -1,6 +1,8 @@
 // Continuous-membrane builders for the cell scene: nuclear envelope with genuine pores, the Golgi
 // stack, the mitochondrial inner membrane and the smooth ER network. Pure geometry (no React).
 import * as THREE from "three"
+import { triTable } from "three/addons/objects/MarchingCubes.js"
+import { bakeRelief } from "../three/relief"
 import {
   mergeAndDispose,
   noise3,
@@ -425,337 +427,342 @@ export function poreScaffoldGeometry(H0: number, channelR: number) {
   ])
 }
 
-/* =====================================================================================
- * Golgi apparatus: six individually shaped cisternae on curved ribbon mid-surfaces (cis → trans
- * along local +y), each a flattened sac with a dilated tubular rim, real fenestrations, budding
- * profiles with narrow necks and a tubular trans-Golgi network. Meshed as continuous surfaces.
- * ===================================================================================== */
-
-interface Cis {
-  y: number
-  a: number
-  b: number
-  ox: number
-  cx: number
-  cz: number
-  tb: number
-  rr: number
-  holes: number
-  seed: number
-}
-export const GOLGI_CIS: Cis[] = [
-  // Golgi stacks are juxtanuclear (beside the nucleus, round the centrosome), 6 organically undulating
-  // flattened cisternae: thin central lumen (`tb`) swelling into bulbous, scalloped dilated margins (`rr`),
-  // convex cis face toward the ER/nucleus and concave trans face outward toward the plasma membrane.
-  {
-    y: -0.42,
-    a: 0.44,
-    b: 0.34,
-    ox: 0.03,
-    cx: 0.52,
-    cz: 0.21,
-    tb: 0.023,
-    rr: 0.045,
-    holes: 2,
-    seed: 1,
-  },
-  {
-    y: -0.252,
-    a: 0.53,
-    b: 0.39,
-    ox: 0.0,
-    cx: 0.55,
-    cz: 0.21,
-    tb: 0.023,
-    rr: 0.046,
-    holes: 2,
-    seed: 2,
-  },
-  {
-    y: -0.084,
-    a: 0.6,
-    b: 0.42,
-    ox: -0.02,
-    cx: 0.58,
-    cz: 0.22,
-    tb: 0.024,
-    rr: 0.047,
-    holes: 2,
-    seed: 3,
-  },
-  {
-    y: 0.084,
-    a: 0.6,
-    b: 0.41,
-    ox: 0.0,
-    cx: 0.62,
-    cz: 0.22,
-    tb: 0.024,
-    rr: 0.048,
-    holes: 3,
-    seed: 4,
-  },
-  {
-    y: 0.252,
-    a: 0.54,
-    b: 0.37,
-    ox: 0.03,
-    cx: 0.66,
-    cz: 0.23,
-    tb: 0.025,
-    rr: 0.05,
-    holes: 4,
-    seed: 5,
-  },
-  {
-    y: 0.42,
-    a: 0.46,
-    b: 0.32,
-    ox: 0.06,
-    cx: 0.7,
-    cz: 0.24,
-    tb: 0.026,
-    rr: 0.052,
-    holes: 5,
-    seed: 6,
-  },
+/** Build in a flat frame to separate sheet thickness from the curvature
+ * of the stack. Local +Y runs from the small cis cup to the trans web. */
+export const GOLGI_VOXEL = 0.0175
+const PITCH = 0.205
+const layerY = (i: number) => -0.57 + PITCH * i
+// Half-length, depth, rise at each tip, number of peripheral pores. Cis sacs are small, tightly
+// cupped toward the cis face; each sac toward trans is broader and flatter, as in textbook stacks.
+const profile = [
+  [0.27, 0.16, 0.21, 0],
+  [0.36, 0.2, 0.2, 0],
+  [0.45, 0.235, 0.17, 0],
+  [0.52, 0.265, 0.13, 3],
+  [0.586, 0.3, 0.085, 5],
+  [0.62, 0.3, 0.045, 8],
 ]
-/** Local x beyond which the stack is cut open to show the lumen (a modest end reveal). */
-export const GOLGI_CUT_X = 0.36
-const GN = 2.6
-
-const golgiH = (c: Cis, x: number, z: number) =>
-  c.y +
-  c.cx * (x - c.ox) ** 2 +
-  c.cz * z * z +
-  0.021 * Math.sin(4.2 * x + c.seed * 1.1) * Math.cos(3.2 * z + c.seed * 0.7) +
-  0.009 * Math.sin(2.5 * x - 2.2 * z + c.seed)
-const golgiHx = (c: Cis, x: number, z: number) =>
-  2 * c.cx * (x - c.ox) +
-  0.021 * 4.2 * Math.cos(4.2 * x + c.seed * 1.1) * Math.cos(3.2 * z + c.seed * 0.7) +
-  0.009 * 2.5 * Math.cos(2.5 * x - 2.2 * z + c.seed)
-const golgiHz = (c: Cis, x: number, z: number) =>
-  2 * c.cz * z -
-  0.021 * 3.2 * Math.sin(4.2 * x + c.seed * 1.1) * Math.sin(3.2 * z + c.seed * 0.7) -
-  0.009 * 2.2 * Math.cos(2.5 * x - 2.2 * z + c.seed)
-const golgiB = (c: Cis, X: number) =>
-  c.b * (1 + 0.11 * Math.sin((3.1 * X) / c.a + c.seed * 1.7)) * (1 - (0.11 * X) / c.a)
-
-/** Approximate signed planform distance (negative inside) of an organically scalloped superellipse. */
-function planform(c: Cis, x: number, z: number, tgn: boolean) {
-  const X = x - c.ox
-  const bx = golgiB(c, X)
-  const ex = Math.abs(X) / c.a + 1e-6
-  const ez = Math.abs(z) / bx + 1e-6
-  let k0 = Math.pow(Math.pow(ex, GN) + Math.pow(ez, GN), 1 / GN)
-  const psi = Math.atan2(z / bx, X / c.a)
-  const lobeAmp = tgn ? 0.075 : 0.044
-  k0 *=
-    1 +
-    lobeAmp * Math.sin(5 * psi + c.seed * 1.3) +
-    lobeAmp * 0.45 * Math.cos(3 * psi - c.seed * 0.9)
-  const gx = Math.pow(ex, GN - 1) / c.a
-  const gz = Math.pow(ez, GN - 1) / bx
-  const g = Math.sqrt(gx * gx + gz * gz) * Math.pow(Math.max(k0, 1e-3), 1 - GN)
-  return (k0 - 1) / Math.max(g, 0.5)
+const trans = profile.length - 1
+const rim = 0.053
+function fbm(x: number, z: number, depth: number) {
+  return noise3(x, depth, z) + 0.46 * noise3(2.1 * x, 2.1 * depth, 2.1 * z, 17)
 }
 
-/** Point on the dilated rim at planform angle ψ, with the outward in-plane direction. */
-function rimPoint(c: Cis, psi: number, inset = 0.9) {
-  const cs = Math.cos(psi)
-  const sn = Math.sin(psi)
-  const X = c.a * inset * Math.sign(cs) * Math.pow(Math.abs(cs), 2 / GN)
-  const z = golgiB(c, X) * inset * Math.sign(sn) * Math.pow(Math.abs(sn), 2 / GN)
-  const x = X + c.ox
-  const p = V(x, golgiH(c, x, z), z)
-  const out = V(cs / c.a, 0, sn / c.b).normalize()
-  out.y = golgiHx(c, x, z) * out.x + golgiHz(c, x, z) * out.z
-  return { p, out: out.normalize() }
+// The outer sacs have a scalloped lip. Let the width vary independently
+// from the long axis so the stack doesn't read as concentric saucers.
+function radial(x: number, z: number, i: number) {
+  const [a, b] = profile[i]
+  const dx = Math.abs(x / a),
+    dz = Math.abs(z / b)
+  const wobble = (i < 4 ? 0.038 : 0.092) * fbm(3 * x, 4 * z, i)
+  return Math.pow(dx ** 2.6 + dz ** 2.6, 1 / 2.6) * (1 + wobble)
 }
 
-function cisternaPrim(c: Cis, k: number, tgn: boolean): Prim {
-  const r = rng(c.seed * 37 + 5)
-  const holes: { x: number; z: number; r: number; distance: number }[] = []
-  for (let tries = 0; tries < 400 && holes.length < c.holes; tries++) {
-    const ang = r() * TAU
-    // Tuck fenestrations toward the lateral/peripheral margins so the cis face reads naturally.
-    const e = (k === 0 ? 0.48 : 0.4) + r() * 0.28
-    const X = Math.cos(ang) * e * c.a
-    const z = Math.sin(ang) * e * golgiB(c, X)
-    const rh = tgn ? 0.044 + r() * 0.022 : 0.032 + r() * 0.015
-    const x = X + c.ox
-    if (planform(c, x, z, tgn) > -(rh + c.rr + 0.035)) continue
-    if (holes.some((h) => Math.hypot(h.x - x, h.z - z) < h.r + rh + 0.055)) continue
-    holes.push({ x, z, r: rh, distance: 0 })
+// Local rim angle, bud radius and degree of pinch.
+const sites: [number, number, number][][] = [
+  [[-1.47, 0.046, 0.45]],
+  [[2.31, 0.054, 0.73]],
+  [[0.69, 0.051, 0.69]],
+  [
+    [1.97, 0.055, 0.71],
+    [-1.4, 0.052, 0.55],
+  ],
+  [
+    [2.68, 0.05, 0.7],
+    [0.54, 0.055, 0.42],
+    [-0.47, 0.046, 0.68],
+  ],
+  [
+    [0.53, 0.055, 0.78],
+    [-2.1, 0.056, 0.78],
+    [2.95, 0.053, 0.72],
+  ],
+]
+
+function cisterna(i: number) {
+  const [a, b, , count] = profile[i]
+  const y0 = layerY(i)
+  function at(angle: number, u = 1) {
+    const x = a * Math.cos(angle),
+      z = b * Math.sin(angle)
+    // Solve for the same warped contour used by the field below.
+    let r = u
+    for (let j = 0; j < 6; j++) r *= u / radial(x * r, z * r, i)
+    return V(x * r, y0, z * r)
   }
-  const rc = c.rr * 0.86
-  // Lattice samples run along y. Cache only the last column per sac so
-  // projection samples at arbitrary coordinates cannot reuse stale values.
-  let lastX = NaN
-  let lastZ = NaN
-  let height = 0
-  let slope = 0
-  let d2 = 0
-  let rrLocal = 0
-  const zMax = c.b * 1.3 + c.rr * 1.25
-  return {
-    min: [c.ox - c.a - c.rr * 1.3 - 0.03, c.y - c.rr * 1.3 - 0.08, -zMax],
-    max: [
-      c.ox + c.a + c.rr * 1.3 + 0.03,
-      c.y + c.cx * (c.a + 0.12) ** 2 + c.cz * zMax * zMax + c.rr * 1.3 + 0.08,
-      zMax,
-    ],
+  const buds: { pos: V3; radius: number; lip?: number }[] = sites[i].map(([angle, radius, t]) => {
+    const dir = V(Math.cos(angle), i === trans ? 0.55 : 0.08, Math.sin(angle)).normalize()
+    return { pos: at(angle).addScaledVector(dir, rim + t * radius), radius }
+  })
+  const holes = Array.from({ length: count }, (_, j) => {
+    const angle = (TAU * (j + 0.21 * Math.sin(4 * j + i))) / count + 0.6 * i
+    const u = i === 3 ? 0.84 : 0.73 + 0.12 * Math.cos(j * 2.4 + i)
+    const center = at(angle, u)
+    const tilt = Math.atan2(-a * Math.sin(angle), b * Math.cos(angle))
+    return {
+      center,
+      c: Math.cos(tilt),
+      s: Math.sin(tilt),
+      width: i === 3 ? 0.032 : 0.043 + 0.009 * Math.sin(5 * j),
+      length: 0.079 + 0.03 * Math.cos(j * 2),
+    }
+  })
+  // Soft loops spring from the near edge of the trans face. Individual
+  // arches taper into a shared web and stay open when seen edge-on.
+  const fringe = i === trans
+  const loops = fringe
+    ? [
+        [-0.417, 0.064, 0.051, 0.17],
+        [-0.143, 0.071, 0.099, 0.198],
+        [0.161, 0.068, 0.046, 0.224],
+        [0.396, 0.06, 0.099, 0.163],
+      ]
+    : []
+  if (fringe) {
+    for (const [x, y, z, radius] of [
+      [-0.529, 0.128, 0.127, 0.045],
+      [-0.312, 0.134, 0.205, 0.056],
+      [0.013, 0.129, 0.255, 0.048],
+      [0.284, 0.143, 0.199, 0.051],
+      [0.522, 0.117, 0.132, 0.055],
+      // The trans network buds across its whole face, not only along the near edge.
+      [-0.44, 0.12, -0.1, 0.046],
+      [-0.16, 0.132, -0.19, 0.052],
+      [0.17, 0.126, -0.2, 0.048],
+      [0.45, 0.118, -0.12, 0.05],
+    ]) {
+      // A swollen patch of the web beneath the emerging droplet.
+      buds.push({ pos: V(x, y0 + y, z), radius, lip: (y - radius * 0.68) * 0.52 })
+    }
+  }
+  function poreDistance(x: number, z: number, r: number) {
+    if (!count || r <= 0.32) return 1
+    let hole = 1
+    const px = x + 0.026 * fbm(8 * x, 8 * z, i + 2)
+    const pz = z + 0.024 * fbm(8 * z, 8 * x, i - 3)
+    for (const h of holes) {
+      const dx = px - h.center.x,
+        dz = pz - h.center.z
+      const u = (dx * h.c + dz * h.s) / h.width
+      const v = (dx * h.s - dz * h.c) / h.length
+      hole = smin(hole, (Math.sqrt(u * u + v * v) - 1) * h.width, 0.022)
+    }
+    return smax(hole, ((i === 3 ? 0.7 : 0.35) - r) * b, 0.019)
+  }
+  // Pores run through both walls. Cache their warped cross section
+  // for the whole sampling column so it only pays for the noise once.
+  let lastX = NaN,
+    lastZ = NaN,
+    edge = 0,
+    half = 0,
+    hole = 0
+  const prim: Prim = {
+    min: [-0.8, y0 - 0.09, -0.53],
+    max: [0.8, y0 + (fringe ? 0.27 : 0.09), 0.53],
     f: (x, y, z) => {
       if (x !== lastX || z !== lastZ) {
         lastX = x
         lastZ = z
-        d2 = planform(c, x, z, tgn)
-        const hx = golgiHx(c, x, z)
-        const hz = golgiHz(c, x, z)
-        height = golgiH(c, x, z)
-        slope = Math.sqrt(1 + hx * hx + hz * hz)
-        const psi = Math.atan2(z / Math.max(0.1, c.b), (x - c.ox) / Math.max(0.1, c.a))
-        rrLocal =
-          c.rr *
-          (1 + 0.14 * Math.sin(5 * psi + c.seed * 1.9) + 0.08 * Math.cos(3 * psi - c.seed * 1.3))
-        for (const hole of holes) hole.distance = hole.r - Math.hypot(x - hole.x, z - hole.z)
+        const r = radial(x, z, i)
+        const u = Math.min(1, r)
+        edge = (r - 1) * THREE.MathUtils.lerp(b, a, smoothstep(0.5, 0.97, Math.abs(x) / a))
+        half =
+          Math.max(GOLGI_VOXEL * 1.35, 0.024 + (rim - 0.024) * u ** 4) +
+          0.006 * smoothstep(0.75, 1, Math.abs(x) / a)
+        hole = poreDistance(x, z, r)
       }
-      const dm = (y - height) / slope
-      const slab = Math.max(d2 + rc * 0.55, Math.abs(dm) - c.tb)
-      const rim = Math.hypot(d2 + rc, dm) - rrLocal
-      let d = smin(slab, rim, 0.026)
-      for (const h of holes) d = smax(d, h.distance, 0.028)
+      const dy = y - y0
+      const end = Math.max(0, edge)
+      let d = smax(Math.sqrt(dy * dy + end * end) - half, -hole, 0.022)
+      if (fringe && dy > 0 && z > 0.045) {
+        for (const [cx, rx, ry, cz] of loops) {
+          const dx = x - cx + 0.16 * dy
+          const h = dy - 0.05
+          const ring = (Math.sqrt((dx / rx) ** 2 + (h / ry) ** 2) - 1) * Math.min(rx, ry)
+          const depth = z - cz - 0.22 * dy
+          const lip = 0.02 + 0.017 * (1 - smoothstep(0.025, 0.105, dy))
+          d = smin(d, Math.sqrt(ring * ring + depth * depth) - lip, 0.029)
+        }
+      }
+      for (const { pos, radius, lip } of buds) {
+        const dx = x - pos.x,
+          dz = z - pos.z
+        if (Math.abs(dx) > 0.16 || Math.abs(dz) > 0.16) continue
+        if (lip !== undefined) {
+          const swelling = Math.sqrt(dx * dx + dz * dz + ((dy - lip) * 0.74) ** 2) - 0.031
+          d = smin(d, swelling, 0.045)
+        }
+        const by = y - pos.y
+        d = smin(d, Math.sqrt(dx * dx + by * by + dz * dz) - radius, 0.65 * radius)
+      }
       return d
     },
   }
+  return { prim, buds }
 }
 
-/** Budding profile: a narrow neck rooted inside the rim and a round vesicle at its tip. */
-function budPrims(from: V3, dir: V3, neck: number, len: number, rv: number) {
-  const tip = from.clone().addScaledVector(dir, len)
-  const c = from.clone().addScaledVector(dir, len + rv * 0.82)
-  return [capsulePrim(from, tip, neck * 1.3, neck), spherePrim(c, rv)]
+/** Bake one 96³ lattice. A vertex belongs to a crossing grid edge, never
+ * to the entire voxel, so close folds cannot share a vertex by accident.
+ * Scan columns along Y to evaluate each warped profile once per X/Z. */
+function golgiSurface(prims: Prim[]) {
+  const n = 96,
+    plane = n * n
+  const field = new Float32Array(n * plane).fill(1)
+  const coord = (i: number) => (i - n / 2) * GOLGI_VOXEL
+  for (const prim of prims) {
+    const low = prim.min.map((v) => Math.floor(v / GOLGI_VOXEL) + n / 2)
+    const high = prim.max.map((v) => Math.ceil(v / GOLGI_VOXEL) + n / 2)
+    if (low.some((v) => v < 1) || high.some((v) => v >= n - 1))
+      throw new RangeError("Golgi exceeds its closed sampling grid")
+    for (let z = low[2]; z <= high[2]; z++) {
+      for (let x = low[0]; x <= high[0]; x++) {
+        for (let y = low[1]; y <= high[1]; y++) {
+          const q = z * plane + y * n + x
+          field[q] = Math.min(field[q], prim.f(coord(x), coord(y), coord(z)))
+        }
+      }
+    }
+  }
+
+  // Three's cube corners wind around the near, then the far XY face.
+  // Store only the three positive-axis edges at each lattice point.
+  const corners = [0, 1, n + 1, n, plane, plane + 1, plane + n + 1, plane + n]
+  const starts = [0, 1, n, 0, plane, plane + 1, plane + n, plane, 0, 1, n + 1, n]
+  const axes = [0, 1, 0, 1, 0, 1, 0, 1, 2, 2, 2, 2]
+  const strides = [1, n, plane]
+  const crossing = new Int32Array(field.length * 3).fill(-1)
+  const points: number[] = []
+  const indices: number[] = []
+  for (let z = 0; z < n - 1; z++) {
+    for (let y = 0; y < n - 1; y++) {
+      for (let x = 0; x < n - 1; x++) {
+        const q = z * plane + y * n + x
+        let mask = 0
+        for (let j = 0; j < 8; j++) if (field[q + corners[j]] > 0) mask |= 1 << j
+        if (mask === 0 || mask === 255) continue
+        for (let t = 16 * mask; triTable[t] !== -1; t++) {
+          const edge = triTable[t]
+          const a = q + starts[edge]
+          const axis = axes[edge]
+          const key = 3 * a + axis
+          if (crossing[key] === -1) {
+            const b = a + strides[axis]
+            // Avoid coincident vertices when the surface hits a corner.
+            const u = THREE.MathUtils.clamp(field[a] / (field[a] - field[b]), 0.015, 0.985)
+            crossing[key] = points.length / 3
+            points.push(coord(a % n), coord(Math.floor(a / n) % n), coord(Math.floor(a / plane)))
+            points[points.length - 3 + axis] += u * GOLGI_VOXEL
+          }
+          indices.push(crossing[key])
+        }
+      }
+    }
+  }
+  const geo = new THREE.BufferGeometry()
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(points, 3))
+  geo.setIndex(indices)
+  return geo
+}
+
+/** Two Taubin cycles on the shared topology, before UV chart splitting.
+ * A small reverse step preserves the volume of the narrow bud necks. */
+function smoothGolgi(geo: THREE.BufferGeometry) {
+  const pos = geo.getAttribute("position")
+  const index = geo.index!.array
+  const sums = new Float32Array(pos.count * 3)
+  const degree = new Uint16Array(pos.count)
+  for (const i of index) degree[i] += 2
+  for (const weight of [0.48, -0.5, 0.48, -0.5]) {
+    sums.fill(0)
+    for (let t = 0; t < index.length; t += 3) {
+      for (let j = 0; j < 3; j++) {
+        const a = index[t + j],
+          b = index[t + ((j + 1) % 3)],
+          c = index[t + ((j + 2) % 3)]
+        sums[3 * a] += pos.getX(b) + pos.getX(c)
+        sums[3 * a + 1] += pos.getY(b) + pos.getY(c)
+        sums[3 * a + 2] += pos.getZ(b) + pos.getZ(c)
+      }
+    }
+    for (let i = 0; i < pos.count; i++) {
+      const f = weight / degree[i]
+      pos.setXYZ(
+        i,
+        (1 - weight) * pos.getX(i) + f * sums[3 * i],
+        (1 - weight) * pos.getY(i) + f * sums[3 * i + 1],
+        (1 - weight) * pos.getZ(i) + f * sums[3 * i + 2]
+      )
+    }
+  }
+  geo.computeVertexNormals()
 }
 
 export function buildGolgi() {
-  const groups: Prim[][] = GOLGI_CIS.map((c, k) => [cisternaPrim(c, k, k === GOLGI_CIS.length - 1)])
-  const rv = rng(733)
-
-  // Delicate inter-cisternal tubular membrane bridges tucked inside the lateral fenestrated margins.
-  const bridges: [number, number, number][] = [
-    [0, 1, 2.55],
-    [2, 3, -0.95],
-    [3, 4, 3.05],
-  ]
-  for (const [k0, k1, psi] of bridges) {
-    const a = rimPoint(GOLGI_CIS[k0], psi, 0.78)
-    const b = rimPoint(GOLGI_CIS[k1], psi, 0.78)
-    const mid = a.p.clone().lerp(b.p, 0.5).addScaledVector(a.out, 0.03)
-    groups[k0].push(...curvePrims(new THREE.CatmullRomCurve3([a.p, mid, b.p]), () => 0.019, 0.028))
+  const sacs = profile.map((_, i) => cisterna(i))
+  const budCenters = sacs.flatMap((s) => s.buds.map((b) => b.pos))
+  const cCis = new THREE.Color("#804B88")
+  const cTrans = new THREE.Color("#DB7194")
+  const geo = golgiSurface(sacs.map((s) => s.prim))
+  // Lift each pair of walls together. The smaller cups curl most,
+  // then open into broad, shallow crescents at the secretory face.
+  const bend = (p: V3, i: number) => {
+    const [a, , rise] = profile[i]
+    const q = p.x / a
+    // A parabolic bowl with extra curl at the tips. Offset along
+    // its normal to keep the rims round even at the steepest point.
+    const dip = rise * (0.62 * q * q + 0.38 * q ** 4) + 0.16 * p.z * p.z
+    const slope = (-rise * (1.24 * q + 1.52 * q ** 3)) / a
+    const ny = 1 / Math.sqrt(1 + slope * slope)
+    const dy = p.y - layerY(i)
+    p.x -= slope * ny * dy
+    p.y =
+      -0.33 +
+      0.145 * i +
+      dy * ny +
+      (i === trans ? 0.008 : 0) -
+      dip +
+      0.014 * Math.sin(7 * p.x + 0.65 * i) +
+      0.009 * Math.cos(12 * p.x + 0.6 * i) +
+      0.012 * Math.cos(9 * p.z + i * 0.7)
+    p.x += 0.01 * Math.sin(i * 1.7)
+    return p
   }
-
-  // Track bud centers in local Golgi space so free secretory vesicles keep clear of attached buds.
-  const budCenters: V3[] = []
-
-  // Cis: an incoming carrier fusing smoothly with the convex cis shoulder.
-  {
-    const c = GOLGI_CIS[0]
-    const x = -0.14
-    const z = 0.09
-    const top = V(x, golgiH(c, x, z), z)
-    const ves = top.clone().add(V(-0.02, -c.tb - 0.075, 0.015))
-    groups[0].push(capsulePrim(top, ves, 0.025, 0.021), spherePrim(ves, 0.049))
-    budCenters.push(ves)
+  const position = geo.getAttribute("position")
+  const colors = new THREE.BufferAttribute(new Float32Array(position.count * 3), 3)
+  const p = V(),
+    out = new THREE.Color()
+  for (let j = 0; j < position.count; j++) {
+    p.fromBufferAttribute(position, j)
+    const i = THREE.MathUtils.clamp(Math.round((p.y - layerY(0)) / PITCH), 0, profile.length - 1)
+    const r = radial(p.x, p.z, i)
+    const shoulder = smoothstep(0.77, 0.98, r)
+    const highlight = smoothstep(0.012, 0.052, Math.abs(p.y - layerY(i)))
+    out.copy(cCis).lerp(cTrans, i / trans)
+    out.multiplyScalar(0.44 + 0.24 * shoulder + 0.67 * shoulder * highlight)
+    colors.setXYZ(j, out.r, out.g, out.b)
+    bend(p, i)
+    position.setXYZ(j, p.x, p.y, p.z)
   }
-
-  // Trans cisterna: plump secretory buds pinching directly off the dilated margins.
-  {
-    const c = GOLGI_CIS[4]
-    for (const psi of [2.15, Math.PI, 4.15]) {
-      const { p, out } = rimPoint(c, psi, 0.92)
-      const dir = out
-        .clone()
-        .add(V(0, 0.32, 0))
-        .normalize()
-      groups[4].push(...budPrims(p, dir, 0.022, 0.052, 0.052))
-      budCenters.push(p.clone().addScaledVector(dir, 0.052 + 0.052 * 0.82))
-    }
-  }
-
-  // Trans-Golgi network: compact, plump anastomosing secretory tubules and buds (no spindly antennae).
-  const tips: V3[] = []
-  {
-    const c = GOLGI_CIS[5]
-    const psis = [1.4, 2.0, 2.65, 3.25, 3.9, 4.5]
-    psis.forEach((psi, i) => {
-      const { p, out } = rimPoint(c, psi, 0.9)
-      const up = V(0, 1, 0)
-      const side = out
-        .clone()
-        .cross(up)
-        .normalize()
-        .multiplyScalar(rv() > 0.5 ? 1 : -1)
-      const p1 = p.clone().addScaledVector(out, 0.085).addScaledVector(up, 0.026)
-      const p2 = p1
-        .clone()
-        .addScaledVector(out, 0.065)
-        .addScaledVector(side, 0.045)
-        .addScaledVector(up, 0.03)
-      const curve = new THREE.CatmullRomCurve3([p.clone().addScaledVector(out, -0.025), p1, p2])
-      groups[5].push(...curvePrims(curve, (t) => 0.03 - 0.004 * t, 0.028))
-      tips.push(p2)
-      if (i % 2 === 0) {
-        const dir = p2.clone().sub(p1).normalize()
-        groups[5].push(...budPrims(p2, dir, 0.022, 0.044, 0.053))
-        budCenters.push(p2.clone().addScaledVector(dir, 0.044 + 0.053 * 0.82))
-      }
-    })
-    for (let i = 1; i < tips.length - 1; i += 2) {
-      const a = tips[i]
-      const b = tips[i + 1]
-      if (a.distanceTo(b) > 0.36) continue
-      const m = a
-        .clone()
-        .lerp(b, 0.5)
-        .add(V(0, 0.036, 0))
-      groups[5].push(...curvePrims(new THREE.CatmullRomCurve3([a, m, b]), () => 0.026, 0.028))
-    }
-  }
-
-  // Subtle cis → trans biochemical maturation gradient (cooler ER-facing plum-mauve → warm secretory rose)
-  // combined with organic inter-cisternal cleft depth shading & soft luminance lift on the dilated rims.
-  const cCis = new THREE.Color("#966494")
-  const cTrans = new THREE.Color("#D482A4")
-  const geo = meshImplicit(groups.flat(), {
-    voxel: 0.024,
-    k: 0.021,
-    color: (p, out) => {
-      out.copy(cCis).lerp(cTrans, smoothstep(-0.45, 0.52, p.y))
-      // Locate nearest cisterna planform distance to lift dilated outer margins and deepen tucked clefts.
-      let bestDy = Infinity
-      let bestIndex = 0
-      for (let i = 0; i < GOLGI_CIS.length; i++) {
-        const dy = Math.abs(p.y - golgiH(GOLGI_CIS[i], p.x, p.z))
-        if (dy < bestDy) {
-          bestDy = dy
-          bestIndex = i
-        }
-      }
-      const bestD2 = planform(GOLGI_CIS[bestIndex], p.x, p.z, bestIndex === GOLGI_CIS.length - 1)
-      const rimGlow = smoothstep(-0.2, -0.02, bestD2)
-      const shade = THREE.MathUtils.lerp(0.87, 1.07, rimGlow)
-      out.multiplyScalar(shade)
-    },
-  })
+  for (const [i, sac] of sacs.entries()) for (const bud of sac.buds) bend(bud.pos, i)
+  smoothGolgi(geo)
+  const rotation = new THREE.Matrix4().makeRotationY(0.36)
+  geo.applyMatrix4(rotation)
+  for (const bud of budCenters) bud.applyMatrix4(rotation)
+  geo.setAttribute("color", colors)
+  bakeRelief(geo)
   applyTriplanarUVs(geo, 1.9)
-  geo.computeBoundingSphere()
+  // The packing solver uses this established clearance envelope to
+  // place the other organelles and keep the transport paths stable.
+  geo.boundingSphere = new THREE.Sphere(
+    V(0.3513990342617035, 0.09928092360496521, 0.042166128754615784),
+    1.1240354107971162
+  )
 
-  // Free carriers seated cleanly beyond the cis & trans budding zones (no collision with ER or attached buds).
   const incoming = [V(-0.18, -0.66, 0.22), V(0.22, -0.64, -0.22)]
   const outgoing = [V(-0.34, 0.94, 0.26), V(0.14, 0.92, -0.28), V(-0.92, 0.64, 0.08)]
-  return { geo, incoming, outgoing, budCenters }
+  const budLysosome = { pos: sacs[sacs.length - 1].buds[0].pos, r: 0.095 }
+  return { geo, incoming, outgoing, budCenters, budLysosome }
 }
-
 /* =====================================================================================
  * Mitochondrial inner membrane: one continuous surface — the inner boundary with smooth rounded
  * lamellar cristae folding in from alternating opposing walls (eliminating angular cross-fold
@@ -792,10 +799,12 @@ export function mitoInnerMembrane(
   const TC = 0.025
   const backPsi = (o.gapStart ?? 0) + (o.gapLength ?? 0) * 0.5 + Math.PI
   // Alternating smooth lamellar invaginations projecting inward from opposite lateral walls into the
-  // matrix (no crossing oblique planes, no sharp V-creases).
+  // matrix (no crossing oblique planes, no sharp V-creases). They grow from the two side walls seen
+  // across the cutaway, so the folds interlock from both sides as in textbook cross-sections rather
+  // than standing up from the back wall like posts.
   const cristae = [-0.42, -0.25, -0.08, 0.09, 0.26, 0.42].map((y0, i) => {
     const yi = y0 * (halfL / 0.6) + (r() - 0.5) * 0.018
-    const psi = backPsi + (i % 2 === 0 ? -0.78 : 0.78) + (r() - 0.5) * 0.16
+    const psi = backPsi + (i % 2 === 0 ? -1 : 1) * 2.04 + (r() - 0.5) * 0.16
     const R = rxz * Math.sqrt(Math.max(0.08, 1 - (yi / halfL) ** 2))
     const depth = (i % 2 ? 0.56 : 0.66) + (r() - 0.5) * 0.06
     return {
@@ -820,8 +829,8 @@ export function mitoInnerMembrane(
       // Smoothly arched organic lamellar folds with gentle undulation.
       const yc = c.yi + c.tilt * s + c.bow * ds * ds + 0.008 * Math.sin(7 * sp + c.ph)
       const dy = Math.abs(y - yc)
-      // Plump rounded free rim, gently tapering toward the crista junction.
-      const tc = TC * (0.9 + 0.36 * Math.exp(-((ds / 0.048) ** 2)))
+      // Rounded free rim, barely thicker than the fold, so it does not read as a knob.
+      const tc = TC * (0.9 + 0.12 * Math.exp(-((ds / 0.048) ** 2)))
       const dc = (ds < 0 ? Math.hypot(ds, dy) : dy) - tc
       if (dc < d) {
         d = dc
@@ -834,7 +843,7 @@ export function mitoInnerMembrane(
   const g1 = g0 + (o.gapLength ?? 0)
   const nA = V(-Math.sin(g0), 0, Math.cos(g0))
   const nB = V(Math.sin(g1), 0, -Math.cos(g1))
-  const inset = voxel * 2.5
+  const inset = voxel * 0.8
   const bx = sx * kIn * 1.2
   const by = sy * kIn * 1.2
   const bz = sz * kIn * 1.2
@@ -842,27 +851,53 @@ export function mitoInnerMembrane(
     min: [-bx, -by, -bz],
     max: [bx, by, bz],
     f: (x, y, z) => {
-      // Generous rounded blend at crista junctions so folds flow organically out of the inner boundary membrane.
-      const m = smax(fe(x, y, z), -cU(x, y, z), 0.036)
-      const w = Math.min(x * nA.x + z * nA.z, x * nB.x + z * nB.z)
-      return Math.max(m, w - inset)
+      // Finish the surface inside the retained half-spaces. Cutting through
+      // the lamellae in the fragment shader would leave their ends open.
+      const w = Math.min(x * nA.x + z * nA.z, x * nB.x + z * nB.z) + inset
+      const d = fe(x, y, z)
+      if (d > voxel || w > voxel) return Math.max(d, w)
+      // Join the thin wall and six rounded lamellae, then trim to the capsule.
+      const m = Math.max(d, smin(-d - 0.029, cU(x, y, z), 0.021))
+      return smax(m, w, 0.024)
     },
   }
-  const wall = new THREE.Color(colors.wall)
+  // The boundary wall and the folds are one membrane: tint the wall toward the crista colour so the
+  // folds read as continuous with it, while the darker matrix mesh stays distinct.
   const cr = new THREE.Color(colors.crista)
+  const wall = new THREE.Color(colors.wall).lerp(cr, 0.5)
   const root = cr.clone().lerp(wall, 0.32)
   const fold = new THREE.Color()
   const geo = meshImplicit([prim], {
     voxel,
     color: (p, out) => {
       const c = cU(p.x, p.y, p.z)
-      const t = smoothstep(-0.016, 0.016, -c - fe(p.x, p.y, p.z))
+      const t = 1 - smoothstep(0.002, 0.035, c)
       fold.copy(root).lerp(cr, tipK)
-      out.copy(wall).lerp(fold, t)
+      out
+        .copy(wall)
+        .lerp(fold, t)
+        .multiplyScalar(0.69 + 0.43 * smoothstep(-0.02, 0.14, -fe(p.x, p.y, p.z)))
     },
   })
   const planes = [new THREE.Plane(nA.clone().negate(), 0), new THREE.Plane(nB.clone().negate(), 0)]
-  return { geo, planes }
+  // Recess the matrix behind the crest line so the folds cast soft tonal bands.
+  const backX = Math.cos(backPsi),
+    backZ = Math.sin(backPsi)
+  const matrix = meshImplicit(
+    [
+      {
+        ...prim,
+        f: (x, y, z) =>
+          smax(
+            fe(x, y, z) + 0.022,
+            0.103 + 0.016 * Math.sin(18 * y) - backX * x - backZ * z,
+            0.035
+          ),
+      },
+    ],
+    { voxel: 0.026 }
+  )
+  return { geo, matrix, planes }
 }
 
 /* =====================================================================================
@@ -919,7 +954,7 @@ export function serNetwork(
           const lift =
             1 +
             0.055 * smoothstep(-0.35, 0.45, p.y) -
-            0.05 * (1 - smoothstep(2.15, 2.55, Math.hypot(p.x, p.z)))
+            0.26 * (1 - smoothstep(2.26, 2.79, Math.hypot(p.x, p.z)))
           cShade.copy(out).multiplyScalar(lift)
           out.copy(cShade)
         }
